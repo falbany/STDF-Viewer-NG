@@ -487,3 +487,13 @@ deps/_version.py
 
 # superpowers brainstorm scratch (visual companion)
 .superpowers/
+
+# BeeWare Briefcase (NG#4)
+.briefcase/
+# the metadata `briefcase dev` writes next to the sources of the app: the root here
+stdf_viewer.dist-info/
+# the wheel of rust_stdf_helper the installers need. The "wheels/" rule above
+# would hide the whole folder, README included.
+!packaging/wheels/
+packaging/wheels/*
+!packaging/wheels/README.md
