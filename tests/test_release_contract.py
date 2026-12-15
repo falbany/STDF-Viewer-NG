@@ -178,13 +178,48 @@ def test_the_release_workflow_hands_its_tag_to_both_builds():
 
 
 def test_the_briefcase_legs_never_hold_the_release_back():
+    """The draft is prepared whatever the outcome of the Briefcase legs."""
     release = RELEASE.read_text(encoding="utf-8")
-    briefcase = release.split("  briefcase:\n", 1)[1].split("\n  release:", 1)[0]
-    assert "continue-on-error: true" in briefcase
-    assert "uses: ./.github/workflows/briefcase.yml" in briefcase
+    assert "uses: ./.github/workflows/briefcase.yml" in release
     assert "needs: [build, briefcase]" in release
-    assert "needs.build.result == 'success'" in release
+    assert "if: ${{ !cancelled() && needs.build.result == 'success' }}" in release
     assert "pattern: STDF_Viewer_*" in release  # both families: STDF_Viewer_<os> and STDF_Viewer_Briefcase_<os>
+
+
+# The keys GitHub accepts on a job that calls a workflow. Any other one gets the
+# whole file rejected ("Unexpected value 'continue-on-error'", NG#4), and a tag
+# then starts no release at all.
+KEYS_OF_A_WORKFLOW_CALL = {
+    "name", "needs", "if", "uses", "with", "secrets", "permissions", "concurrency", "strategy",
+}
+
+
+def _workflowCalls(path: Path) -> dict[str, set[str]]:
+    """The keys of each job of the workflow ``path`` that calls another workflow, by name."""
+    keys: dict[str, set[str]] = {}
+    job = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        content = line.strip()
+        if not content or content.startswith("#"):
+            continue
+        if line.startswith("  ") and not line.startswith("   ") and content.endswith(":"):
+            job = content[:-1]  # a job: two spaces in
+            keys[job] = set()
+        elif job is not None and line.startswith("    ") and not line.startswith("     "):
+            keys[job].add(content.split(":", 1)[0])
+    return {name: found for name, found in keys.items() if "uses" in found}
+
+
+@pytest.mark.parametrize("workflow, callers", [
+    (RELEASE, {"quality", "build", "briefcase"}),
+    (BUILD, set()),
+    (BRIEFCASE, set()),
+], ids=["release", "build", "briefcase"])
+def test_a_job_that_calls_a_workflow_carries_only_what_github_accepts(workflow, callers):
+    calls = _workflowCalls(workflow)
+    assert set(calls) == callers
+    for name, found in calls.items():
+        assert found <= KEYS_OF_A_WORKFLOW_CALL, f"{name} carries {sorted(found - KEYS_OF_A_WORKFLOW_CALL)}"
 
 
 def test_a_pull_request_dry_runs_the_windows_leg_alone():

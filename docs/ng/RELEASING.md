@@ -14,8 +14,9 @@ repository carries a version number to bump.
    (`gh run rerun <id> --failed`; if that does not pick up the cancelled leg, re-run all
    jobs with `gh run rerun <id>`), at most three times in one sitting, and repeat later if
    it still gets none. The release is prepared only once all four PyInstaller installers are in.
-   The native installers are built at the same time (NG#4). A failed one shows as a
-   warning and does not stop the release.
+   The native installers are built at the same time (NG#4). A failed one does not stop
+   the release: the run then ends marked as failed, and the draft still comes, with a
+   warning for each missing native installer.
 5. **Look, then publish.** The run leaves a **draft** release at
    https://github.com/falbany/STDF-Viewer-NG/releases with two families of installers and
    `checksums.txt`:
