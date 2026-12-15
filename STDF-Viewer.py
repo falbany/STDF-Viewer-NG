@@ -92,7 +92,13 @@ if getattr(sys, "frozen", False):
 else:
     # dev env, use .py source folder to load/save everything
     resourceFolder = os.path.dirname(os.path.abspath(__file__))
-    appDataFolder = resourceFolder
+    # fork(falbany): an installed wheel has no pyproject.toml next to this
+    # script, so config/logs/databases/fonts belong in the user's app-data folder
+    if os.path.isfile(os.path.join(resourceFolder, "pyproject.toml")):
+        appDataFolder = resourceFolder
+    else:
+        appDataFolder = QtCore.QStandardPaths.writableLocation(
+            QtCore.QStandardPaths.StandardLocation.AppDataLocation)
 
 setattr(sys, "resourceFolder", resourceFolder)
 setattr(sys, "appDataFolder", appDataFolder)
