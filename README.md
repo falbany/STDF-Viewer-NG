@@ -13,46 +13,43 @@ Devloped by Noon Chen <chennoon233@foxmail.com>
 <img src="screenshots/mainUI.png">
 
 ## Table of Content
-- [STDF Viewer ](#stdf-viewer-)
-  - [Table of Content](#table-of-content)
-  - [**Build**](#build)
-    - [Using `uv`](#using-uv)
-    - [pip and pipx](#pip-and-pipx)
-    - [Bundle](#bundle)
-  - [**Usage**](#usage)
-    - [Open STDF files](#open-stdf-files)
-    - [Merge STDF files](#merge-stdf-files)
-    - [Find failed test items](#find-failed-test-items)
-    - [Looking for DUT info](#looking-for-dut-info)
-    - [Display GDR \& DTR](#display-gdr--dtr)
-    - [Analyzing test data](#analyzing-test-data)
-      - [Test data](#test-data)
-      - [Trend chart](#trend-chart)
-      - [Histogram](#histogram)
-    - [Analyzing bin distribution](#analyzing-bin-distribution)
-    - [Viewing wafer maps](#viewing-wafer-maps)
-    - [Read complete test data of specific DUTs](#read-complete-test-data-of-specific-duts)
-      - [From `DUT Summary`](#from-dut-summary)
-      - [From `Test Summary`](#from-test-summary)
-      - [From Plots](#from-plots)
-    - [Generating an Excel report](#generating-an-excel-report)
-    - [Settings](#settings)
-    - [Utilities](#utilities)
-      - [Load \& Save Session](#load--save-session)
-      - [Add Font](#add-font)
-      - [Converter](#converter)
-  - [**Having issues?**](#having-issues)
-  - [**Acknowledgements**](#acknowledgements)
-  - [**License**](#license)
-  - [**Download**](#download)
-  - [**Contributions**](#contributions)
+- [**Build**](#build)
+  - [Using `uv`](#using-uv)
+  - [Manual](#manual)
+- [**Usage**](#usage)
+  - [Open STDF files](#open-stdf-files)
+  - [Merge STDF files](#merge-stdf-files)
+  - [Find failed test items](#find-failed-test-items)
+  - [Looking for DUT info](#looking-for-dut-info)
+  - [Display GDR \& DTR](#display-gdr--dtr)
+  - [Analyzing test data](#analyzing-test-data)
+    - [Test data](#test-data)
+    - [Trend chart](#trend-chart)
+    - [Histogram](#histogram)
+  - [Analyzing bin distribution](#analyzing-bin-distribution)
+  - [Viewing wafer maps](#viewing-wafer-maps)
+  - [Read complete test data of specific DUTs](#read-complete-test-data-of-specific-duts)
+    - [From `DUT Summary`](#from-dut-summary)
+    - [From `Test Summary`](#from-test-summary)
+    - [From Plots](#from-plots)
+  - [Generating an Excel report](#generating-an-excel-report)
+  - [Settings](#settings)
+  - [Utilities](#utilities)
+    - [Load \& Save Session](#load--save-session)
+    - [Add Font](#add-font)
+    - [Converter](#converter)
+- [**Having issues?**](#having-issues)
+- [**Acknowledgements**](#acknowledgements)
+- [**License**](#license)
+- [**Download**](#download)
+- [**Contributions**](#contributions)
 
 
 ## **Build**
 
 Prerequisites:
 
-- Python 3.13+
+- Python 3.11+
 - [Rust](https://www.rust-lang.org/tools/install)
 
 > [!NOTE]
@@ -61,51 +58,41 @@ Prerequisites:
 ### Using `uv`
 
 1. Install [uv](https://docs.astral.sh/uv/#installation).
-2. Install the project, its dependencies and `rust_stdf_helper` from the checkout:
+2. (Optional) Create a venv.
 
 ```shell
-uv sync
+uv venv
 ```
 
-3. Run the app from the checkout:
+3. Install and build deps.
 
 ```shell
-uv run STDF-Viewer
+uv sync --locked
 ```
 
-4. Or install the `STDF-Viewer` command globally:
+### Manual
+
+1. Install python modules, `maturin` is required to build `rust_stdf_helper`.
 
 ```shell
-uv tool install --editable .
-STDF-Viewer
+pip install -r requirements.txt
+pip install maturin==1.9.4
 ```
 
-### pip and pipx
-
-`pip` ignores `[tool.uv.sources]`, so install `rust_stdf_helper` first.
-
-With pip:
+2. Build `rust_stdf_helper`
 
 ```shell
-pip install ./deps/rust_stdf_helper
-pip install .
-STDF-Viewer
+cd ./deps/rust_stdf_helper
+maturin build -f -r
 ```
 
-With pipx:
+3. Install `rust_stdf_helper`, the wheel is located in `target/wheels/`.
 
 ```shell
-python -m pip wheel ./deps/rust_stdf_helper -w dist
-pipx install . --pip-args="--find-links dist"
+pip install /path/to/whl/file
 ```
 
-### Bundle
-
-```shell
-uv run pyinstaller build_tools/<os>.spec
-```
-
-Replace `<os>` with `windows`, `linux` or `macos`.
+4. You can run `STDF-Viewer.py` directly, or using your favorite tool to bundle it to an executable.
 
 
 ## **Usage**

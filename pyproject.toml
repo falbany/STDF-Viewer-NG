@@ -3,7 +3,7 @@ name = "STDF-Viewer"
 dynamic = ["version"]
 description = "STDF Viewer is a free, fast and powerful GUI tool to visualize STDF files"
 authors = [
-    {name = "Florent ALBANY", email = "florent.albany@gmail.com"},
+    { name = "Noon Chen", email = "chennoon233@foxmail.com" },
 ]
 readme = "README.md"
 requires-python = ">=3.13"
@@ -19,10 +19,6 @@ dependencies = [
     "rust_stdf_helper",
     "pillow>=13.0.0",
 ]
-
-[project.scripts]
-STDF-Viewer = "stdf_viewer:main"
-stdf-viewer = "stdf_viewer:main"
 
 [tool.uv.sources]
 rust_stdf_helper = { path = "./deps/rust_stdf_helper" }
@@ -122,6 +118,7 @@ fallback-version = "0.0.0-dev"
 [tool.hatch.build.hooks.vcs]
 version-file = "deps/_version.py"
 
+# The project is never published: it is built only so that the hook above
+# writes deps/_version.py.
 [tool.hatch.build.targets.wheel]
-only-include = ["STDF-Viewer.py", "stdf_viewer.py", "deps", "fonts"]
-exclude = ["deps/cystdf", "deps/rust_stdf_helper"]
+only-include = ["deps/_version.py"]
