@@ -77,10 +77,14 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             # The deb backend packages against the system Python and refuses to run
-            # under any other; it also checks the packages it builds with.
+            # under any other. It also refuses to build unless the packages the app
+            # declares at runtime are installed here: take them where they are declared.
+            requires="$(python3 -c 'import tomllib; print(" ".join(tomllib.load(open("pyproject.toml", "rb"))["tool"]["briefcase"]["app"]["stdf_viewer"]["linux"]["system_runtime_requires"]))')"
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends python3-dev build-essential
+            sudo apt-get install -y --no-install-recommends python3-dev python3-venv build-essential $requires
             uv sync --python /usr/bin/python3 --locked --dev
+            # .python-version says 3.13: every later command must still use the system one
+            echo "UV_PYTHON=/usr/bin/python3" >> "$GITHUB_ENV"
           else
             uv python install 3.13
             uv venv
