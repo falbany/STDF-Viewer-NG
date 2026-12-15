@@ -40,18 +40,20 @@ jobs:
       release-name: ${{ github.ref_name }}
 
   # NG#4: the native installers, next to the PyInstaller ones until their parity is
-  # proven. They never hold the release back: the draft is prepared with whatever
-  # this built.
+  # proven. They never hold the release back: the release job below runs whatever
+  # the outcome here, and the draft comes with a warning for each missing one.
+  # A job that calls a workflow cannot carry continue-on-error: GitHub rejects the
+  # whole file for it. So a failed leg marks the run as failed, nothing more.
   briefcase:
     needs: [guard, quality]
     uses: ./.github/workflows/briefcase.yml
     with:
       release-name: ${{ github.ref_name }}
-    continue-on-error: true
 
   release:
     name: Draft release
     needs: [build, briefcase]
+    # whatever became of the Briefcase legs; only the PyInstaller build is required
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-22.04
     steps:

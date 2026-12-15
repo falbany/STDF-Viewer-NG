@@ -5,7 +5,10 @@ repository carries a version number to bump.
 
 1. **Merge.** Get the change onto `main` through a pull request with a green
    "Quality gates".
-2. **Tag** a commit on `main` with `v` and three numbers: `git tag v4.1.0 <commit>`
+2. **Tag** a commit on `main` with `v` and three numbers: `git tag v4.1.0 <commit>`.
+   Before that, the `[Unreleased]` entries of `CHANGELOG.md` get the version and the
+   date, in a pull request of their own: the Linux package ships that file as its
+   changelog.
 3. **Push the tag to NG only:** `git push ng v4.1.0`
    (a tag pushed to the fork would start a release there).
 4. **Watch.** `gh run list --repo falbany/STDF-Viewer-NG --workflow release.yml --limit 1`,
@@ -14,8 +17,9 @@ repository carries a version number to bump.
    (`gh run rerun <id> --failed`; if that does not pick up the cancelled leg, re-run all
    jobs with `gh run rerun <id>`), at most three times in one sitting, and repeat later if
    it still gets none. The release is prepared only once all four PyInstaller installers are in.
-   The native installers are built at the same time (NG#4). A failed one shows as a
-   warning and does not stop the release.
+   The native installers are built at the same time (NG#4). A failed one does not stop
+   the release: the run then ends marked as failed, and the draft still comes, with a
+   warning for each missing native installer.
 5. **Look, then publish.** The run leaves a **draft** release at
    https://github.com/falbany/STDF-Viewer-NG/releases with two families of installers and
    `checksums.txt`:
