@@ -1,12 +1,12 @@
 # STDF Viewer <img src="screenshots/stdfViewer.png" height=50>
 
-[![CI](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/ci.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/ci.yml)  [![build](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/build.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/build.yml)  [![license](https://img.shields.io/github/license/falbany/STDF-Viewer-NG)](https://github.com/falbany/STDF-Viewer-NG/blob/main/LICENSE)
+[![CI](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/ci.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/ci.yml)  [![build](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/build.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/build.yml)  [![briefcase](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/briefcase.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/briefcase.yml)  [![license](https://img.shields.io/github/license/falbany/STDF-Viewer-NG)](https://github.com/falbany/STDF-Viewer-NG/blob/main/LICENSE)
 
 STDF Viewer is a free, fast and powerful GUI tool to visualize STDF (semiconductor Standard Test Data Format) data files.
 
 Devloped by Noon Chen <chennoon233@foxmail.com>
 
-> **STDF-Viewer-NG** is an actively maintained continuation of [noonchen/STDF-Viewer](https://github.com/noonchen/STDF-Viewer), published as a GPLv3 fork with full credit to the original author. It adds, among other things, a greatly accelerated xlsxwriter-based Excel report exporter (Report Overview, Test Statistics matrix, wafer heat maps, stacked wafers, donut charts, DUT Summary), extended DUT Selection (Latest-Only, 3-way Keep-All-R&R supersede, wafer (X, Y) matching, Pass/Fail/Exclude-Aborted filters, manual DUT exclusion), Part-ID temperature tagging with per-temperature chart splits, and chart export fixes. Future work: native installers (Briefcase) and a web frontend.
+> **STDF-Viewer-NG** is an actively maintained continuation of [noonchen/STDF-Viewer](https://github.com/noonchen/STDF-Viewer), published as a GPLv3 fork with full credit to the original author. It adds, among other things, a greatly accelerated xlsxwriter-based Excel report exporter (Report Overview, Test Statistics matrix, wafer heat maps, stacked wafers, donut charts, DUT Summary), extended DUT Selection (Latest-Only, 3-way Keep-All-R&R supersede, wafer (X, Y) matching, Pass/Fail/Exclude-Aborted filters, manual DUT exclusion), Part-ID temperature tagging with per-temperature chart splits, chart export fixes, and native installers built with Briefcase. Future work: a web frontend.
 
 | [中文版](README_CN.md) |
 
@@ -19,6 +19,7 @@ Devloped by Noon Chen <chennoon233@foxmail.com>
     - [Using `uv`](#using-uv)
     - [pip and pipx](#pip-and-pipx)
     - [Bundle](#bundle)
+    - [Native installers](#native-installers)
   - [**Usage**](#usage)
     - [Open STDF files](#open-stdf-files)
     - [Merge STDF files](#merge-stdf-files)
@@ -53,7 +54,7 @@ Devloped by Noon Chen <chennoon233@foxmail.com>
 Prerequisites:
 
 - Python 3.13+
-- [Rust](https://www.rust-lang.org/tools/install)
+- [Rust](https://www.rust-lang.org/tools/install), unless you build with `uv`: it installs a toolchain by itself when it finds none
 
 > [!NOTE]
 > You might need to install `patchelf` in some Linux distributions to build.
@@ -101,11 +102,24 @@ pipx install . --pip-args="--find-links dist"
 
 ### Bundle
 
+The PyInstaller bundles. They are the fallback of the releases as long as the native installers below are not proven on every system.
+
 ```shell
 uv run pyinstaller build_tools/<os>.spec
 ```
 
 Replace `<os>` with `windows`, `linux` or `macos`.
+
+### Native installers
+
+[Briefcase](https://briefcase.beeware.org/) builds the installers of the releases: a `.dmg` for macOS (one for Apple silicon, one for Intel), an `.msi` for Windows and a `.deb` for Linux. Each one is built on its own system; macOS also needs the [command line tools of Xcode](https://developer.apple.com/xcode/).
+
+```shell
+make briefcase-dev              # run the app as Briefcase packages it
+make briefcase-package-local    # build the installer of this system, in dist/
+```
+
+Both run `make wheels` first, the wheel of `rust_stdf_helper` that the installers need. The installers are not signed with a certificate: the first launch asks you to confirm.
 
 
 ## **Usage**
@@ -344,7 +358,12 @@ The icons that I designed for STDF Viewer is licensed under [Attribution-NonComm
 
 ## **Download**
 
-[Click here](https://github.com/noonchen/STDF-Viewer/releases)
+The installers are on the [releases page](https://github.com/falbany/STDF-Viewer-NG/releases). While the native installers are not proven on every system, a release carries two families:
+
+- the native installers, built with Briefcase: `STDF-Viewer-<version>-macos-arm64.dmg`, `-macos-x86_64.dmg`, `-windows-x64.msi` and `-linux-amd64.deb`;
+- the PyInstaller installers, the fallback: `STDF-Viewer-<version>-64bit-macOS-arm64.dmg`, `-64bit-macOS-intel.dmg`, `-64bit-ubuntu.deb` and `-64bit-win10.zip`.
+
+They are not signed with a certificate, so the first launch asks you to confirm: on macOS *Privacy & Security → Open Anyway*, on Windows *SmartScreen → More info → Run anyway*. `-linux-amd64.deb` is built on Ubuntu 26.04 and depends on the Python of that distribution.
 
 <br>
 
