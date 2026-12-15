@@ -29,6 +29,7 @@ rust_stdf_helper = { path = "./deps/rust_stdf_helper" }
 
 [dependency-groups]
 dev = [
+    "briefcase>=0.4.8",
     "pyinstaller>=6.16.0",
     "pytest>=9.2.0",
     # test read-back only: the runtime package renders through xlsxwriter
@@ -123,5 +124,117 @@ fallback-version = "0.0.0-dev"
 version-file = "deps/_version.py"
 
 [tool.hatch.build.targets.wheel]
-only-include = ["STDF-Viewer.py", "stdf_viewer.py", "deps", "fonts"]
+only-include = ["STDF-Viewer.py", "stdf_viewer", "deps", "fonts"]
 exclude = ["deps/cystdf", "deps/rust_stdf_helper"]
+
+# ============================================
+# Briefcase — native installers (NG#4)
+# ============================================
+# The version is deliberately NOT repeated here. The git tag is the only source:
+# hatch-vcs derives it (see above) and Briefcase resolves the `dynamic` field by
+# running the build backend. `[project].dependencies` are prepended to the app's
+# `requires`, so the app lists none of its own. rust_stdf_helper is not on PyPI:
+# it comes from the wheelhouse in packaging/wheels (`make wheels`), which is why
+# the installer arguments add that folder as a source of wheels.
+# Briefcase 0.4.x notes, verified against its source:
+# - there is no `exclude` key: sources are copied whole and pruned afterwards
+#   with `cleanup_paths`, relative to the platform bundle (hence the leading **);
+# - the Windows keys are the singular ones (`install_option`, `document_type`):
+#   a plural spelling is absorbed silently and does nothing.
+[tool.briefcase]
+project_name = "STDF-Viewer-NG"
+bundle = "org.stdfviewer.ng"
+url = "https://github.com/falbany/STDF-Viewer-NG"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+
+[tool.briefcase.app.stdf_viewer]
+formal_name = "STDF Viewer NG"
+description = "A free, fast and powerful GUI tool to visualize STDF files"
+# Required by the Linux deb backend for the package control file.
+long_description = """STDF Viewer NG is a free, fast and powerful GUI tool to visualize \
+STDF (semiconductor Standard Test Data Format) data files.
+
+It opens .stdf and .std files, shows trends, histograms, bin charts, wafer maps \
+and DUT data, and exports Excel workbooks."""
+# Sources are copied by leaf name into the app folder, which keeps the layout the
+# app expects: STDF-Viewer.py next to the stdf_viewer package, deps/ and fonts/
+# alongside. Briefcase insists on a source named exactly like the app, which is
+# why stdf_viewer is a package and not a module.
+sources = ["stdf_viewer", "STDF-Viewer.py", "deps", "fonts"]
+# Not shipped: the deprecated Cython loader and the Rust crate (the compiled
+# extension is a wheel from the wheelhouse).
+cleanup_paths = ["**/app/deps/cystdf", "**/app/deps/rust_stdf_helper"]
+# Two native macOS installers (arm64 and Intel), one per runner, instead of one
+# universal build.
+universal_build = false
+icon = "packaging/icons/stdf_viewer"
+requirement_installer_args = ["--find-links", "./packaging/wheels"]
+
+# .stdf and .std files open with the app on every platform (Info.plist document
+# types on macOS, the registry on Windows, a MIME type and a desktop entry on
+# Linux).
+[tool.briefcase.app.stdf_viewer.document_type.stdf]
+extension = "stdf"
+description = "Standard Test Data Format"
+icon = "packaging/icons/stdf_viewer"
+url = "https://github.com/falbany/STDF-Viewer-NG"
+
+[tool.briefcase.app.stdf_viewer.document_type.std]
+extension = "std"
+description = "Standard Test Data Format"
+icon = "packaging/icons/stdf_viewer"
+url = "https://github.com/falbany/STDF-Viewer-NG"
+
+# Windows MSI. system_installer is deliberately UNSET: the wizard then asks
+# per-user or per-machine at install time. The app is a GUI, so there is no PATH
+# option. The installer art is committed; packaging/windows/generate_bmps.py is
+# its provenance.
+[tool.briefcase.app.stdf_viewer.windows]
+create_desktop_shortcut = true
+installer_background = "packaging/windows/installer_background"
+installer_banner = "packaging/windows/installer_banner"
+installer_completion_launch_app = true
+installer_completion_text = """\
+STDF Viewer NG has been installed successfully. Launch it now, or find it in \
+your Start Menu."""
+uninstaller_completion_text = """\
+STDF Viewer NG has been removed. Your settings, logs and databases were left \
+untouched."""
+installer_completion_urls = [
+    { title = "Documentation", url = "https://github.com/falbany/STDF-Viewer-NG#readme" },
+    { title = "Releases", url = "https://github.com/falbany/STDF-Viewer-NG/releases" },
+]
+
+# Linux deb. The package depends on the distribution's Python (the system
+# backend), so these are only the libraries Qt loads from the system: read from
+# the DT_NEEDED entries of libQt5Core, libQt5Gui, libQt5Widgets, libQt5XcbQpa
+# and libqxcb in the PyQt5-Qt5 5.15.19 manylinux wheel (the wheel bundles the
+# rest: ICU, freetype, libxcb, libpng, ...).
+[tool.briefcase.app.stdf_viewer.linux]
+system_runtime_requires = [
+    "libdbus-1-3",
+    "libegl1",
+    "libfontconfig1",
+    "libfreetype6",
+    "libgl1",
+    "libglib2.0-0",
+    "libx11-6",
+    "libx11-xcb1",
+    "libxcb-icccm4",
+    "libxcb-image0",
+    "libxcb-keysyms1",
+    "libxcb-randr0",
+    "libxcb-render-util0",
+    "libxcb-render0",
+    "libxcb-shape0",
+    "libxcb-shm0",
+    "libxcb-sync1",
+    "libxcb-xfixes0",
+    "libxcb-xinerama0",
+    "libxcb-xkb1",
+    "libxext6",
+    "libxkbcommon-x11-0",
+    "libxkbcommon0",
+    "zlib1g",
+]

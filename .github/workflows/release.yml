@@ -39,9 +39,20 @@ jobs:
     with:
       release-name: ${{ github.ref_name }}
 
+  # NG#4: the native installers, next to the PyInstaller ones until their parity is
+  # proven. They never hold the release back: the draft is prepared with whatever
+  # this built.
+  briefcase:
+    needs: [guard, quality]
+    uses: ./.github/workflows/briefcase.yml
+    with:
+      release-name: ${{ github.ref_name }}
+    continue-on-error: true
+
   release:
     name: Draft release
-    needs: build
+    needs: [build, briefcase]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/download-artifact@v4
@@ -49,12 +60,25 @@ jobs:
           pattern: STDF_Viewer_*
           path: dist
           merge-multiple: true
-      - name: Check the four installers and write checksums.txt
+      - name: Check the installers and write checksums.txt
+        env:
+          BRIEFCASE_RESULT: ${{ needs.briefcase.result }}
         run: |
           cd dist
           for suffix in macOS-arm64.dmg macOS-intel.dmg ubuntu.deb win10.zip; do
             ls STDF-Viewer-*-64bit-"$suffix" >/dev/null 2>&1 || { echo "::error::no installer for $suffix"; exit 1; }
           done
+          # NG#4: a warning while the PyInstaller installers are the fallback, an error
+          # once that build succeeded and one of these is still missing
+          level=warning
+          [ "$BRIEFCASE_RESULT" = "success" ] && level=error
+          missing=0
+          for suffix in macos-arm64.dmg macos-x86_64.dmg linux-amd64.deb windows-x64.msi; do
+            ls STDF-Viewer-[^-]*-"$suffix" >/dev/null 2>&1 && continue
+            echo "::$level::no Briefcase installer for $suffix"
+            missing=1
+          done
+          [ "$level" = "warning" ] || [ "$missing" = 0 ] || exit 1
           ls -la
           sha256sum STDF-Viewer-* > checksums.txt
           cat checksums.txt
