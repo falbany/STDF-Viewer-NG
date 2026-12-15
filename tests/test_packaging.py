@@ -19,8 +19,9 @@ def test_both_command_spellings_point_at_the_shim():
 
 def test_the_wheel_ships_the_dashed_script_shim_and_deps():
     wheel = CONFIG["tool"]["hatch"]["build"]["targets"]["wheel"]
-    assert wheel["only-include"] == ["STDF-Viewer.py", "stdf_viewer.py", "deps", "fonts"]
+    assert wheel["only-include"] == ["STDF-Viewer.py", "stdf_viewer", "deps", "fonts"]
     assert wheel["exclude"] == ["deps/cystdf", "deps/rust_stdf_helper"]
+    assert (ROOT / "stdf_viewer" / "__main__.py").is_file()  # a package: what Briefcase needs
 
 
 def test_hatchling_and_hatch_vcs_stay_in_charge_of_the_build():

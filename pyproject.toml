@@ -123,5 +123,5 @@ fallback-version = "0.0.0-dev"
 version-file = "deps/_version.py"
 
 [tool.hatch.build.targets.wheel]
-only-include = ["STDF-Viewer.py", "stdf_viewer.py", "deps", "fonts"]
+only-include = ["STDF-Viewer.py", "stdf_viewer", "deps", "fonts"]
 exclude = ["deps/cystdf", "deps/rust_stdf_helper"]
