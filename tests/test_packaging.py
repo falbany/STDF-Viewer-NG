@@ -19,7 +19,7 @@ def test_both_command_spellings_point_at_the_shim():
 
 def test_the_wheel_ships_the_dashed_script_shim_and_deps():
     wheel = CONFIG["tool"]["hatch"]["build"]["targets"]["wheel"]
-    assert wheel["only-include"] == ["STDF-Viewer.py", "stdf_viewer.py", "deps"]
+    assert wheel["only-include"] == ["STDF-Viewer.py", "stdf_viewer.py", "deps", "fonts"]
     assert wheel["exclude"] == ["deps/cystdf", "deps/rust_stdf_helper"]
 
 
