@@ -114,6 +114,15 @@ class TestPlatforms:
         assert requires == sorted(set(requires))
         assert {"libgl1", "libfontconfig1", "libglib2.0-0", "libxkbcommon-x11-0"} <= set(requires)
 
+    def test_the_linux_package_has_a_changelog_to_ship(self):
+        # the system backend refuses to build without a file of one of these names
+        # next to pyproject.toml, and ships it as the package's changelog
+        names = ("CHANGELOG", "HISTORY", "NEWS", "RELEASES")
+        found = [name + suffix for name in names for suffix in ("", ".md", ".rst", ".txt") if (ROOT / (name + suffix)).is_file()]
+        assert found == ["CHANGELOG.md"]
+        text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        assert text.startswith("# Changelog") and "## [Unreleased]" in text
+
 
 class TestIcons:
     def test_the_upstream_icons_are_copied_for_macos_and_windows(self):

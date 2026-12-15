@@ -5,7 +5,10 @@ repository carries a version number to bump.
 
 1. **Merge.** Get the change onto `main` through a pull request with a green
    "Quality gates".
-2. **Tag** a commit on `main` with `v` and three numbers: `git tag v4.1.0 <commit>`
+2. **Tag** a commit on `main` with `v` and three numbers: `git tag v4.1.0 <commit>`.
+   Before that, the `[Unreleased]` entries of `CHANGELOG.md` get the version and the
+   date, in a pull request of their own: the Linux package ships that file as its
+   changelog.
 3. **Push the tag to NG only:** `git push ng v4.1.0`
    (a tag pushed to the fork would start a release there).
 4. **Watch.** `gh run list --repo falbany/STDF-Viewer-NG --workflow release.yml --limit 1`,
