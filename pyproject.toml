@@ -11,7 +11,7 @@ dependencies = [
     "numpy>=2.3.4",
     "pydantic>=2.11.9",
     "pyqt5>=5.15.11",
-    "pyqt5-qt5<=5.15.2; sys_platform == 'win32'", # 5.15.2 is latest to build on Windows, required for uv add compatability
+    "pyqt5-qt5<=5.15.19; sys_platform == 'win32'", # 5.15.2 is latest to build on Windows, required for uv add compatability
     "pyqt5-qt5>=5.15.11; sys_platform != 'win32'",
     "pyqtgraph>=0.13.7",
     "tomlkit>=0.13.3",
