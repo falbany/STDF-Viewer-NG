@@ -13,7 +13,8 @@ STDF Viewer是一款用于分析半导体测试STDF报告的免费、高效的�
 ## 目录
 - [**编译**](#编译)
   - [使用 `uv`](#使用-uv)
-  - [手动](#手动)
+  - [pip 与 pipx](#pip-与-pipx)
+  - [打包](#打包)
 - [**使用方法**](#使用方法)
   - [打开STDF文件](#打开stdf文件)
   - [合并STDF文件](#合并stdf文件)
@@ -45,44 +46,62 @@ STDF Viewer是一款用于分析半导体测试STDF报告的免费、高效的�
 
 ## **编译**
 
+先决条件：
+
+- Python 3.13+
+- [Rust](https://www.rust-lang.org/tools/install)
+
+> [!NOTE]
+> 部分 Linux 发行版在编译时可能需要安装 `patchelf`。
+
 ### 使用 `uv`
 
 1. 安装 [uv](https://docs.astral.sh/uv/#installation)。
-2. (可选) 创建虚拟环境。
+2. 在项目目录中安装项目、依赖以及 `rust_stdf_helper`：
 
 ```shell
-uv venv
+uv sync
 ```
 
-3. 安装以及自动编译。
+3. 从源码目录运行：
 
 ```shell
-uv sync --locked
+uv run STDF-Viewer
 ```
 
-### 手动
-
-1. 安装Python轮子，其中`maturin`是编译`rust_stdf_helper`的必须项。
+4. 或者全局安装 `STDF-Viewer` 命令：
 
 ```shell
-pip install -r requirements.txt
-pip install maturin==1.9.4
+uv tool install --editable .
+STDF-Viewer
 ```
 
-2. 编译`rust_stdf_helper`。
+### pip 与 pipx
+
+`pip` 会忽略 `[tool.uv.sources]`，因此需要先安装 `rust_stdf_helper`。
+
+使用 pip：
 
 ```shell
-cd ./deps/rust_stdf_helper
-maturin build -f -r
+pip install ./deps/rust_stdf_helper
+pip install .
+STDF-Viewer
 ```
 
-3. 安装`rust_stdf_helper`，编译出来的轮子位于`target/wheels/`。
+使用 pipx：
 
 ```shell
-pip install /path/to/whl/file
+python -m pip wheel ./deps/rust_stdf_helper -w dist
+pipx install . --pip-args="--find-links dist"
 ```
 
-4. 至此你可以直接运行`STDF-Viewer.py`，也可以用你顺手的工具打包成一个可执行程序。
+### 打包
+
+```shell
+uv run pyinstaller build_tools/<os>.spec
+```
+
+其中 `<os>` 为 `windows`、`linux` 或 `macos`。
 
 
 ## **使用方法**
