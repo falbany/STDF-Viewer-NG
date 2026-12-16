@@ -47,11 +47,14 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
     the merged map dict for `write_wafer_map_block`.
 
     Returns `(merged_map_data, superseded_coords)`:
-    - `Data`: inverted to `{(x, y): sbin}` per payload, overwritten
-      walking oldest -> newest (the LAST payload wins each coordinate),
-      converted back to the `{sbin: {"x": [...], "y": [...]}}` shape
-      (`build_wafer_grid` consumes) with sbin keys sorted ascending and
-      xs/ys in consistent parallel order.
+    - `Data`: per-payload DUT entries indexed by coordinate, then
+      overwritten walking oldest -> newest (the LAST payload measuring a
+      coordinate contributes ALL of its entries there — winner-writes-
+      all), converted back to the `{sbin: {"x": [...], "y": [...]}}`
+      shape with sbin keys sorted ascending and xs/ys in consistent
+      parallel order. A die measured N times by its owner appears N
+      times, mirroring the per-file payloads (getWaferCoordsDict rows);
+      `build_wafer_grid` deduplicates for the exported cell grid.
     - `superseded_coords`: `{(x, y)}` present in >= 2 payloads'
       coordinate sets — the bold-orange-border dies.
     - `Bounds`: union over payloads whose Bounds are 4 ints —
@@ -61,15 +64,17 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
       caller takes the LAST payload's `rows` alongside).
     - `Palette` / `BinPF`: union; on conflict the LATER mapping wins.
     - `Statistic`: `{sbin: (name, count, pct)}` — name from the union
-      (later wins), count = merged grid coord count, pct = share of the
-      merged grid (the map grid is the single source of truth, so
-      table = map = cards by construction).
+      (later wins), count = surviving DUT entries of that sbin (the
+      per-file legend basis: identical payloads merge to identical
+      counts, 2026-12-16 user ruling), pct = share of those entries.
+      The exported sheet's SW table stays grid-based (live COUNTIF over
+      the deduplicated cells) and only takes the bin NAMES from here.
     """
-    inverted: list[dict] = []
+    payload_entries: list[dict] = []   # per payload: coord -> [sbin, ...] per DUT entry
     coord_sets: list[set] = []
     for payload in payloads or []:
         data = (payload.get("map") or {}).get("Data") or {}
-        inv: dict[tuple, object] = {}
+        entries: dict[tuple, list] = {}
         for sbin, xy in data.items():
             # x/y are numpy arrays in real payloads — truth-testing one
             # (arr or []) raises ValueError for len > 1; None-check like
@@ -78,9 +83,9 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
             if xs is None or ys is None:
                 continue
             for x, y in zip(xs, ys, strict=False):
-                inv[(x, y)] = sbin
-        inverted.append(inv)
-        coord_sets.append(set(inv))
+                entries.setdefault((x, y), []).append(sbin)
+        payload_entries.append(entries)
+        coord_sets.append(set(entries))
 
     superseded: set[tuple] = set()
     seen: set[tuple] = set()
@@ -88,14 +93,22 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
         superseded |= seen & coords
         seen |= coords
 
-    merged_coords: dict[tuple, object] = {}
-    for inv in inverted:
-        merged_coords.update(inv)
+    # winner-writes-all per coordinate (2026-12-16 user ruling, duplicate-
+    # file probe): the LAST payload measuring a coordinate contributes ALL
+    # of its DUT entries there — a die re-measured within one file counts
+    # once per measurement, exactly like the per-file map legends which
+    # count getWaferCoordsDict's Supersede=0 rows
+    merged_entries: dict[tuple, list] = {}
+    for entries in payload_entries:
+        merged_entries.update(entries)
 
-    # {sbin: [(x, y), ...]} sorted by coord — parallel xs/ys, deterministic
+    # {sbin: [(x, y), ...]} one entry per DUT measurement, sorted by coord
+    # — parallel xs/ys, deterministic (a die measured N times by its owner
+    # appears N times, mirroring the per-file payload arrays)
     per_sbin: dict[object, list] = {}
-    for (x, y), sbin in merged_coords.items():
-        per_sbin.setdefault(sbin, []).append((x, y))
+    for coord, sbins in merged_entries.items():
+        for sbin in sbins:
+            per_sbin.setdefault(sbin, []).append(coord)
     data = {
         sbin: {"x": [c[0] for c in sorted(coords)], "y": [c[1] for c in sorted(coords)]}
         for sbin, coords in sorted(per_sbin.items(), key=lambda kv: str(kv[0]))
@@ -117,7 +130,7 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
             }
         )
 
-    total = len(merged_coords)
+    total = sum(len(coords) for coords in per_sbin.values())
     statistic = {
         sbin: (
             names.get(sbin, f"Bin {sbin}"),

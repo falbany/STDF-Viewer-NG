@@ -69,6 +69,39 @@ class TestMergeWaferPayloads:
         assert merged["Statistic"][2][1] == 1
         assert abs(sum(v[2] for v in merged["Statistic"].values()) - 100.0) < 1e-9
 
+    def test_statistic_counts_winner_dut_entries(self):
+        # 2026-12-16 user ruling (duplicate-file probe): identical payloads
+        # must merge to IDENTICAL counts — the per-file legends count DUT
+        # entries (a die re-measured within one file appears once per
+        # measurement), so the merged legend counts the WINNING payload's
+        # entries per coordinate, not unique grid cells
+        data = {1: {"x": [1, 1, 2], "y": [1, 1, 1]}}   # die (1,1) measured twice
+        old = payload(data)
+        new = payload(data)
+        merged, sup = merge_wafer_payloads([old, new])
+        assert merged["Statistic"][1][1] == 3          # all 3 DUT entries, not 2 cells
+        assert merged["Statistic"][1][2] == 100.0      # percent on the same entry basis
+        assert sup == {(1, 1), (2, 1)}                 # duplicated file: EVERY die re-measured
+
+    def test_statistic_superseded_coord_drops_old_sbin(self):
+        # the coordinate now belongs to the winner: its single entry
+        # replaces BOTH of the older payload's entries there
+        old = payload({1: {"x": [1, 1], "y": [1, 1]}})     # (1,1) twice, sbin 1
+        new = payload({2: {"x": [1], "y": [1]}})           # re-measured once, sbin 2
+        merged, _ = merge_wafer_payloads([old, new])
+        assert merged["Statistic"] == {2: ("Bin 2", 1, 100.0)}
+
+    def test_statistic_counts_both_sbins_of_remeasured_die(self):
+        # one die measured twice IN the winner with different sbins: the
+        # grid draws the last sbin, the counts attribute one entry to each
+        # (per-file legends count both, so the merged legend does too)
+        old = {"rows": [], "map": {}}
+        new_map = payload({1: {"x": [1], "y": [1]}, 2: {"x": [1], "y": [1]}})
+        merged, _ = merge_wafer_payloads([old, new_map])
+        assert merged["Statistic"][1][1] == 1
+        assert merged["Statistic"][2][1] == 1
+        assert abs(sum(v[2] for v in merged["Statistic"].values()) - 100.0) < 1e-9
+
     def test_identity_from_last_payload(self):
         old = payload({1: {"x": [1], "y": [1]}}, wafer_id="OLD")
         new = payload({1: {"x": [1], "y": [1]}}, wafer_id="W08")

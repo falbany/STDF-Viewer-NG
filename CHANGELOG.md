@@ -34,6 +34,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The merged wafer map counts SBINs on the same basis as the per-file maps
+  (issue #20): loading the same file twice used to show fewer DUTs in the
+  `"(Merged)"` legend than in either per-file legend, because the merge
+  collapsed every die to one cell while per-file legends count one entry per
+  measurement of a die. The merged map now counts the surviving measurements
+  per die — identical files merge to identical counts — and its percent shares
+  use the same basis. The exported sheets are unchanged (their bin tables were
+  already live counts over the deduplicated die grid).
 - An installed package ships its fonts, and keeps its settings, logs, databases and
   user-added fonts in the app-data folder of the user, not next to the code (#13).
 - The Linux `.deb` declares `libgssapi-krb5-2`, so it starts on a clean Ubuntu system (#4).

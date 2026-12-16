@@ -491,3 +491,82 @@ class TestReviewFixes:
         wchart = WaferMap()
         wchart.setWaferData(wdata)
         assert wchart.view_list[0].owners == {(1, 0): (2, 0)}
+
+
+class TestDuplicateFileCounts:
+    """2026-12-16 user report (duplicated-file probe): loading the same
+    STDF twice must give a merged map whose SBIN counts equal the per-file
+    counts. Per-file legends count DUT entries — a die re-measured within
+    one file (reprobe with a new PART_ID) appears once per measurement in
+    getWaferCoordsDict's Supersede=0 rows — so the merged legend counts
+    the owning payload's entries too, not unique grid cells."""
+
+    def _dup_measure_db(self, tmp_path):
+        """Die (0,0) measured TWICE in each file (DUTIndex 1 and 2, same
+        sbin 1, both Supersede=0), die (1,0) once; the file is loaded as
+        fid 0 AND fid 1 (the duplicate)."""
+
+        def populate(conn: sqlite3.Connection):
+            conn.executemany(
+                "INSERT INTO File_List VALUES (?, ?, ?, '', '', '', '')",
+                [
+                    (0, 0, "/tmp/dup.stdf"),
+                    (1, 0, "/tmp/dup.stdf"),
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO File_Info VALUES (?, ?, ?, ?)",
+                [
+                    (0, 0, "BYTE_ORD", "Little endian"),
+                    (0, 0, "FINISH_T", "2026-01-01 10:00:00 (UTC+00:00)"),
+                    (1, 0, "BYTE_ORD", "Little endian"),
+                    (1, 0, "FINISH_T", "2026-01-02 10:00:00 (UTC+00:00)"),
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO Wafer_Info VALUES (?, ?, ?, 0, 0, 0, 0, 0, ?, '', '', '', '', '')",
+                [
+                    (0, 1, 1, "W01"),
+                    (1, 1, 1, "W01"),
+                ],
+            )
+            for fid in (0, 1):
+                conn.executemany(
+                    "INSERT INTO Bin_Info VALUES (?, ?, ?, ?, ?)",
+                    [
+                        (fid, "H", 1, "PASS", "P"),
+                        (fid, "H", 2, "FAIL", "F"),
+                        (fid, "S", 1, "PASS_S", "P"),
+                        (fid, "S", 2, "FAIL_S", "F"),
+                    ],
+                )
+                conn.executemany(
+                    "INSERT INTO Dut_Info VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        (fid, 1, 0, 1, 1, 10, "1", "", 1, 1, 0, 1, 0, 0, 0),
+                        (fid, 2, 0, 2, 1, 10, "2", "", 1, 1, 0, 1, 0, 0, 0),
+                        (fid, 1, 0, 3, 1, 10, "3", "", 1, 1, 0, 1, 1, 0, 0),
+                    ],
+                )
+
+        return _create_db(str(tmp_path / "dup_measure.db"), populate)
+
+    def test_merged_counts_equal_perfile_counts(self, tmp_path):
+        di = self._dup_measure_db(tmp_path)
+        try:
+            di.setMergeMode(False)
+            per_file = di.getWaferMapData((1, 0, "W01"), [-1], [0, 1])
+            assert len(per_file["Data"][1]["x"]) == 3       # 2 entries at (0,0) + (1,0)
+            merged, superseded = di.getMergedWaferMapData("W01", [-1], [0, 1])
+            # Data keeps the winner's DUT entries (the die measured twice
+            # appears twice, exactly like a per-file map's arrays)...
+            coords = sorted(zip(merged["Data"][1]["x"], merged["Data"][1]["y"]))
+            assert coords == [(0, 0), (0, 0), (1, 0)]
+            # ...and the legend counts the winner's DUT entries: 3, like
+            # the per-file legend (was 2: unique cells only)
+            assert merged["Statistic"][1][1] == 3
+            assert merged["Statistic"][1][2] == 100.0
+            # duplicated file: every die is measured in both payloads
+            assert superseded == {(0, 0), (1, 0)}
+        finally:
+            di.close()
