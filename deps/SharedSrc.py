@@ -705,6 +705,13 @@ def buildFileMetaData(file_names: list, file_paths: list, file_sizes: list,
     return metaDataList
 
 
+# reserved marker for the synthesized "merged wafer map" entries in the
+# WaferSelection list (2026-12-16 design): both the wafer index and the fid
+# of a merged tuple carry it, and the display name carries MERGED_LABEL_SUFFIX
+MERGED_WAFER_INDEX = -2
+MERGED_LABEL_SUFFIX = " (Merged)"
+
+
 @lru_cache(maxsize=None)
 def parseTestString(test_name_string: str, isWaferName: bool = False) -> tuple:
     '''
@@ -725,6 +732,10 @@ def parseTestString(test_name_string: str, isWaferName: bool = False) -> tuple:
         if tmpList[0] == "-":
             # stacked wafer, use default value
             pass
+        elif tmpList[0] == "-M":
+            # synthesized merged-wafer entry, never a real (index, fid) pair
+            waferIndex = MERGED_WAFER_INDEX
+            fid = MERGED_WAFER_INDEX
         else:
             # other have a pattern "File{}-#{}"
             fileStr, waferindStr = tmpList[0].split("-")
@@ -752,6 +763,52 @@ def parseTestString(test_name_string: str, isWaferName: bool = False) -> tuple:
                 test_name = f"{tmpList[1]}\t{test_name}"
                 
         return (test_num, pmr, test_name)
+
+
+def waferListWithMerged(completeWaferList: list[str], checkedFiles: set[int]) -> list[str]:
+    """Filter the wafer list to `checkedFiles` and insert one merged entry
+    per real WAFER_ID spanning >= 2 distinct checked fids, right after that
+    ID's last kept per-file entry. The stacked entry ("-\t...") is always
+    kept. NULL/empty IDs ("None", "") never merge."""
+    kept: list[str] = []
+    # index in `kept` of the last per-file entry of each wafer-name group
+    lastKeptIndex: dict[str, int] = {}
+    groupFids: dict[str, set[int]] = {}
+
+    for item in completeWaferList:
+        waferIndex, fid, wafer_name = parseTestString(item, True)
+        if waferIndex == -1:
+            # stacked wafer entry, always kept
+            kept.append(item)
+            continue
+        if waferIndex == MERGED_WAFER_INDEX:
+            # a previously synthesized merged entry: drop it, the set is
+            # recomputed from scratch on every refresh
+            continue
+        if fid not in checkedFiles:
+            continue
+        if wafer_name in ("None", ""):
+            # NULL/empty WAFER_ID never merges (same rule as the exporter)
+            lastKeptIndex.pop(wafer_name, None)
+            groupFids.pop(wafer_name, None)
+            kept.append(item)
+            continue
+        kept.append(item)
+        lastKeptIndex[wafer_name] = len(kept) - 1
+        groupFids.setdefault(wafer_name, set()).add(fid)
+
+    # insert from the highest index down so earlier indices stay valid
+    inserts = sorted(
+        (
+            (lastKeptIndex[name], f"-M\t{name}{MERGED_LABEL_SUFFIX}")
+            for name, fids in groupFids.items()
+            if len(fids) >= 2
+        ),
+        reverse=True,
+    )
+    for position, item in inserts:
+        kept.insert(position + 1, item)
+    return kept
 
 
 def openOrRevealFileInOS(filepath: str, openf = True):
@@ -911,7 +968,8 @@ __all__ = ["SettingParams", "tab", "REC", "symbolName", "symbolChar", "symbolCha
            "LOG_NAME", "FILE_FILTER", "SIMPLE_PROBE", "DUT_SUMMARY_QUERY", "DATALOG_QUERY",
            "mirFieldNames", "mirDict", "isMac", 
            
-           "parseTestString", "isHexColor", "getProperFontColor", "init_logger", "runInQThread", 
+           "parseTestString", "waferListWithMerged", "MERGED_WAFER_INDEX", "MERGED_LABEL_SUFFIX",
+           "isHexColor", "getProperFontColor", "init_logger", "runInQThread",
            "loadFonts", "getLoadedFontNames", "rSymbol", "getIcon", "get_png_size", 
            "calc_cpk", "deleteWidget", "isPass", "isValidSymbol", "pyqtGraphPlot2Bytes", 
            "showCompleteMessage", "rHEX", "get_file_size", 
