@@ -330,3 +330,164 @@ class TestMainWiring:
         )
         assert calls == [("perfile", (1, 0, "W01"), [-1], [0])]
         assert chart is not None and chart.validData
+
+
+class TestReviewFixes:
+    """Review findings on the whole branch (2026-12-16): the merged entry
+    must not crash the Wafer stat table (C1), an empty winner payload must
+    not produce an identity-less map (I1), and dies kept from older files
+    must stay clickable via per-die owners (I2)."""
+
+    def test_stat_table_skips_merged_tuple_default_mode(self, tmp_path):
+        di = _wafer_db(tmp_path)
+        try:
+            di.setMergeMode(False)
+            # per-file rows unaffected
+            d = di.getWaferStatistics([(1, 0, "W01")], [-1])
+            assert d["VHeader"]
+            # the merged marker tuple contributes no row and must not raise
+            # (was: OverflowError from getWaferCoordsDict(-2, ..., -2))
+            d2 = di.getWaferStatistics([(-2, -2, f"W01{MERGED_LABEL_SUFFIX}")], [-1])
+            assert d2 == {"VHeader": [], "Rows": [], "maxLen": 0}
+        finally:
+            di.close()
+
+    def test_stat_table_skips_merged_tuple_records_mode(self, tmp_path):
+        di = _wafer_db(tmp_path)
+        try:
+            di.setMergeMode(False)
+            # records path: was KeyError (-2, -2) in waferInfoDict
+            d2 = di.getWaferStatistics(
+                [(-2, -2, f"W01{MERGED_LABEL_SUFFIX}")], [-1], dut_exclusion={0: {1}}
+            )
+            assert d2 == {"VHeader": [], "Rows": [], "maxLen": 0}
+        finally:
+            di.close()
+
+    def _no_coords_winner_db(self, tmp_path, winner_only=True):
+        """W01 in fid 0 with die (0,0) sbin 2; fid 1 (later FINISH_T, the
+        open-mode winner) has a DUT but NO die coordinates, so its
+        getWaferMapData payload is empty. `winner_only=False` strips fid 0's
+        coordinates too (both payloads empty)."""
+
+        def populate(conn: sqlite3.Connection):
+            conn.executemany(
+                "INSERT INTO File_List VALUES (?, ?, ?, '', '', '', '')",
+                [
+                    (0, 0, "/tmp/w01_with_coords.stdf"),
+                    (1, 0, "/tmp/w01_no_coords.stdf"),
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO File_Info VALUES (?, ?, ?, ?)",
+                [
+                    (0, 0, "BYTE_ORD", "Little endian"),
+                    (0, 0, "FINISH_T", "2026-01-01 10:00:00 (UTC+00:00)"),
+                    (1, 0, "BYTE_ORD", "Little endian"),
+                    (1, 0, "FINISH_T", "2026-01-02 10:00:00 (UTC+00:00)"),
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO Wafer_Info VALUES (?, ?, ?, 0, 0, 0, 0, 0, ?, '', '', '', '', '')",
+                [
+                    (0, 1, 1, "W01"),
+                    (1, 1, 1, "W01"),
+                ],
+            )
+            for fid in (0, 1):
+                conn.executemany(
+                    "INSERT INTO Bin_Info VALUES (?, ?, ?, ?, ?)",
+                    [
+                        (fid, "H", 1, "PASS", "P"),
+                        (fid, "H", 2, "FAIL", "F"),
+                        (fid, "S", 1, "PASS_S", "P"),
+                        (fid, "S", 2, "FAIL_S", "F"),
+                    ],
+                )
+            conn.executemany(
+                "INSERT INTO Dut_Info VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (0, 1, 0, 1, 1, 10, "1", "", 2, 2, 8, 1,
+                     0 if winner_only else None, 0 if winner_only else None, 0),
+                    # fid 1: probed but no die alignment -> X/Y are NULL
+                    (1, 1, 0, 1, 1, 10, "1", "", 1, 1, 0, 1, None, None, 0),
+                ],
+            )
+
+        return _create_db(str(tmp_path / "no_coords_winner.db"), populate)
+
+    def test_empty_winner_payload_uses_newest_nonempty_identity(self, tmp_path):
+        di = self._no_coords_winner_db(tmp_path)
+        try:
+            di.setMergeMode(False)
+            merged, superseded = di.getMergedWaferMapData("W01", [-1], [0, 1])
+            # the newest NON-empty payload (fid 0) supplies the identity
+            assert merged["ID"] == (1, 0)
+            assert set(merged["Data"]) == {2}
+            assert sorted(zip(merged["Data"][2]["x"], merged["Data"][2]["y"])) == [(0, 0)]
+            assert superseded == set()
+            # renders without KeyError on "ID"/"Info"
+            from deps.ChartWidgets import WaferMap
+            from deps.SharedSrc import getSetting
+            getSetting().color.sbin_colors.setdefault(2, "#EE0000")
+            wchart = WaferMap()
+            wchart.setWaferData(merged, superseded=superseded,
+                                titleSuffix=MERGED_LABEL_SUFFIX)
+            assert wchart.validData
+        finally:
+            di.close()
+
+    def test_all_empty_payloads_return_empty(self, tmp_path):
+        di = self._no_coords_winner_db(tmp_path, winner_only=False)
+        try:
+            # 2 tuples but BOTH payloads lack coordinates
+            di.setMergeMode(False)
+            assert di.getMergedWaferMapData("W01", [-1], [0, 1]) == ({}, set())
+        finally:
+            di.close()
+
+    def test_merged_fetch_returns_per_die_owners(self, tmp_path):
+        # _wafer_db: die (0,0) re-measured (winner fid 1), die (1,0) only
+        # in fid 0 — the owner map routes clicks to the file that measured
+        # the die last, keeping single-file dies clickable (I2)
+        di = _wafer_db(tmp_path)
+        try:
+            di.setMergeMode(False)
+            merged, _ = di.getMergedWaferMapData("W01", [-1], [0, 1, 2])
+            assert merged["Owners"] == {(0, 0): (1, 1), (1, 0): (1, 0)}
+        finally:
+            di.close()
+
+    def test_viewbox_resolves_die_owner_with_fallback(self, qapp):
+        from deps.ChartWidgets import WaferViewBox
+        del qapp
+        view = WaferViewBox()
+        view.setWaferIndex(1)
+        view.setFileID(1)
+        view.setWaferOwners({(1, 0): (1, 0)})
+        view.slpoints.addPoints(x=[0, 1], y=[0, 0])
+        out = view.getSelectedDataForDutTable()
+        # (0,0) has no owner entry -> falls back to the view's identity
+        # (the winner); (1,0) resolves to its owning file
+        assert set(out) == {(1, 1, (0, 0)), (1, 0, (1, 0))}
+
+    def test_viewbox_without_owners_keeps_identity(self, qapp):
+        # regression: per-file maps have no Owners dict — behavior unchanged
+        from deps.ChartWidgets import WaferViewBox
+        del qapp
+        view = WaferViewBox()
+        view.setWaferIndex(2)
+        view.setFileID(3)
+        view.slpoints.addPoints(x=[5], y=[6])
+        assert view.getSelectedDataForDutTable() == [(2, 3, (5, 6))]
+
+    def test_setWaferData_passes_owners_to_viewbox(self, qapp):
+        from deps.ChartWidgets import WaferMap
+        from deps.SharedSrc import getSetting
+        del qapp
+        getSetting().color.sbin_colors.setdefault(1, "#00CC00")
+        wdata = dict(MERGED_WAFER_DATA)
+        wdata["Owners"] = {(1, 0): (2, 0)}
+        wchart = WaferMap()
+        wchart.setWaferData(wdata)
+        assert wchart.view_list[0].owners == {(1, 0): (2, 0)}

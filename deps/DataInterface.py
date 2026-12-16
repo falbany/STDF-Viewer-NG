@@ -1349,9 +1349,11 @@ class DataInterface:
 
         for waferTuple, site in itertools.product(waferTuples, selectSites):
             waferIndex, fid, _ = waferTuple
-            if waferIndex == -1:
+            if waferIndex in (-1, MERGED_WAFER_INDEX):
                 # stacked wafer, only contains fail count info, skip for now...
                 # TODO may be we can calculate some data for stacked wafer?
+                # merged wafer entry (issue #20): synthetic tuple carrying no
+                # per-file identity — its stats live on the per-file rows
                 continue
             
             vHeaderLabels.append("{}#{} / {}".format("" if self.num_files == 1 else f"File{fid} / ",
@@ -1775,15 +1777,32 @@ class DataInterface:
         tuples = merged_wafer_tuples(self.completeWaferList, waferID, selectFiles, fidRanks)
         if len(tuples) < 2:
             return {}, set()
-        payloads = [
-            {"map": self.getWaferMapData(
+        payloads = []
+        owners: dict[tuple, tuple] = {}
+        for t in tuples:
+            map_data = self.getWaferMapData(
                 t, selectSites, selectFiles,
                 dut_exclusion=dut_exclusion,
                 include_superseded=include_superseded,
-            )}
-            for t in tuples
-        ]
-        return merge_wafer_payloads(payloads)
+            )
+            if not map_data:
+                # a file whose wafer has no usable coordinates (e.g. a retest
+                # run without die alignment) contributes nothing; the newest
+                # NON-empty payload then owns the merged map's identity
+                continue
+            payloads.append({"map": map_data})
+            for xyDict in map_data["Data"].values():
+                for x, y in zip(xyDict["x"], xyDict["y"]):
+                    # per-die owner (issue #20): the latest file measuring a
+                    # coordinate owns it, so DUT clicks/exclusions on the
+                    # merged map resolve to that file — dies kept from older
+                    # files stay clickable too
+                    owners[(int(x), int(y))] = (t[0], t[1])
+        if not payloads:
+            return {}, set()
+        merged, superseded = merge_wafer_payloads(payloads)
+        merged["Owners"] = owners
+        return merged, superseded
 
 
     def getWaferReportPayload(

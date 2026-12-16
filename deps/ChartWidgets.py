@@ -956,23 +956,29 @@ class WaferViewBox(TrendViewBox):
         self.slpoints.setZValue(999)
         self.addItem(self.hlpoints)
         self.addItem(self.slpoints)
-        # file id and waferIndex is 
+        # file id and waferIndex is
         # for showing dut data
         self.waferInd = -1
-        
+        # per-die owning (waferIndex, fid) for merged maps (issue #20);
+        # empty for per-file maps — clicks resolve to this view's identity
+        self.owners = {}
+
     def setWaferIndex(self, ind: int):
         self.waferInd = ind
-        
+
+    def setWaferOwners(self, owners: dict):
+        self.owners = owners or {}
+
     def getSelectedDataForDutTable(self):
         # (waferInd, fid, (x, y))
         dataSet = set()
         xData, yData = self.slpoints.getData()
-        # remove duplicates
-        _ = [dataSet.add((self.waferInd, 
-                          self.fileID, 
-                          (int(x), int(y)))) 
-             for x, y 
-             in zip(xData, yData)]
+        # remove duplicates; merged maps resolve each die to its owning
+        # file, per-file maps fall back to this view's identity
+        for x, y in zip(xData, yData):
+            coord = (int(x), int(y))
+            waferInd, fid = self.owners.get(coord, (self.waferInd, self.fileID))
+            dataSet.add((waferInd, fid, coord))
         return list(dataSet)
 
 
@@ -1862,6 +1868,7 @@ class WaferMap(GraphicViewWithMenu):
         waferView = WaferViewBox()
         waferView.setWaferIndex(waferInd)
         waferView.setFileID(fid)
+        waferView.setWaferOwners(waferData.get("Owners") or {})
         pitem = pg.PlotItem(viewBox=waferView)
         # put legend in another view
         view_legend = pg.ViewBox()
