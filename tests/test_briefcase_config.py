@@ -96,7 +96,7 @@ class TestWhatIsPackaged:
 
 
 class TestPlatforms:
-    def test_macos_is_built_natively_twice(self):
+    def test_macos_is_built_natively_not_universally(self):
         assert APP["universal_build"] is False
 
     def test_std_and_stdf_files_open_with_the_app(self):

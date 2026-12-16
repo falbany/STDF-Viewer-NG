@@ -28,10 +28,11 @@ repository carries a version number to bump.
    The PyInstaller workflow is parked as `.github/workflows/build.yml.disabled`; renaming
    it back to `build.yml` reactivates it if the old installers are needed again.
 
-   Try each one before it ships: install it, launch the app, open a real `.stdf` file and export a workbook. The installers are not signed with a certificate, so the first
-   launch needs a confirmation: on macOS *Privacy & Security → Open Anyway*, on Windows
-   *SmartScreen → More info → Run anyway*. The Linux package is built on Ubuntu 26.04
-   and depends on the Python of that distribution.
+   Try each one before it ships: install it, launch the app,
+   open a real `.stdf` file and export a workbook. The installers are not signed with a
+   certificate, so the first launch needs a confirmation: on macOS *Privacy & Security →
+   Open Anyway*, on Windows *SmartScreen → More info → Run anyway*. The Linux package is
+   built on Ubuntu 26.04 and depends on the Python of that distribution.
 
    Then edit the notes and click **Publish**. A draft is invisible to everyone else, and
    the app's "Check For Updates" ignores it.

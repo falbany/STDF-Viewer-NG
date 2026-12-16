@@ -2,6 +2,7 @@
 installers a tag builds are the ones the release job accepts, every active job runs on
 an `-latest` image, and the PyInstaller workflow is parked rather than deleted."""
 
+import hashlib
 import os
 import re
 import shutil
@@ -51,10 +52,20 @@ def _shellBlock(text: str, starts: str, ends: str) -> str:
     return textwrap.dedent("\n".join(lines[first:last + 1])) + "\n"
 
 
+def _bash() -> str:
+    """Git Bash when Git is installed, since other bashes on Windows may lack coreutils."""
+    git = shutil.which("git")
+    if git:
+        git_bash = Path(git).resolve().parent.parent / "bin" / "bash.exe"
+        if git_bash.is_file():
+            return str(git_bash)
+    return shutil.which("bash") or "bash"
+
+
 def _run(script: str, cwd: Path, **environment: str) -> subprocess.CompletedProcess[str]:
     """Run ``script`` the way GitHub runs the shell steps of a workflow."""
     return subprocess.run(
-        [shutil.which("bash") or "bash", "-e", "-o", "pipefail", "-c", script],
+        [_bash(), "-e", "-o", "pipefail", "-c", script],
         cwd=cwd, env={**os.environ, **environment}, check=False, capture_output=True, text=True,
     )
 
@@ -76,11 +87,13 @@ def _namedReleaseInstaller(
     return produced.name
 
 
-def _releaseCheck(dist: Path, release_name: str = "v0.0.1") -> subprocess.CompletedProcess[str]:
-    """The release job's check of the three installers, in the folder it downloads them to."""
+def _releaseCheck(
+    workspace: Path, release_name: str = "v0.0.1"
+) -> subprocess.CompletedProcess[str]:
+    """The release job's check of the three installers and its checksum step."""
     return _run(
-        _shellBlock(_jobText(RELEASE, "release"), "missing=0", CHECK_END),
-        dist,
+        _shellBlock(_jobText(RELEASE, "release"), "cd dist", "cat checksums.txt"),
+        workspace,
         RELEASE_NAME=release_name,
     )
 
@@ -92,38 +105,51 @@ class TestTheInstallersAReleaseGets:
         assert name == f"STDF-Viewer-v0.0.1-{suffix}"
 
     def test_the_three_installers_of_a_tag_build_pass_the_release_job(self, tmp_path):
-        dist = tmp_path / "dist"
-        dist.mkdir()
+        workspace = tmp_path / "workspace"
+        dist = workspace / "dist"
+        dist.mkdir(parents=True)
         for suffix in SUFFIXES:
             (dist / f"STDF-Viewer-v0.0.1-{suffix}").write_bytes(b"installer")
-        result = _releaseCheck(dist)
+        result = _releaseCheck(workspace)
         assert result.returncode == 0, result.stdout
         assert "::error" not in result.stdout
+        checksums = {}
+        for line in (dist / "checksums.txt").read_text(encoding="utf-8").splitlines():
+            digest, name = line.split(maxsplit=1)
+            checksums[name.lstrip("*")] = digest
+        assert checksums == {
+            f"STDF-Viewer-v0.0.1-{suffix}": hashlib.sha256(b"installer").hexdigest()
+            for suffix in SUFFIXES
+        }
 
     @pytest.mark.parametrize("missing", SUFFIXES)
     def test_a_missing_installer_fails_the_release(self, tmp_path, missing):
-        dist = tmp_path / "dist"
-        dist.mkdir()
+        workspace = tmp_path / "workspace"
+        dist = workspace / "dist"
+        dist.mkdir(parents=True)
         for suffix in SUFFIXES:
             if suffix != missing:
                 (dist / f"STDF-Viewer-v0.0.1-{suffix}").write_bytes(b"installer")
-        result = _releaseCheck(dist)
+        result = _releaseCheck(workspace)
         assert result.returncode == 1
         assert result.stdout == f"::error::missing installer: STDF-Viewer-v0.0.1-{missing}\n"
+        assert not (dist / "checksums.txt").exists()
 
     def test_the_pyinstaller_names_cannot_stand_in_for_them(self, tmp_path):
         """The check looks for the three Briefcase names; the parked family has "64bit" in the way."""
-        dist = tmp_path / "dist"
-        dist.mkdir()
+        workspace = tmp_path / "workspace"
+        dist = workspace / "dist"
+        dist.mkdir(parents=True)
         for name in (
             "STDF-Viewer-v0.0.1-64bit-macOS-arm64.dmg",
             "STDF-Viewer-v0.0.1-64bit-ubuntu.deb",
             "STDF-Viewer-v0.0.1-64bit-win10.zip",
         ):
             (dist / name).write_bytes(b"installer")
-        result = _releaseCheck(dist)
+        result = _releaseCheck(workspace)
         assert result.returncode == 1
         assert result.stdout.count("::error::missing installer: ") == 3
+        assert not (dist / "checksums.txt").exists()
 
 
 class TestTheWorkflows:
@@ -146,10 +172,15 @@ class TestTheWorkflows:
         runners = set()
         for path in ACTIVE_WORKFLOWS:
             text = path.read_text(encoding="utf-8")
-            runners.update(re.findall(r"^\s*runs-on:\s*(\S+)\s*$", text, flags=re.MULTILINE))
+            found = {
+                line.split("runs-on:", 1)[1].split("#", 1)[0].strip()
+                for line in text.splitlines()
+                if line.strip().startswith("runs-on:")
+            }
+            assert found, path.name
+            runners.update(found)
             assert "intel" not in text.lower(), path.name
             assert "x86_64" not in text, path.name
-        assert runners
         assert runners <= LATEST_RUNNERS
 
     def test_the_release_workflow_is_tag_triggered_and_drafts(self):
@@ -171,10 +202,12 @@ class TestTheWorkflows:
     def test_the_windows_dry_run_builds_and_smoke_runs_the_msi_on_a_pr(self):
         text = WINDOWS_DRY_RUN.read_text(encoding="utf-8")
         assert "pull_request:" in text
+        assert "paths:" in text
         assert "workflow_dispatch:" in text
         assert "briefcase package windows -p msi --no-input --adhoc-sign" in text
         assert "msiexec.exe" in text
         assert "scripts/frozen_check.py start" in text
+        assert "name: STDF-Viewer-windows-msi" in text
 
     def test_the_windows_dry_run_names_the_installer_after_the_derived_version(self, tmp_path):
         version = "0.0.2.dev15+gedc464e41"
@@ -226,6 +259,11 @@ def test_only_the_release_calls_the_quality_workflow():
 
 
 class TestTheVersionOfAReleaseBuild:
+    @pytest.mark.parametrize("job", ["windows", "macos", "linux"])
+    def test_a_release_build_reads_its_version_before_it_packages(self, job):
+        text = _jobText(RELEASE, job)
+        assert text.index("name: Read the application version") < text.index("name: Package the ")
+
     @pytest.mark.parametrize("job", ["windows", "macos", "linux"])
     @pytest.mark.parametrize("version, accepted", [
         ("0.0.1", True),
