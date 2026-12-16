@@ -87,3 +87,23 @@ class TestAboutBox:
         assert "https://github.com/noonchen/STDF-Viewer" in about_box.informative
         assert "noonchen/STDF_Viewer" not in about_box.informative
         assert "Disclaimer:" in about_box.informative
+
+
+class TestReadmeIdentity:
+    @pytest.mark.parametrize("name", ["README.md", "README_CN.md"])
+    def test_names_the_maintainer_and_credits_the_original_author(self, name):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert "Florent Albany (falbany)" in text
+        assert "florent.albany@gmail.com" in text
+        assert "Noon Chen (noonchen)" in text
+        assert text.index("Florent Albany (falbany)") < text.index("Noon Chen (noonchen)")
+        assert "Devloped by Noon Chen" not in text
+        assert "作者：Noon Chen <chennoon233@foxmail.com>" not in text
+
+    @pytest.mark.parametrize("name", ["README.md", "README_CN.md"])
+    def test_links_the_ng_issue_tracker_and_attributes_rust_stdf(self, name):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert "https://github.com/falbany/STDF-Viewer-NG/issues" in text
+        assert "I'm the author" not in text
+        assert "我是作者" not in text
+        assert "by Noon Chen" in text or "作者：Noon Chen" in text

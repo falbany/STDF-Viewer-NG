@@ -4,7 +4,9 @@
 
 STDF Viewer is a free, fast and powerful GUI tool to visualize STDF (semiconductor Standard Test Data Format) data files.
 
-Devloped by Noon Chen <chennoon233@foxmail.com>
+**Maintainer:** Florent Albany (falbany) ([GitHub](https://github.com/falbany)) — <florent.albany@gmail.com>
+
+**Original author:** Noon Chen (noonchen) ([GitHub](https://github.com/noonchen))
 
 > **STDF-Viewer-NG** is an actively maintained continuation of [noonchen/STDF-Viewer](https://github.com/noonchen/STDF-Viewer), published as a GPLv3 fork with full credit to the original author. It adds, among other things, a greatly accelerated xlsxwriter-based Excel report exporter (Report Overview, Test Statistics matrix, wafer heat maps, stacked wafers, donut charts, DUT Summary), extended DUT Selection (Latest-Only, 3-way Keep-All-R&R supersede, wafer (X, Y) matching, Pass/Fail/Exclude-Aborted filters, manual DUT exclusion), Part-ID temperature tagging with per-temperature chart splits, chart export fixes, and native installers built with Briefcase. Future work: a web frontend.
 
@@ -326,13 +328,13 @@ If you have encountered any error, follow these steps to create a report:
 1. Open STDF-Viewer and click `About` in the top-right corner.<img src="screenshots/how to open debug panel.png">
 2. Click `debug` button to show the debug panel.<img src="screenshots/debug panel.png">
 3. Click `Display Log File` to print all the error logs on the screen; If the error is file-related, click `STDF Record Type Reader` and select the file that triggers the error.
-4. Click `Save Result` and create an issue on github.
+4. Click `Save Result` and create an issue on the [NG issue tracker](https://github.com/falbany/STDF-Viewer-NG/issues).
 
 
 ## **Acknowledgements**
 
 STDF Viewer uses code from the following open sources, much thanks to their authors.
- - [rust-stdf](https://github.com/noonchen/rust-stdf) <- I'm the author
+ - [rust-stdf](https://github.com/noonchen/rust-stdf) <- by Noon Chen
  - [pyqtgraph](https://github.com/pyqtgraph/pyqtgraph)
  - [flate2](https://crates.io/crates/flate2)
  - [bzip2](https://crates.io/crates/bzip2)
