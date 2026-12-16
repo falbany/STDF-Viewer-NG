@@ -239,3 +239,37 @@ class TestTheVersionOfAReleaseBuild:
         result = _run(script, tmp_path, RELEASE_NAME="v0.0.1")
         assert (result.returncode == 0) is accepted
         assert ("::error::" in result.stdout) is not accepted
+
+
+class TestTheDocumentation:
+    def test_installer_docs_name_only_the_three_briefcase_installers(self):
+        for name in ("README.md", "README_CN.md", "docs/ng/RELEASING.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            assert "macos-x86_64" not in text, name
+            assert "64bit-" not in text, name
+            assert "macos-15-intel" not in text, name
+
+    def test_readme_badges_point_only_at_active_workflows(self):
+        for name in ("README.md", "README_CN.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            assert "build.yml/badge" not in text, name
+            assert "briefcase.yml/badge" not in text, name
+            assert "ci.yml/badge" in text and "release.yml/badge" in text, name
+
+    def test_the_releasing_procedure_is_briefcase_only(self):
+        procedure = PROCEDURE.read_text(encoding="utf-8")
+        assert "the PyInstaller installers, the fallback" not in procedure
+        for text in (
+            "the native installers, built with Briefcase",
+            "STDF-Viewer-<tag>-macos-arm64.dmg",
+            "STDF-Viewer-<tag>-windows-x64.msi",
+            "STDF-Viewer-<tag>-linux-amd64.deb",
+            "open a real `.stdf` file and export a workbook",
+            "build.yml.disabled",
+        ):
+            assert text in procedure
+
+    def test_it_keeps_both_ways_to_rerun_a_mac_leg_that_got_no_machine(self):
+        procedure = PROCEDURE.read_text(encoding="utf-8")
+        assert "`gh run rerun <id> --failed`" in procedure
+        assert "gh run rerun <id>`" in procedure

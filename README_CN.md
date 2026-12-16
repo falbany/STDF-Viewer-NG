@@ -1,6 +1,6 @@
 # STDF Viewer <img src="screenshots/stdfViewer.png" height=50>
 
-[![CI](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/ci.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/ci.yml)  [![build](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/build.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/build.yml)  [![briefcase](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/briefcase.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/briefcase.yml)  [![license](https://img.shields.io/github/license/falbany/STDF-Viewer-NG)](https://github.com/falbany/STDF-Viewer-NG/blob/main/LICENSE)
+[![CI](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/ci.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/ci.yml)  [![release](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/release.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/release.yml)  [![license](https://img.shields.io/github/license/falbany/STDF-Viewer-NG)](https://github.com/falbany/STDF-Viewer-NG/blob/main/LICENSE)
 
 STDF Viewer是一款用于分析半导体测试STDF报告的免费、高效的图形化界面程序。
 
@@ -98,7 +98,7 @@ pipx install . --pip-args="--find-links dist"
 
 ### 打包
 
-PyInstaller 打包出的程序。在下面介绍的原生安装包于所有系统上验证通过之前，它们是发行版的备用方案。
+PyInstaller 打包在 CI 中已停用，直到下方介绍的原生安装包验证对等。仍可在本地构建：
 
 ```shell
 uv run pyinstaller build_tools/<os>.spec
@@ -108,7 +108,7 @@ uv run pyinstaller build_tools/<os>.spec
 
 ### 原生安装包
 
-[Briefcase](https://briefcase.beeware.org/) 构建发行版的安装包：macOS 的 `.dmg`（Apple 芯片与 Intel 各一个）、Windows 的 `.msi` 和 Linux 的 `.deb`。每个安装包都在对应的系统上构建；macOS 还需要 [Xcode 命令行工具](https://developer.apple.com/xcode/)。
+[Briefcase](https://briefcase.beeware.org/) 构建发行版的安装包：macOS 的 `.dmg`（仅 Apple 芯片）、Windows 的 `.msi` 和 Linux 的 `.deb`。每个安装包都在对应的系统上构建；macOS 还需要 [Xcode 命令行工具](https://developer.apple.com/xcode/)。
 
 ```shell
 make briefcase-dev              # 以 Briefcase 打包时的运行方式从源码运行
@@ -352,12 +352,13 @@ STDF Viewer采用GPL V3.0，程序完全免费，由于使用本软件导致的�
 
 ## **下载**
 
-安装包发布在 [Releases 页面](https://github.com/falbany/STDF-Viewer-NG/releases)。在原生安装包于所有系统上验证通过之前，每个版本都提供两类安装包：
+安装包发布在 [Releases 页面](https://github.com/falbany/STDF-Viewer-NG/releases)。每个版本提供三个由 Briefcase 构建的原生安装包：
 
-- 原生安装包，由 Briefcase 构建：`STDF-Viewer-<版本>-macos-arm64.dmg`、`-macos-x86_64.dmg`、`-windows-x64.msi` 和 `-linux-amd64.deb`；
-- PyInstaller 安装包，作为备用：`STDF-Viewer-<版本>-64bit-macOS-arm64.dmg`、`-64bit-macOS-intel.dmg`、`-64bit-ubuntu.deb` 和 `-64bit-win10.zip`。
+- `STDF-Viewer-<版本>-macos-arm64.dmg`
+- `STDF-Viewer-<版本>-windows-x64.msi`
+- `STDF-Viewer-<版本>-linux-amd64.deb`
 
-安装包没有证书签名，首次启动时需要确认：macOS 在 *隐私与安全性 → 仍要打开*，Windows 在 *SmartScreen → 更多信息 → 仍要运行*。`-linux-amd64.deb` 基于 Ubuntu 26.04 构建，依赖该发行版自带的 Python。
+安装包没有证书签名，首次启动时需要确认：macOS 在 *隐私与安全性 → 仍要打开*，Windows 在 *SmartScreen → 更多信息 → 仍要运行*。`-linux-amd64.deb` 基于 `ubuntu-latest` 运行器的 Ubuntu 版本（当前为 Ubuntu 26.04）构建，依赖该发行版自带的 Python。
 
 <br>
 
