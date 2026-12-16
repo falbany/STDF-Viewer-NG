@@ -2,6 +2,8 @@
 original author, Noon Chen (noonchen), below (design:
 docs/superpowers/specs/2026-12-16-maintainer-identity-design.md)."""
 
+import json
+import tomllib
 import types
 from pathlib import Path
 
@@ -107,3 +109,24 @@ class TestReadmeIdentity:
         assert "I'm the author" not in text
         assert "我是作者" not in text
         assert "by Noon Chen" in text or "作者：Noon Chen" in text
+
+
+class TestPackagingIdentity:
+    def test_deb_control_names_the_maintainer(self):
+        control = (ROOT / "build_tools/STDF-Viewer-emptyDEB/DEBIAN/control").read_text(encoding="utf-8")
+        assert "Maintainer: Florent Albany <florent.albany@gmail.com>" in control
+        assert "Noon Chen" not in control
+
+    def test_pyproject_names_the_maintainer_and_keeps_author_metadata(self):
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        assert project["maintainers"] == [
+            {"name": "Florent Albany", "email": "florent.albany@gmail.com"}
+        ]
+        assert project["authors"][0] == {
+            "name": "Florent ALBANY",
+            "email": "florent.albany@gmail.com",
+        }
+
+    def test_cspell_allows_falbany(self):
+        words = json.loads((ROOT / "cspell.json").read_text(encoding="utf-8"))["words"]
+        assert "falbany" in words
