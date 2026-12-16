@@ -165,8 +165,7 @@ sources = ["stdf_viewer", "STDF-Viewer.py", "deps", "fonts"]
 # Not shipped: the deprecated Cython loader and the Rust crate (the compiled
 # extension is a wheel from the wheelhouse).
 cleanup_paths = ["**/app/deps/cystdf", "**/app/deps/rust_stdf_helper"]
-# Two native macOS installers (arm64 and Intel), one per runner, instead of one
-# universal build.
+# One native macOS installer (Apple silicon), not a universal build.
 universal_build = false
 icon = "packaging/icons/stdf_viewer"
 requirement_installer_args = ["--find-links", "./packaging/wheels"]
@@ -219,6 +218,7 @@ system_runtime_requires = [
     "libfreetype6",
     "libgl1",
     "libglib2.0-0",
+    "libgssapi-krb5-2",
     "libx11-6",
     "libx11-xcb1",
     "libxcb-icccm4",

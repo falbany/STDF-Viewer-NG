@@ -10,10 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Native installers, built with Briefcase** (issue #4): a `.dmg` for macOS (Apple
-  silicon and Intel), an `.msi` for Windows and a `.deb` for Linux. Until they are
-  proven on every system, a release carries them next to the PyInstaller installers.
-  `make briefcase-dev` runs the app as Briefcase packages it, and
-  `make briefcase-package-local` builds the installer of the current system.
+  silicon only), an `.msi` for Windows and a `.deb` for Linux. They are the only
+  installers a release ships. `make briefcase-dev` runs the app as Briefcase packages
+  it, and `make briefcase-package-local` builds the installer of the current system.
 - **`STDF-Viewer` and `stdf-viewer` commands** (#13): an installed package exposes
   both spellings.
 - This changelog: the Linux package ships it as its documentation.
@@ -21,11 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `uv` is the documented way to install, and `requirements.txt` is gone (#13).
+- CI runs on the `-latest` runners and packages only with Briefcase; the PyInstaller
+  workflow is deactivated as `.github/workflows/build.yml.disabled` until parity is
+  proven, and Intel Mac builds are dropped (#4).
 
 ### Fixed
 
 - An installed package ships its fonts, and keeps its settings, logs, databases and
   user-added fonts in the app-data folder of the user, not next to the code (#13).
+- The Linux `.deb` declares `libgssapi-krb5-2`, so it starts on a clean Ubuntu system (#4).
 
 ## [0.0.1] - 2026-12-15
 

@@ -1,6 +1,6 @@
 # STDF Viewer <img src="screenshots/stdfViewer.png" height=50>
 
-[![CI](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/ci.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/ci.yml)  [![build](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/build.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/build.yml)  [![briefcase](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/briefcase.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/briefcase.yml)  [![license](https://img.shields.io/github/license/falbany/STDF-Viewer-NG)](https://github.com/falbany/STDF-Viewer-NG/blob/main/LICENSE)
+[![CI](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/ci.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/ci.yml)  [![release](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/release.yml/badge.svg)](https://github.com/falbany/STDF-Viewer-NG/actions/workflows/release.yml)  [![license](https://img.shields.io/github/license/falbany/STDF-Viewer-NG)](https://github.com/falbany/STDF-Viewer-NG/blob/main/LICENSE)
 
 STDF Viewer is a free, fast and powerful GUI tool to visualize STDF (semiconductor Standard Test Data Format) data files.
 
@@ -102,7 +102,7 @@ pipx install . --pip-args="--find-links dist"
 
 ### Bundle
 
-The PyInstaller bundles. They are the fallback of the releases as long as the native installers below are not proven on every system.
+The PyInstaller bundles are deactivated in CI while the native installers below prove parity. They can still be built locally:
 
 ```shell
 uv run pyinstaller build_tools/<os>.spec
@@ -112,7 +112,7 @@ Replace `<os>` with `windows`, `linux` or `macos`.
 
 ### Native installers
 
-[Briefcase](https://briefcase.beeware.org/) builds the installers of the releases: a `.dmg` for macOS (one for Apple silicon, one for Intel), an `.msi` for Windows and a `.deb` for Linux. Each one is built on its own system; macOS also needs the [command line tools of Xcode](https://developer.apple.com/xcode/).
+[Briefcase](https://briefcase.beeware.org/) builds the installers of the releases: a `.dmg` for macOS (Apple silicon), an `.msi` for Windows and a `.deb` for Linux. Each one is built on its own system; macOS also needs the [command line tools of Xcode](https://developer.apple.com/xcode/).
 
 ```shell
 make briefcase-dev              # run the app as Briefcase packages it
@@ -358,12 +358,13 @@ The icons that I designed for STDF Viewer is licensed under [Attribution-NonComm
 
 ## **Download**
 
-The installers are on the [releases page](https://github.com/falbany/STDF-Viewer-NG/releases). While the native installers are not proven on every system, a release carries two families:
+The installers are on the [releases page](https://github.com/falbany/STDF-Viewer-NG/releases). Each release carries the three native installers, built with Briefcase:
 
-- the native installers, built with Briefcase: `STDF-Viewer-<version>-macos-arm64.dmg`, `-macos-x86_64.dmg`, `-windows-x64.msi` and `-linux-amd64.deb`;
-- the PyInstaller installers, the fallback: `STDF-Viewer-<version>-64bit-macOS-arm64.dmg`, `-64bit-macOS-intel.dmg`, `-64bit-ubuntu.deb` and `-64bit-win10.zip`.
+- `STDF-Viewer-<version>-macos-arm64.dmg`
+- `STDF-Viewer-<version>-windows-x64.msi`
+- `STDF-Viewer-<version>-linux-amd64.deb`
 
-They are not signed with a certificate, so the first launch asks you to confirm: on macOS *Privacy & Security → Open Anyway*, on Windows *SmartScreen → More info → Run anyway*. `-linux-amd64.deb` is built on Ubuntu 26.04 and depends on the Python of that distribution.
+They are not signed with a certificate, so the first launch asks you to confirm: on macOS *Privacy & Security → Open Anyway*, on Windows *SmartScreen → More info → Run anyway*. `-linux-amd64.deb` is built on the Ubuntu version of the `ubuntu-latest` runner (currently Ubuntu 26.04) and depends on the Python of that distribution.
 
 <br>
 

@@ -1,0 +1,113 @@
+name: Windows packaging dry-run
+
+# NG#4: on a pull request that can affect an installer, build the Windows MSI on
+# windows-latest, install it silently and start the installed app once, as
+# ProFiles' build-windows.yml does. A pull request has no tag, so the installer
+# is named after the derived version.
+
+on:
+  pull_request:
+    paths:
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'stdf_viewer/**'
+      - 'STDF-Viewer.py'
+      - 'deps/**'
+      - 'fonts/**'
+      - 'packaging/**'
+      - 'scripts/frozen_check.py'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Windows MSI
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history: the version is derived from the tags.
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v8.2.0
+        with:
+          enable-cache: true
+
+      # Briefcase embeds the major.minor of the Python that runs it, so the build
+      # packages with the interpreter it synced.
+      - name: Install dependencies
+        shell: bash
+        run: |
+          uv python install 3.13
+          uv venv
+          uv sync --locked --dev
+          uv run --no-sync python -c "import sys; print('Python', sys.version)"
+
+      - name: Build the wheel of the compiled extension
+        shell: bash
+        run: |
+          # for the Python the app is packaged with, whatever the leg synced
+          interpreter="$(uv run --no-sync python -c 'import sys; print(sys.executable)')"
+          uv build --python "$interpreter" --wheel deps/rust_stdf_helper --out-dir packaging/wheels
+          # uv writes a .gitignore there that hides everything, README.md included
+          rm -f packaging/wheels/.gitignore
+          ls -la packaging/wheels
+          test "$(ls packaging/wheels/*.whl | wc -l)" -eq 1
+
+      - name: Read the application version
+        id: version
+        shell: bash
+        run: |
+          app_version="$(uv run --no-sync python -c 'import deps._version; print(deps._version.__version__)')"
+          echo "app_version=$app_version" >> "$GITHUB_OUTPUT"
+          echo "application version: $app_version"
+
+      - name: Package the Windows installer
+        shell: bash
+        run: |
+          # --no-input: CI has no TTY. --adhoc-sign: on Windows it only says "do not sign".
+          uv run --no-sync briefcase package windows -p msi --no-input --adhoc-sign
+
+      - name: NG's modules are inside the bundle
+        shell: bash
+        run: uv run --no-sync python scripts/frozen_check.py bundle build
+
+      - name: Install the MSI silently and start the app once
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem dist -Recurse -Filter *.msi |
+            Select-Object -First 1 -ExpandProperty FullName
+          Write-Host "Installing $msi"
+          $p = Start-Process msiexec.exe -ArgumentList @(
+            '/i', "`"$msi`"", '/qn', 'ALLUSERS=1'
+          ) -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            throw "msiexec failed with exit code $($p.ExitCode)"
+          }
+          # the install folder is named after the author and the app; find rather than assume
+          $exe = Get-ChildItem "$env:ProgramFiles" -Recurse -Filter 'STDF Viewer NG.exe' |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exe) { throw "STDF Viewer NG.exe was not installed" }
+          Write-Host "Installed $exe"
+          uv run --no-sync python scripts/frozen_check.py start "$exe" --seconds 15
+
+      - name: Name the installer
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
+        run: |
+          mkdir -p upload
+          mv dist/*.msi "upload/STDF-Viewer-${APP_VERSION}-windows-x64.msi"
+          ls -la upload
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: STDF-Viewer-windows-msi
+          path: upload/
+          if-no-files-found: error
+          retention-days: 7
