@@ -61,3 +61,132 @@ def test_interleaved_groups_insert_after_own_group():
     W03_F1 = "File1-#2\tW03"
     out = waferListWithMerged([W01_F0, W02_F0, W01_F1, W03_F1], {0, 1})
     assert out.index(f"-M\tW01{MERGED_LABEL_SUFFIX}") == out.index(W01_F1) + 1
+
+
+import sqlite3
+
+from deps.DataInterface import DataInterface, merged_wafer_tuples
+from test_latest_only_ui import _create_db, _wafer_db
+
+
+def test_merged_wafer_tuples_orders_by_rank():
+    ranks = {0: 5, 1: 2}
+    tuples = merged_wafer_tuples([W01_F0, W01_F1, W02_F0], "W01", [0, 1], ranks)
+    assert tuples == [(1, 1, "W01"), (1, 0, "W01")]  # rank 2 (fid 1) before rank 5
+
+
+def test_merged_wafer_tuples_filters_unchecked_and_stacked():
+    assert merged_wafer_tuples([STACKED, W01_F0, W01_F1], "W01", [0], {}) == [(1, 0, "W01")]
+    assert merged_wafer_tuples([W01_F0], "W99", [0], {}) == []
+
+
+class TestMergedWaferFetch:
+    def test_open_mode_latest_timestamp_wins(self, tmp_path):
+        # _wafer_db: W01 in fid 0 (FINISH_T 01-01, die (0,0) sbin 2 fail)
+        # and fid 1 (FINISH_T 01-02, die (0,0) sbin 1 pass); die (1,0) only in fid 0
+        di = _wafer_db(tmp_path)
+        try:
+            di.setMergeMode(False)
+            merged, superseded = di.getMergedWaferMapData("W01", [-1], [0, 1, 2])
+            assert set(merged["Data"]) == {1}                      # sbin 2 gone: latest wins (0,0)
+            assert sorted(zip(merged["Data"][1]["x"], merged["Data"][1]["y"])) == [(0, 0), (1, 0)]
+            assert superseded == {(0, 0)}
+            assert merged["ID"] == (1, 1)                          # winner's identity -> DUT clicks
+            assert merged["Statistic"][1][1] == 2                  # counts agree with the grid
+            assert merged["Statistic"][1][2] == 100.0
+        finally:
+            di.close()
+
+    def test_single_file_wafer_returns_empty(self, tmp_path):
+        di = _wafer_db(tmp_path)
+        try:
+            di.setMergeMode(False)
+            assert di.getMergedWaferMapData("W02", [-1], [0, 1, 2]) == ({}, set())
+        finally:
+            di.close()
+
+    def test_display_name_accepted(self, tmp_path):
+        di = _wafer_db(tmp_path)
+        try:
+            di.setMergeMode(False)
+            by_name, sup = di.getMergedWaferMapData(f"W01{MERGED_LABEL_SUFFIX}", [-1], [0, 1, 2])
+            assert by_name and sup == {(0, 0)}
+        finally:
+            di.close()
+
+    def test_latest_only_exclusion_removes_superseded_flag(self, tmp_path):
+        # with the Latest-Only exclusion the older (0,0) measurement is dropped
+        # from fid 0's payload, so nothing is superseded anymore
+        di = _wafer_db(tmp_path)
+        try:
+            di.setMergeMode(False)
+            excl = di.getLatestOnlyExclusions([0, 1, 2])
+            merged, superseded = di.getMergedWaferMapData("W01", [-1], [0, 1, 2], dut_exclusion=excl)
+            assert superseded == set()
+            assert sorted(zip(merged["Data"][1]["x"], merged["Data"][1]["y"])) == [(0, 0), (1, 0)]
+        finally:
+            di.close()
+
+
+def _merged_order_db(tmp_path):
+    """Two files, same WAFER_ID "W01", die (0,0) sbin 2 in fid 0 and sbin 1
+    in fid 1, and INVERTED FINISH_T (fid 0 later than fid 1): merge-utility
+    list order must still win in merge mode (Review Focus item 1)."""
+
+    def populate(conn: sqlite3.Connection):
+        conn.executemany(
+            "INSERT INTO File_List VALUES (?, ?, ?, '', '', '', '')",
+            [
+                (0, 0, "/tmp/merged_first.stdf"),
+                (1, 0, "/tmp/merged_second.stdf"),
+            ],
+        )
+        conn.executemany(
+            "INSERT INTO File_Info VALUES (?, ?, ?, ?)",
+            [
+                (0, 0, "BYTE_ORD", "Little endian"),
+                (0, 0, "FINISH_T", "2026-01-02 10:00:00 (UTC+00:00)"),
+                (1, 0, "BYTE_ORD", "Little endian"),
+                (1, 0, "FINISH_T", "2026-01-01 10:00:00 (UTC+00:00)"),
+            ],
+        )
+        conn.executemany(
+            "INSERT INTO Wafer_Info VALUES (?, ?, ?, 0, 0, 0, 0, 0, ?, '', '', '', '', '')",
+            [
+                (0, 1, 1, "W01"),
+                (1, 1, 1, "W01"),
+            ],
+        )
+        for fid in (0, 1):
+            conn.executemany(
+                "INSERT INTO Bin_Info VALUES (?, ?, ?, ?, ?)",
+                [
+                    (fid, "H", 1, "PASS", "P"),
+                    (fid, "H", 2, "FAIL", "F"),
+                    (fid, "S", 1, "PASS_S", "P"),
+                    (fid, "S", 2, "FAIL_S", "F"),
+                ],
+            )
+        conn.executemany(
+            "INSERT INTO Dut_Info VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (0, 1, 0, 1, 1, 10, "1", "", 2, 2, 8, 1, 0, 0, 0),
+                (1, 1, 0, 1, 1, 10, "1", "", 1, 1, 0, 1, 0, 0, 0),
+            ],
+        )
+
+    return _create_db(str(tmp_path / "merged_order.db"), populate)
+
+
+def test_merge_mode_order_beats_timestamps(tmp_path):
+    di = _merged_order_db(tmp_path)
+    try:
+        di.setMergeMode(False)   # open mode: fid 0 has the later FINISH_T -> fid 0 wins
+        merged, _ = di.getMergedWaferMapData("W01", [-1], [0, 1])
+        assert merged["ID"] == (1, 0) and set(merged["Data"]) == {2}
+        di.setMergeMode(True)    # merge mode: list order wins -> fid 1 (last) wins
+        merged, superseded = di.getMergedWaferMapData("W01", [-1], [0, 1])
+        assert merged["ID"] == (1, 1) and set(merged["Data"]) == {1}
+        assert superseded == {(0, 0)}
+    finally:
+        di.close()

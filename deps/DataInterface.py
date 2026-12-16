@@ -40,11 +40,13 @@ from deps.temperature import (  # fork(falbany): issue #30 — one grammar for v
 )
 from deps.SharedSrc import *
 from deps.SharedSrc import (  # noqa: F405 — explicit for the payload builders
+    MERGED_LABEL_SUFFIX,
     WAFER_INFO_FIELDS,
     getSetting,
     hasDisplayValue,
     wafer_bin_palette,
 )
+from deps.exporter.wafer_merge import merge_wafer_payloads
 
 
 # fork(falbany): re-measure filter — pure numpy mask shared by
@@ -1742,6 +1744,48 @@ class DataInterface:
                 "Statistic": statistic}
 
 
+    def getMergedWaferMapData(
+        self,
+        waferID: str,
+        selectSites: list[int],
+        selectFiles: list[int],
+        dut_exclusion: dict | None = None,
+        include_superseded: bool = False,
+    ) -> tuple[dict, set]:
+        '''
+        Die-by-die fused wafer map of ONE real WAFER_ID measured in 2+
+        checked files (2026-12-16 design / issue #20): the per-file
+        getWaferMapData payloads walk oldest -> newest into the pure
+        `merge_wafer_payloads`, so the LAST file wins each die coordinate
+        and dies measured once keep their result. "Latest" ordering is the
+        app-wide supersede rule (`compute_latest_fid_ranks` +
+        `self._mergeMode`), identical to the DUT Summary dedup.
+
+        `waferID` accepts the bare ID or the display name (the
+        MERGED_LABEL_SUFFIX is stripped).
+
+        return `(merged map dict in the getWaferMapData shape, superseded
+        coordinate set)` — `({}, set())` when the wafer does not span 2+
+        checked files.
+        '''
+        waferID = waferID.removesuffix(MERGED_LABEL_SUFFIX)
+        fidRanks = compute_latest_fid_ranks(
+            self.DatabaseFetcher.getFileDates(), force_merge_order=self._mergeMode
+        )
+        tuples = merged_wafer_tuples(self.completeWaferList, waferID, selectFiles, fidRanks)
+        if len(tuples) < 2:
+            return {}, set()
+        payloads = [
+            {"map": self.getWaferMapData(
+                t, selectSites, selectFiles,
+                dut_exclusion=dut_exclusion,
+                include_superseded=include_superseded,
+            )}
+            for t in tuples
+        ]
+        return merge_wafer_payloads(payloads)
+
+
     def getWaferReportPayload(
         self,
         waferTuple: tuple,
@@ -1846,4 +1890,28 @@ def stacked_report_payload(map_data: dict, selectSites: list, selectFiles: list)
     map_data.setdefault("Info", (1.0, "", False, False,
                                  "Stacked Wafer Map", list(selectSites)))
     return {"rows": rows, "map": map_data}
+
+
+def merged_wafer_tuples(
+    completeWaferList: list[str],
+    waferID: str,
+    selectFiles: list[int],
+    fidRanks: dict[int, int],
+) -> list[tuple]:
+    '''
+    `(waferIndex, fid, waferID)` tuples of ONE real WAFER_ID among
+    `selectFiles`, ascending by supersede rank (oldest first, list order
+    kept within equal rank) — the payload order `merge_wafer_payloads`
+    consumes. The stacked tuple (`waferIndex == -1`) never participates.
+    '''
+    tuples = []
+    for item in completeWaferList or []:
+        waferIndex, fid, name = parseTestString(item, True)
+        if waferIndex == -1:
+            continue
+        if name != waferID or fid not in selectFiles:
+            continue
+        tuples.append((waferIndex, fid, name))
+    tuples.sort(key=lambda t: fidRanks.get(t[1], t[1]))
+    return tuples
 
