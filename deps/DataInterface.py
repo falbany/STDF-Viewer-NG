@@ -1712,6 +1712,10 @@ class DataInterface:
                     include_superseded=include_superseded,
                 )
             )
+            # 2026-12-16 parity ruling: the map (and its legend counts)
+            # carry one entry per DIE — its last measurement — matching the
+            # exported sheets' deduplicated grid cell-for-cell
+            data = dedupe_wafer_coords(data)
             totalDies = sum([len(xyDict["x"]) for xyDict in data.values()])
             # key: sbin, value: {"x", "y"}
             for sbin, xyDict in data.items():
@@ -1909,6 +1913,37 @@ def stacked_report_payload(map_data: dict, selectSites: list, selectFiles: list)
     map_data.setdefault("Info", (1.0, "", False, False,
                                  "Stacked Wafer Map", list(selectSites)))
     return {"rows": rows, "map": map_data}
+
+
+def dedupe_wafer_coords(data: dict) -> dict:
+    '''
+    Collapse every die coordinate to ONE sbin — its LAST measurement —
+    so the GUI map/legend agree with the exported sheets cell-for-cell
+    (2026-12-16 parity ruling). `data` maps sbin -> {"x", "y"} with one
+    entry per DUT measurement (getWaferCoordsDict / compute_wafer_coords
+    rows, Supersede=0): a die re-measured within one file (reprobe with
+    new PART_IDs) appears in 2+ sbin groups. The last sbin GROUP in dict
+    order wins each coordinate — the same last-write rule the exported
+    sheet's build_wafer_grid applies — and the result carries one entry
+    per die, grouped in first-appearance order.
+    '''
+    owner: dict[tuple, object] = {}
+    for sbin, xy in data.items():
+        xs, ys = xy.get("x"), xy.get("y")
+        if xs is None or ys is None:
+            continue
+        for x, y in zip(xs, ys, strict=False):
+            owner[(x, y)] = sbin
+    grouped: dict[object, list] = {}
+    for coord, sbin in owner.items():
+        grouped.setdefault(sbin, []).append(coord)
+    # numpy arrays: the getWaferMapData Data contract (getWaferCoordsDict /
+    # compute_wafer_coords both return arrays; consumers call .tolist())
+    return {
+        sbin: {"x": np.array([c[0] for c in sorted(coords)]),
+               "y": np.array([c[1] for c in sorted(coords)])}
+        for sbin, coords in grouped.items()
+    }
 
 
 def merged_wafer_tuples(

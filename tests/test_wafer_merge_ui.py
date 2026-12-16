@@ -493,6 +493,112 @@ class TestReviewFixes:
         assert wchart.view_list[0].owners == {(1, 0): (2, 0)}
 
 
+class TestDieBasisCounts:
+    """2026-12-16 parity ruling: the GUI wafer map counts DISTINCT DIES,
+    matching the exported sheets (live COUNTIF over the deduplicated die
+    grid). getWaferCoordsDict returns one row per DUT measurement — a die
+    re-measured within one file (reprobe with new PART_IDs, Supersede=0)
+    appears in 2+ sbin groups — so getWaferMapData collapses each die to
+    its last measurement (the same last-write rule build_wafer_grid
+    applies) before counting. The Detailed Info stat table stays
+    DUT-based; this is about the map legend/map parity."""
+
+    def _remeasured_sbin_db(self, tmp_path):
+        """One wafer file: die (0,0) measured twice intra-file — sbin 8
+        first (DUTIndex 1), then sbin 2 (DUTIndex 2); die (1,0) once
+        (sbin 1). Both rows of the re-measured die stay Supersede=0."""
+
+        def populate(conn: sqlite3.Connection):
+            conn.executemany(
+                "INSERT INTO File_List VALUES (?, ?, ?, '', '', '', '')",
+                [(0, 0, "/tmp/remeasure.stdf")],
+            )
+            conn.executemany(
+                "INSERT INTO File_Info VALUES (?, ?, ?, ?)",
+                [
+                    (0, 0, "BYTE_ORD", "Little endian"),
+                    (0, 0, "FINISH_T", "2026-01-01 10:00:00 (UTC+00:00)"),
+                ],
+            )
+            conn.execute(
+                "INSERT INTO Wafer_Info VALUES (0, 1, 1, 0, 0, 0, 0, 0, 'W01', '', '', '', '', '')"
+            )
+            conn.executemany(
+                "INSERT INTO Bin_Info VALUES (?, ?, ?, ?, ?)",
+                [
+                    (0, "H", 1, "PASS", "P"),
+                    (0, "H", 2, "PASS", "P"),
+                    (0, "H", 8, "FAIL", "F"),
+                    (0, "S", 1, "PASS_S", "P"),
+                    (0, "S", 2, "PASS_S", "P"),
+                    (0, "S", 8, "FAIL_S", "F"),
+                ],
+            )
+            conn.executemany(
+                "INSERT INTO Dut_Info VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (0, 1, 0, 1, 1, 10, "1", "", 8, 8, 0, 1, 0, 0, 0),
+                    (0, 2, 0, 2, 1, 10, "2", "", 2, 2, 0, 1, 0, 0, 0),
+                    (0, 1, 0, 3, 1, 10, "3", "", 1, 1, 0, 1, 1, 0, 0),
+                ],
+            )
+
+        return _create_db(str(tmp_path / "remeasure_sbin.db"), populate)
+
+    def test_perfile_map_collapses_remeasured_die_to_last_sbin(self, tmp_path):
+        di = self._remeasured_sbin_db(tmp_path)
+        try:
+            wmap = di.getWaferMapData((1, 0, "W01"), [-1], [0])
+            # the die (0,0) lives only in its LAST measurement's group
+            coords = {
+                (float(x), float(y)): sbin
+                for sbin, xy in wmap["Data"].items()
+                for x, y in zip(xy["x"], xy["y"])
+            }
+            assert coords == {(0, 0): 2, (1, 0): 1}     # was draw+count under BOTH sbins
+            assert 8 not in wmap["Data"]
+            # legend counts dies: sbin 2 -> 1 die, sbin 1 -> 1 die, 50/50
+            assert wmap["Statistic"][2][1] == 1
+            assert wmap["Statistic"][1][1] == 1
+            assert 8 not in wmap["Statistic"]
+            assert wmap["Statistic"][2][2] == 50.0 and wmap["Statistic"][1][2] == 50.0
+        finally:
+            di.close()
+
+    def test_perfile_map_records_path_same_collapse(self, tmp_path):
+        # the DUT-records path (filters active) must collapse identically
+        di = self._remeasured_sbin_db(tmp_path)
+        try:
+            wmap = di.getWaferMapData((1, 0, "W01"), [-1], [0], dut_exclusion={})
+            coords = sorted(
+                (float(x), float(y))
+                for xy in wmap["Data"].values()
+                for x, y in zip(xy["x"], xy["y"])
+            )
+            assert coords == [(0, 0), (1, 0)]
+            assert sum(v[1] for v in wmap["Statistic"].values()) == 2
+        finally:
+            di.close()
+
+    def test_gui_legend_counts_match_exporter_grid_countif(self, tmp_path):
+        # THE parity pin: for the same map dict, the GUI legend counts
+        # (Statistic) equal the exported sheet's COUNTIF over the
+        # deduplicated die grid
+        from deps.exporter.charts import build_wafer_grid
+        di = self._remeasured_sbin_db(tmp_path)
+        try:
+            wmap = di.getWaferMapData((1, 0, "W01"), [-1], [0])
+            _, _, grid, total = build_wafer_grid(wmap)
+            grid_counts = {}
+            for sbin in grid.values():
+                grid_counts[sbin] = grid_counts.get(sbin, 0) + 1
+            stat_counts = {s: v[1] for s, v in wmap["Statistic"].items()}
+            assert stat_counts == grid_counts == {1: 1, 2: 1}
+            assert total == 2 == sum(stat_counts.values())
+        finally:
+            di.close()
+
+
 class TestDuplicateFileCounts:
     """2026-12-16 user report (duplicated-file probe): loading the same
     STDF twice must give a merged map whose SBIN counts equal the per-file
@@ -556,15 +662,16 @@ class TestDuplicateFileCounts:
         try:
             di.setMergeMode(False)
             per_file = di.getWaferMapData((1, 0, "W01"), [-1], [0, 1])
-            assert len(per_file["Data"][1]["x"]) == 3       # 2 entries at (0,0) + (1,0)
+            # die basis (2026-12-16 parity ruling): 2 distinct dies — die
+            # (0,0) measured twice intra-file collapses to one entry
+            assert len(per_file["Data"][1]["x"]) == 2
+            assert per_file["Statistic"][1][1] == 2
             merged, superseded = di.getMergedWaferMapData("W01", [-1], [0, 1])
-            # Data keeps the winner's DUT entries (the die measured twice
-            # appears twice, exactly like a per-file map's arrays)...
             coords = sorted(zip(merged["Data"][1]["x"], merged["Data"][1]["y"]))
-            assert coords == [(0, 0), (0, 0), (1, 0)]
-            # ...and the legend counts the winner's DUT entries: 3, like
-            # the per-file legend (was 2: unique cells only)
-            assert merged["Statistic"][1][1] == 3
+            assert coords == [(0, 0), (1, 0)]
+            # identical files -> identical counts, now on the die basis
+            # the exported sheets use
+            assert merged["Statistic"][1][1] == 2 == per_file["Statistic"][1][1]
             assert merged["Statistic"][1][2] == 100.0
             # duplicated file: every die is measured in both payloads
             assert superseded == {(0, 0), (1, 0)}

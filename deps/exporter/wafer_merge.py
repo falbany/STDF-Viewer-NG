@@ -72,6 +72,7 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
     """
     payload_entries: list[dict] = []   # per payload: coord -> [sbin, ...] per DUT entry
     coord_sets: list[set] = []
+    group_order: list = []             # sbin first-appearance order across payloads
     for payload in payloads or []:
         data = (payload.get("map") or {}).get("Data") or {}
         entries: dict[tuple, list] = {}
@@ -79,6 +80,8 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
             # x/y are numpy arrays in real payloads — truth-testing one
             # (arr or []) raises ValueError for len > 1; None-check like
             # build_wafer_grid instead
+            if sbin not in group_order:
+                group_order.append(sbin)
             xs, ys = xy.get("x"), xy.get("y")
             if xs is None or ys is None:
                 continue
@@ -102,16 +105,21 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
     for entries in payload_entries:
         merged_entries.update(entries)
 
-    # {sbin: [(x, y), ...]} one entry per DUT measurement, sorted by coord
-    # — parallel xs/ys, deterministic (a die measured N times by its owner
-    # appears N times, mirroring the per-file payload arrays)
+    # {sbin: [(x, y), ...]} one entry per DUT measurement, coords sorted
+    # within each group — parallel xs/ys, deterministic. Groups keep
+    # first-appearance order (NOT string sort): the sheet tables dedup
+    # Data last-write-wins per coordinate, so group order must match the
+    # per-file payload's measurement order or a die re-measured intra-file
+    # (say 8 -> 2) flips back to its OLD sbin on the merged sheet
+    # (2026-12-16 user report)
     per_sbin: dict[object, list] = {}
     for coord, sbins in merged_entries.items():
         for sbin in sbins:
             per_sbin.setdefault(sbin, []).append(coord)
     data = {
-        sbin: {"x": [c[0] for c in sorted(coords)], "y": [c[1] for c in sorted(coords)]}
-        for sbin, coords in sorted(per_sbin.items(), key=lambda kv: str(kv[0]))
+        sbin: {"x": [c[0] for c in sorted(per_sbin[sbin])],
+               "y": [c[1] for c in sorted(per_sbin[sbin])]}
+        for sbin in group_order if sbin in per_sbin
     }
 
     # Palette / BinPF / Statistic-name union, LATER payload wins conflicts
@@ -134,10 +142,10 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
     statistic = {
         sbin: (
             names.get(sbin, f"Bin {sbin}"),
-            len(coords),
-            100.0 * len(coords) / total if total else 0.0,
+            len(per_sbin[sbin]),
+            100.0 * len(per_sbin[sbin]) / total if total else 0.0,
         )
-        for sbin, coords in sorted(per_sbin.items(), key=lambda kv: str(kv[0]))
+        for sbin in group_order if sbin in per_sbin
     }
 
     last_map = (payloads[-1].get("map") or {}) if payloads else {}

@@ -144,3 +144,33 @@ the Wafer Selection list.
   DUTs are not selectable from the merged map.
 - Whether the merged entry restores selection across file-checkbox changes
   like per-file entries do today.
+
+## Amendment 2026-12-16: die-basis counting everywhere (post-merge review)
+
+The maintainer's duplicate-file probe and exported-sheet comparison surfaced
+two counting divergences, resolved by ruling:
+
+1. **GUI map legends counted DUT measurements, the export counted dies.**
+   `getWaferCoordsDict` returns one row per DUT (`Supersede=0`, no grouping),
+   so a die re-measured *within* one file (reprobe, new PART_IDs) was counted
+   once per measurement in the GUI legend (e.g. SBIN 1 = 1378 entries on 1294
+   dies) while the exported sheet's SW table counts the deduplicated die grid
+   (live COUNTIF, ruling of 2026-11-12 in `deps/exporter/charts.py`). The
+   export cannot count entries (one cell = one sbin), so the GUI moved:
+   `getWaferMapData` now collapses every die to its last measurement
+   (`dedupe_wafer_coords`, same last-write rule as `build_wafer_grid`) before
+   counting. GUI legend = GUI map = exported table = exported map.
+   This supersedes the earlier "per-file entries and maps stay unchanged"
+   scope line for the legend/map COUNTS only; per-file entries, selection and
+   routing are untouched, and the Detailed Info stat table remains DUT-based.
+2. **The merged sheet showed a die re-measured intra-file under its OLD
+   sbin.** The merge emitted sbin groups string-sorted; the sheet's
+   last-write-wins dedup then picked whichever group sorted last (8 over 2/17/20)
+   instead of the true latest measurement. `merge_wafer_payloads` now keeps
+   sbin groups in first-appearance (measurement) order, matching the per-file
+   payload's group order, so a duplicated file's merged sheet is identical to
+   its per-file sheet.
+
+The merged map's "latest file wins each die" semantics, the superseded-die
+orange outline, and the exporter's outputs are unchanged by this amendment
+(only the GUI counts/visual align to the export).
