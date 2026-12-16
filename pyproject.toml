@@ -219,6 +219,7 @@ system_runtime_requires = [
     "libfreetype6",
     "libgl1",
     "libglib2.0-0",
+    "libgssapi-krb5-2",
     "libx11-6",
     "libx11-xcb1",
     "libxcb-icccm4",

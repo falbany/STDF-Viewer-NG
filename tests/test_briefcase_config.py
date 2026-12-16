@@ -112,7 +112,9 @@ class TestPlatforms:
     def test_linux_declares_what_qt_loads_from_the_system(self):
         requires = APP["linux"]["system_runtime_requires"]
         assert requires == sorted(set(requires))
-        assert {"libgl1", "libfontconfig1", "libglib2.0-0", "libxkbcommon-x11-0"} <= set(requires)
+        assert {
+            "libgl1", "libfontconfig1", "libglib2.0-0", "libgssapi-krb5-2", "libxkbcommon-x11-0"
+        } <= set(requires)
 
     def test_the_linux_package_has_a_changelog_to_ship(self):
         # the system backend refuses to build without a file of one of these names
