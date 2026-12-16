@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it, and `make briefcase-package-local` builds the installer of the current system.
 - **`STDF-Viewer` and `stdf-viewer` commands** (#13): an installed package exposes
   both spellings.
+- **Merged wafer map in the Wafer Selection list** (issue #20): a real `WAFER_ID`
+  measured in 2+ checked files gains one extra `"{WAFER_ID} (Merged)"` entry right
+  after its per-file entries — selecting it draws the die-by-die fused map (the
+  latest file wins each die, per the same supersede rule as the DUT Summary) with
+  re-measured dies outlined in orange, matching the Excel exporter's merged
+  worksheet. Per-file maps, the stacked wafer entry and the exporter are unchanged.
 - This changelog: the Linux package ships it as its documentation.
 
 ### Changed
