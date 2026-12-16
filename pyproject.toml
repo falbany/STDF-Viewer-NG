@@ -5,6 +5,12 @@ description = "STDF Viewer is a free, fast and powerful GUI tool to visualize ST
 authors = [
     {name = "Florent ALBANY", email = "florent.albany@gmail.com"},
 ]
+# Installer author metadata comes from `authors` (Briefcase reads it); the
+# original author, Noon Chen (noonchen), is credited in README.md, README_CN.md
+# and the About box.
+maintainers = [
+    {name = "Florent Albany", email = "florent.albany@gmail.com"},
+]
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [

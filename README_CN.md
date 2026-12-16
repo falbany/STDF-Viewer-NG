@@ -4,7 +4,9 @@
 
 STDF Viewer是一款用于分析半导体测试STDF报告的免费、高效的图形化界面程序。
 
-作者：Noon Chen <chennoon233@foxmail.com>
+**维护者：** Florent Albany (falbany)（[GitHub](https://github.com/falbany)）— <florent.albany@gmail.com>
+
+**原作者：** Noon Chen (noonchen)（[GitHub](https://github.com/noonchen)）
 
 | [English](README.md) |
 
@@ -319,14 +321,14 @@ STDF Viewer提供了全局设置界面，可以用来更改程序界面中或导
 1. 打开STDF-Viewer后点击右上角的`关于`。<img src="screenshots/how to open debug panel.png">
 2. 点击`调试`按钮打开调试界面。<img src="screenshots/debug panel.png">
 3. 点击`显示Log内容`打印出历史报告；如果错误是和文件有关，点击`分析文件Record类型`后选择出错的文件。
-4. 点击`保存结果`保存结果，在GitHub上创建个issue。
+4. 点击`保存结果`保存结果，在 [NG issue 页面](https://github.com/falbany/STDF-Viewer-NG/issues) 创建 issue。
 
 
 ## **鸣谢**
 
 STDF Viewer使用了下列开源项目的代码，感谢作者们：
 
- - [rust-stdf](https://github.com/noonchen/rust-stdf) <- 我是作者
+ - [rust-stdf](https://github.com/noonchen/rust-stdf) <- 作者：Noon Chen
  - [pyqtgraph](https://github.com/pyqtgraph/pyqtgraph)
  - [flate2](https://crates.io/crates/flate2)
  - [bzip2](https://crates.io/crates/bzip2)

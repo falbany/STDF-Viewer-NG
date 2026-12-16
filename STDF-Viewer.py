@@ -550,22 +550,35 @@ class MyWindow(QtWidgets.QMainWindow):
         msgBox = QMessageBox(self)
         msgBox.setWindowTitle(self.tr("About"))
         msgBox.setTextFormat(Qt.TextFormat.RichText)
-        msgBox.setText("<span style='color:#930DF2;font-size:20px'>STDF Viewer</span>\
-                        <br>{0}: {1}\
-                        <br>{2}: noonchen\
-                        <br>{3}: chennoon233@foxmail.com<br>".format(
-                            self.tr("Version"), 
-                            Version,  
-                            self.tr("Author"),
-                            self.tr("Email")))
-        
-        msgBox.setInformativeText("{0}:\
-            <br><a href='https://github.com/noonchen/STDF_Viewer'>noonchen @ STDF_Viewer</a>\
-            <br>\
-            <br><span style='font-size:10px'>{1}</span>".format(self.tr("For instructions, please refer to the ReadMe in the repo"), 
-                                                               self.tr("Disclaimer: This free app is licensed under GPL 3.0, \
-                                                                        you may use it free of charge but WITHOUT ANY WARRANTY, \
-                                                                        it might contians bugs so use it at your own risk.")))
+        msgBox.setText(
+            "<span style='color:#930DF2;font-size:20px'>STDF Viewer NG</span>"
+            "<br>{0}: {1}"
+            "<br>{2}: Florent Albany (falbany)"
+            "<br>{3}: florent.albany@gmail.com"
+            "<br>{4}: Noon Chen (noonchen)<br>".format(
+                self.tr("Version"),
+                Version,
+                self.tr("Maintainer"),
+                self.tr("Email"),
+                self.tr("Original author"),
+            )
+        )
+
+        msgBox.setInformativeText(
+            "{0}:"
+            "<br><a href='https://github.com/falbany/STDF-Viewer-NG'>STDF-Viewer-NG</a>"
+            "<br><br>{1}:"
+            "<br><a href='https://github.com/noonchen/STDF-Viewer'>noonchen/STDF-Viewer</a>"
+            "<br><br><span style='font-size:10px'>{2}</span>".format(
+                self.tr("For instructions, please refer to the ReadMe in the repo"),
+                self.tr("Original project"),
+                self.tr(
+                    "Disclaimer: This free app is licensed under GPL 3.0, "
+                    "you may use it free of charge but WITHOUT ANY WARRANTY, "
+                    "it might contians bugs so use it at your own risk."
+                ),
+            )
+        )
         appIcon = getIcon("App").pixmap(250, 250)
         appIcon.setDevicePixelRatio(2.0)
         msgBox.setIconPixmap(appIcon)
