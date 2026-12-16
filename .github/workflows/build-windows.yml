@@ -33,7 +33,7 @@ jobs:
           # Full history: the version is derived from the tags.
           fetch-depth: 0
 
-      - uses: astral-sh/setup-uv@v8.2.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
