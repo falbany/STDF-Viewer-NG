@@ -1,9 +1,10 @@
-"""What a release promises (NG#3): the installers the build names are the ones the release
-job accepts, a release installer is named after its tag, and the procedure keeps both ways
-of re-running a Mac leg that got no machine. NG#4 adds the Briefcase installers next to the
-PyInstaller ones, and that they never hold a release back."""
+"""What a release promises (NG#4): Briefcase is the only installer family, the three
+installers a tag builds are the ones the release job accepts, every active job runs on
+an `-latest` image, and the PyInstaller workflow is parked rather than deleted."""
 
 import os
+import re
+import shutil
 import subprocess
 import textwrap
 from pathlib import Path
@@ -11,32 +12,40 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-BUILD = ROOT / ".github" / "workflows" / "build.yml"
-BRIEFCASE = ROOT / ".github" / "workflows" / "briefcase.yml"
-RELEASE = ROOT / ".github" / "workflows" / "release.yml"
+WORKFLOWS = ROOT / ".github" / "workflows"
+CI = WORKFLOWS / "ci.yml"
+RELEASE = WORKFLOWS / "release.yml"
+WINDOWS_DRY_RUN = WORKFLOWS / "build-windows.yml"
+PARKED = WORKFLOWS / "build.yml.disabled"
 PROCEDURE = ROOT / "docs" / "ng" / "RELEASING.md"
-# each leg: the runner's OS, what uname prints there, the installer before it is named,
-# and the end of its name (design C12)
+
+# each release leg: its job name, the installer Briefcase leaves in dist, and the end of
+# the name the release job expects
 LEGS = [
-    ("macOS", "arm64", "build_tools/STDF-Viewer-macos.dmg", "macOS-arm64.dmg"),
-    ("macOS", "x86_64", "build_tools/STDF-Viewer-macos.dmg", "macOS-intel.dmg"),
-    ("Linux", "x86_64", "build_tools/STDF-Viewer-emptyDEB.deb", "ubuntu.deb"),
-    ("Windows", "x86_64", "STDF_Viewer_win.zip", "win10.zip"),
+    ("windows", "dist/STDF Viewer NG-0.0.1.msi", "windows-x64.msi"),
+    ("macos", "dist/STDF Viewer NG-0.0.1.dmg", "macos-arm64.dmg"),
+    ("linux", "dist/stdf_viewer-0.0.1.deb", "linux-amd64.deb"),
 ]
-LEG_NAMES = ["macOS-arm64", "macOS-intel", "ubuntu", "win10"]
-# NG#4: the same for the Briefcase legs, named after a tag without "64bit"
-BRIEFCASE_LEGS = [
-    ("macOS", "arm64", "dist/STDF Viewer NG-0.0.1.dmg", "macos-arm64.dmg"),
-    ("macOS", "x86_64", "dist/STDF Viewer NG-0.0.1.dmg", "macos-x86_64.dmg"),
-    ("Linux", "x86_64", "dist/stdf_viewer-0.0.1.deb", "linux-amd64.deb"),
-    ("Windows", "x86_64", "dist/STDF Viewer NG-0.0.1.msi", "windows-x64.msi"),
-]
-BRIEFCASE_NAMES = ["macos-arm64", "macos-x86_64", "linux", "windows"]
+SUFFIXES = [leg[2] for leg in LEGS]
+LATEST_RUNNERS = {"ubuntu-latest", "windows-latest", "macos-latest"}
+ACTIVE_WORKFLOWS = [CI, RELEASE, WINDOWS_DRY_RUN]
+CHECK_END = '[ "$missing" -eq 0 ] || exit 1'
 
 
-def _shellBlock(path: Path, starts: str, ends: str) -> str:
-    """The lines of a workflow file, from the one starting with ``starts`` to the one ``ends``."""
+def _jobText(path: Path, name: str) -> str:
+    """The lines of one job of ``path``, after its header up to the next job."""
     lines = path.read_text(encoding="utf-8").splitlines()
+    first = lines.index(f"  {name}:") + 1
+    end = next(
+        (i for i in range(first, len(lines)) if re.match(r"^  [A-Za-z_][\w-]*:$", lines[i])),
+        len(lines),
+    )
+    return "\n".join(lines[first:end])
+
+
+def _shellBlock(text: str, starts: str, ends: str) -> str:
+    """The lines of ``text``, from the one starting with ``starts`` to the one ``ends``."""
+    lines = text.splitlines()
     first = next(i for i, line in enumerate(lines) if line.strip().startswith(starts))
     last = next(i for i in range(first, len(lines)) if lines[i].strip() == ends)
     return textwrap.dedent("\n".join(lines[first:last + 1])) + "\n"
@@ -45,145 +54,141 @@ def _shellBlock(path: Path, starts: str, ends: str) -> str:
 def _run(script: str, cwd: Path, **environment: str) -> subprocess.CompletedProcess[str]:
     """Run ``script`` the way GitHub runs the shell steps of a workflow."""
     return subprocess.run(
-        ["bash", "-e", "-o", "pipefail", "-c", script],
+        [shutil.which("bash") or "bash", "-e", "-o", "pipefail", "-c", script],
         cwd=cwd, env={**os.environ, **environment}, check=False, capture_output=True, text=True,
     )
 
 
-def _namedInstaller(
-    work: Path, runner_os: str, machine: str, installer: str, workflow: Path = BUILD, **names: str
+def _namedReleaseInstaller(
+    work: Path, job: str, installer: str, release_name: str = "v0.0.1"
 ) -> str:
-    """The name the "Name the installer" step of ``workflow`` gives one leg's installer."""
-    (work / installer).parent.mkdir(parents=True, exist_ok=True)
-    (work / installer).write_bytes(b"installer")
-    fake_bin = work / "bin"
-    fake_bin.mkdir(exist_ok=True)
-    (fake_bin / "uname").write_text(f'#!/bin/sh\necho "{machine}"\n')
-    (fake_bin / "uname").chmod(0o755)
+    """The name the "Name the installer" step of ``job`` gives its installer."""
+    target = work / installer
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"installer")
     result = _run(
-        _shellBlock(workflow, "mkdir -p upload", "ls -la upload"),
+        _shellBlock(_jobText(RELEASE, job), "mkdir -p upload", "ls -la upload"),
         work,
-        PATH=f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
-        RUNNER_OS=runner_os,
-        **names,
+        RELEASE_NAME=release_name,
     )
     assert result.returncode == 0, result.stderr
     (produced,) = (work / "upload").iterdir()
     return produced.name
 
 
-def _releaseJob(dist: Path) -> subprocess.CompletedProcess[str]:
-    """The release job's check of the four PyInstaller installers, in the folder it downloads them to."""
-    return _run(_shellBlock(RELEASE, "for suffix in", "done"), dist)
-
-
-BRIEFCASE_CHECK_END = '[ "$level" = "warning" ] || [ "$missing" = 0 ] || exit 1'
-
-
-def _briefcaseCheck(dist: Path, result: str) -> subprocess.CompletedProcess[str]:
-    """The release job's check of the four Briefcase installers, for the outcome of that build."""
-    return _run(_shellBlock(RELEASE, "level=warning", BRIEFCASE_CHECK_END), dist, BRIEFCASE_RESULT=result)
+def _releaseCheck(dist: Path, release_name: str = "v0.0.1") -> subprocess.CompletedProcess[str]:
+    """The release job's check of the three installers, in the folder it downloads them to."""
+    return _run(
+        _shellBlock(_jobText(RELEASE, "release"), "missing=0", CHECK_END),
+        dist,
+        RELEASE_NAME=release_name,
+    )
 
 
 class TestTheInstallersAReleaseGets:
-    def test_the_four_installers_of_a_tag_build_pass_the_release_job(self, tmp_path):
-        dist = tmp_path / "dist"
-        dist.mkdir()
-        for runner_os, machine, installer, _ in LEGS:
-            name = _namedInstaller(tmp_path / f"leg-{runner_os}-{machine}", runner_os, machine, installer,
-                                   APP_VERSION="0.0.1", RELEASE_NAME="v0.0.1")
-            (dist / name).write_bytes(b"installer")
-        result = _releaseJob(dist)
-        assert result.returncode == 0, result.stdout
-        assert "::error" not in result.stdout
-
-    @pytest.mark.parametrize("runner_os, machine, installer, suffix", LEGS, ids=LEG_NAMES)
-    def test_a_release_installer_is_named_after_its_tag(self, tmp_path, runner_os, machine, installer, suffix):
-        name = _namedInstaller(tmp_path, runner_os, machine, installer, APP_VERSION="0.0.1", RELEASE_NAME="v0.0.1")
-        assert name == f"STDF-Viewer-v0.0.1-64bit-{suffix}"
-
-    @pytest.mark.parametrize("runner_os, machine, installer", [leg[:3] for leg in LEGS], ids=LEG_NAMES)
-    def test_any_other_build_is_named_after_the_derived_version(self, tmp_path, runner_os, machine, installer):
-        version = "0.0.0.dev721+g1a2b3c4"
-        name = _namedInstaller(tmp_path, runner_os, machine, installer, APP_VERSION=version, RELEASE_NAME="")
-        assert name.startswith(f"STDF-Viewer-{version}-64bit-")
-
-
-class TestTheBriefcaseInstallers:
-    @pytest.mark.parametrize("runner_os, machine, installer, suffix", BRIEFCASE_LEGS, ids=BRIEFCASE_NAMES)
-    def test_a_release_installer_is_named_after_its_tag(self, tmp_path, runner_os, machine, installer, suffix):
-        name = _namedInstaller(tmp_path, runner_os, machine, installer, workflow=BRIEFCASE,
-                               APP_VERSION="0.0.1", RELEASE_NAME="v0.0.1")
+    @pytest.mark.parametrize("job, installer, suffix", LEGS)
+    def test_a_release_installer_is_named_after_its_tag(self, tmp_path, job, installer, suffix):
+        name = _namedReleaseInstaller(tmp_path, job, installer)
         assert name == f"STDF-Viewer-v0.0.1-{suffix}"
 
-    @pytest.mark.parametrize("runner_os, machine, installer, suffix", BRIEFCASE_LEGS,
-                             ids=BRIEFCASE_NAMES)
-    def test_any_other_build_is_named_after_the_derived_version(self, tmp_path, runner_os, machine, installer,
-                                                                suffix):
-        version = "0.0.0.dev721+g1a2b3c4"
-        name = _namedInstaller(tmp_path, runner_os, machine, installer, workflow=BRIEFCASE,
-                               APP_VERSION=version, RELEASE_NAME="")
-        assert name == f"STDF-Viewer-{version}-{suffix}"
-
-    def test_the_four_installers_of_a_tag_build_pass_the_release_job(self, tmp_path):
+    def test_the_three_installers_of_a_tag_build_pass_the_release_job(self, tmp_path):
         dist = tmp_path / "dist"
         dist.mkdir()
-        for runner_os, machine, installer, _ in BRIEFCASE_LEGS:
-            name = _namedInstaller(tmp_path / f"leg-{runner_os}-{machine}", runner_os, machine, installer,
-                                   workflow=BRIEFCASE, APP_VERSION="0.0.1", RELEASE_NAME="v0.0.1")
-            (dist / name).write_bytes(b"installer")
-        result = _briefcaseCheck(dist, "success")
+        for suffix in SUFFIXES:
+            (dist / f"STDF-Viewer-v0.0.1-{suffix}").write_bytes(b"installer")
+        result = _releaseCheck(dist)
         assert result.returncode == 0, result.stdout
         assert "::error" not in result.stdout
 
-    def test_a_missing_one_fails_the_release_when_the_build_succeeded(self, tmp_path):
+    @pytest.mark.parametrize("missing", SUFFIXES)
+    def test_a_missing_installer_fails_the_release(self, tmp_path, missing):
         dist = tmp_path / "dist"
         dist.mkdir()
-        for runner_os, machine, installer, _ in BRIEFCASE_LEGS[1:]:
-            name = _namedInstaller(tmp_path / f"leg-{runner_os}-{machine}", runner_os, machine, installer,
-                                   workflow=BRIEFCASE, APP_VERSION="0.0.1", RELEASE_NAME="v0.0.1")
-            (dist / name).write_bytes(b"installer")
-        result = _briefcaseCheck(dist, "success")
+        for suffix in SUFFIXES:
+            if suffix != missing:
+                (dist / f"STDF-Viewer-v0.0.1-{suffix}").write_bytes(b"installer")
+        result = _releaseCheck(dist)
         assert result.returncode == 1
-        assert result.stdout == "::error::no Briefcase installer for macos-arm64.dmg\n"
+        assert result.stdout == f"::error::missing installer: STDF-Viewer-v0.0.1-{missing}\n"
 
     def test_the_pyinstaller_names_cannot_stand_in_for_them(self, tmp_path):
-        """The check looks for the Briefcase names; a legacy installer has "64bit" in the way."""
+        """The check looks for the three Briefcase names; the parked family has "64bit" in the way."""
         dist = tmp_path / "dist"
         dist.mkdir()
-        for runner_os, machine, installer, _ in LEGS:
-            name = _namedInstaller(tmp_path / f"leg-{runner_os}-{machine}", runner_os, machine, installer,
-                                   APP_VERSION="0.0.1", RELEASE_NAME="v0.0.1")
+        for name in (
+            "STDF-Viewer-v0.0.1-64bit-macOS-arm64.dmg",
+            "STDF-Viewer-v0.0.1-64bit-ubuntu.deb",
+            "STDF-Viewer-v0.0.1-64bit-win10.zip",
+        ):
             (dist / name).write_bytes(b"installer")
-        result = _briefcaseCheck(dist, "success")
+        result = _releaseCheck(dist)
         assert result.returncode == 1
-        assert result.stdout.count("::error::no Briefcase installer") == 4
-
-    def test_a_failed_build_is_a_warning_while_the_pyinstaller_installers_are_the_fallback(self, tmp_path):
-        dist = tmp_path / "dist"
-        dist.mkdir()
-        result = _briefcaseCheck(dist, "failure")
-        assert result.returncode == 0, result.stdout
-        assert result.stdout.count("::warning::no Briefcase installer") == 4
-        assert "::error" not in result.stdout
+        assert result.stdout.count("::error::missing installer: ") == 3
 
 
-def test_the_release_workflow_hands_its_tag_to_both_builds():
-    release = RELEASE.read_text(encoding="utf-8")
-    assert release.count("release-name: ${{ github.ref_name }}") == 2
-    for workflow in (BUILD, BRIEFCASE):
-        text = workflow.read_text(encoding="utf-8")
-        assert "release-name:" in text
-        assert text.count("RELEASE_NAME: ${{ inputs.release-name }}") == 2
+class TestTheWorkflows:
+    def test_only_the_three_active_workflows_remain(self):
+        active = {
+            path.name
+            for path in WORKFLOWS.iterdir()
+            if path.is_file() and path.suffix in {".yml", ".yaml"}
+        }
+        assert active == {"ci.yml", "release.yml", "build-windows.yml"}
 
+    def test_the_pyinstaller_workflow_is_parked_not_deleted(self):
+        assert PARKED.is_file()
+        assert "pyinstaller" in PARKED.read_text(encoding="utf-8").lower()
+        assert not (WORKFLOWS / "briefcase.yml").exists()
+        for path in ACTIVE_WORKFLOWS:
+            assert "pyinstaller" not in path.read_text(encoding="utf-8").lower(), path.name
 
-def test_the_briefcase_legs_never_hold_the_release_back():
-    """The draft is prepared whatever the outcome of the Briefcase legs."""
-    release = RELEASE.read_text(encoding="utf-8")
-    assert "uses: ./.github/workflows/briefcase.yml" in release
-    assert "needs: [build, briefcase]" in release
-    assert "if: ${{ !cancelled() && needs.build.result == 'success' }}" in release
-    assert "pattern: STDF_Viewer_*" in release  # both families: STDF_Viewer_<os> and STDF_Viewer_Briefcase_<os>
+    def test_every_active_job_runs_on_a_latest_image(self):
+        runners = set()
+        for path in ACTIVE_WORKFLOWS:
+            text = path.read_text(encoding="utf-8")
+            runners.update(re.findall(r"^\s*runs-on:\s*(\S+)\s*$", text, flags=re.MULTILINE))
+            assert "intel" not in text.lower(), path.name
+            assert "x86_64" not in text, path.name
+        assert runners
+        assert runners <= LATEST_RUNNERS
+
+    def test_the_release_workflow_is_tag_triggered_and_drafts(self):
+        release = RELEASE.read_text(encoding="utf-8")
+        assert 'tags: ["v*"]' in release
+        assert "needs: [windows, macos, linux]" in release
+        assert "draft: true" in release
+        assert "fail_on_unmatched_files: true" in release
+        assert "pattern: STDF_Viewer_*" in release
+        assert "warning" not in release
+        assert "continue-on-error" not in release
+
+    def test_the_linux_smoke_test_uses_the_runners_ubuntu_version(self):
+        linux = _jobText(RELEASE, "linux")
+        assert ". /etc/os-release" in linux
+        assert 'docker run --rm -v "$PWD/dist:/dist:ro" "ubuntu:$distro"' in linux
+        assert "/dist/*.deb" in linux
+
+    def test_the_windows_dry_run_builds_and_smoke_runs_the_msi_on_a_pr(self):
+        text = WINDOWS_DRY_RUN.read_text(encoding="utf-8")
+        assert "pull_request:" in text
+        assert "workflow_dispatch:" in text
+        assert "briefcase package windows -p msi --no-input --adhoc-sign" in text
+        assert "msiexec.exe" in text
+        assert "scripts/frozen_check.py start" in text
+
+    def test_the_windows_dry_run_names_the_installer_after_the_derived_version(self, tmp_path):
+        version = "0.0.2.dev15+gedc464e41"
+        target = tmp_path / "dist" / "STDF Viewer NG-0.0.1.msi"
+        target.parent.mkdir()
+        target.write_bytes(b"installer")
+        result = _run(
+            _shellBlock(_jobText(WINDOWS_DRY_RUN, "build"), "mkdir -p upload", "ls -la upload"),
+            tmp_path,
+            APP_VERSION=version,
+        )
+        assert result.returncode == 0, result.stderr
+        (produced,) = (tmp_path / "upload").iterdir()
+        assert produced.name == f"STDF-Viewer-{version}-windows-x64.msi"
 
 
 # The keys GitHub accepts on a job that calls a workflow. Any other one gets the
@@ -210,54 +215,27 @@ def _workflowCalls(path: Path) -> dict[str, set[str]]:
     return {name: found for name, found in keys.items() if "uses" in found}
 
 
-@pytest.mark.parametrize("workflow, callers", [
-    (RELEASE, {"quality", "build", "briefcase"}),
-    (BUILD, set()),
-    (BRIEFCASE, set()),
-], ids=["release", "build", "briefcase"])
-def test_a_job_that_calls_a_workflow_carries_only_what_github_accepts(workflow, callers):
-    calls = _workflowCalls(workflow)
-    assert set(calls) == callers
-    for name, found in calls.items():
-        assert found <= KEYS_OF_A_WORKFLOW_CALL, f"{name} carries {sorted(found - KEYS_OF_A_WORKFLOW_CALL)}"
-
-
-def test_a_pull_request_dry_runs_the_windows_leg_alone():
-    """One leg on a pull request, the Windows one as in ProFiles; all four otherwise."""
-    matrix = next(
-        line for line in BRIEFCASE.read_text(encoding="utf-8").splitlines() if line.strip().startswith("os:")
-    )
-    assert "github.event_name == 'pull_request' && fromJSON('[\"windows-2022\"]')" in matrix
-    assert 'fromJSON(\'["windows-2022", "ubuntu-26.04", "macos-15", "macos-15-intel"]\')' in matrix
+def test_only_the_release_calls_the_quality_workflow():
+    assert "workflow_call:" in CI.read_text(encoding="utf-8")
+    calls = _workflowCalls(RELEASE)
+    assert set(calls) == {"quality"}
+    assert _workflowCalls(CI) == {}
+    assert _workflowCalls(WINDOWS_DRY_RUN) == {}
+    for name, keys in calls.items():
+        assert keys <= KEYS_OF_A_WORKFLOW_CALL, f"{name} carries {sorted(keys - KEYS_OF_A_WORKFLOW_CALL)}"
 
 
 class TestTheVersionOfAReleaseBuild:
-    @pytest.mark.parametrize("workflow", [BUILD, BRIEFCASE], ids=["pyinstaller", "briefcase"])
-    @pytest.mark.parametrize("version, release_name, accepted", [
-        ("0.0.1", "v0.0.1", True),
-        ("0.0.2.dev0+g1a2b3c4", "v0.0.1", False),
-        ("0.0.0.dev721+g1a2b3c4", "", True),
-    ], ids=["the tag", "the next version", "not a release"])
-    def test_a_release_build_must_derive_its_tag(self, tmp_path, workflow, version, release_name, accepted):
+    @pytest.mark.parametrize("job", ["windows", "macos", "linux"])
+    @pytest.mark.parametrize("version, accepted", [
+        ("0.0.1", True),
+        ("0.0.2.dev0+g1a2b3c4", False),
+    ])
+    def test_a_release_build_must_derive_its_tag(self, tmp_path, job, version, accepted):
         """The check at the end of "Read the application version", for one derived version."""
-        script = f"app_version='{version}'\n" + _shellBlock(workflow, "release_version=", "fi")
-        result = _run(script, tmp_path, RELEASE_NAME=release_name)
+        script = f"app_version='{version}'\n" + _shellBlock(
+            _jobText(RELEASE, job), "release_version=", "fi"
+        )
+        result = _run(script, tmp_path, RELEASE_NAME="v0.0.1")
         assert (result.returncode == 0) is accepted
         assert ("::error::" in result.stdout) is not accepted
-
-
-class TestTheReleasingProcedure:
-    def test_it_keeps_both_ways_to_rerun_a_mac_leg_that_got_no_machine(self):
-        procedure = PROCEDURE.read_text(encoding="utf-8")
-        assert "`gh run rerun <id> --failed`" in procedure
-        assert "gh run rerun <id>`" in procedure
-
-    def test_it_asks_to_try_the_native_installers_before_they_ship(self):
-        procedure = PROCEDURE.read_text(encoding="utf-8")
-        for text in (
-            "the PyInstaller installers, the fallback",
-            "the native installers, built with Briefcase",
-            "open a real `.stdf` file and export a workbook",
-            "remove the family that is not shipped",
-        ):
-            assert text in procedure

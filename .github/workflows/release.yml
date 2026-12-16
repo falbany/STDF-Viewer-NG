@@ -1,7 +1,8 @@
 name: Release installers
 
-# NG#3: a tag that is `v` and three numbers builds the four installers and prepares
-# a DRAFT release. Publishing is always a human click.
+# NG#4: a tag that is `v` and three numbers builds the three native installers
+# (dmg on macOS arm64, MSI on Windows x64, deb on Linux amd64) with Briefcase and
+# prepares a DRAFT release. Publishing is always a human click.
 on:
   push:
     tags: ["v*"]
@@ -16,7 +17,7 @@ concurrency:
 jobs:
   guard:
     name: Guard (tag)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,57 +34,319 @@ jobs:
   quality:
     uses: ./.github/workflows/ci.yml
 
-  build:
+  windows:
+    name: Windows installer
     needs: [guard, quality]
-    uses: ./.github/workflows/build.yml
-    with:
-      release-name: ${{ github.ref_name }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history: the version is derived from the tag — a shallow checkout
+          # would silently build a fallback version.
+          fetch-depth: 0
 
-  # NG#4: the native installers, next to the PyInstaller ones until their parity is
-  # proven. They never hold the release back: the release job below runs whatever
-  # the outcome here, and the draft comes with a warning for each missing one.
-  # A job that calls a workflow cannot carry continue-on-error: GitHub rejects the
-  # whole file for it. So a failed leg marks the run as failed, nothing more.
-  briefcase:
+      - uses: astral-sh/setup-uv@v8.2.0
+        with:
+          enable-cache: true
+
+      # Briefcase embeds the major.minor of the Python that runs it, so every leg
+      # packages with the interpreter it synced.
+      - name: Install dependencies
+        shell: bash
+        run: |
+          uv python install 3.13
+          uv venv
+          uv sync --locked --dev
+          uv run --no-sync python -c "import sys; print('Python', sys.version)"
+
+      - name: Build the wheel of the compiled extension
+        shell: bash
+        run: |
+          # for the Python the app is packaged with, whatever the leg synced
+          interpreter="$(uv run --no-sync python -c 'import sys; print(sys.executable)')"
+          uv build --python "$interpreter" --wheel deps/rust_stdf_helper --out-dir packaging/wheels
+          # uv writes a .gitignore there that hides everything, README.md included
+          rm -f packaging/wheels/.gitignore
+          ls -la packaging/wheels
+          test "$(ls packaging/wheels/*.whl | wc -l)" -eq 1
+
+      - name: Read the application version
+        id: version
+        shell: bash
+        env:
+          RELEASE_NAME: ${{ github.ref_name }}
+        run: |
+          app_version="$(uv run --no-sync python -c 'import deps._version; print(deps._version.__version__)')"
+          echo "app_version=$app_version" >> "$GITHUB_OUTPUT"
+          echo "application version: $app_version"
+          release_version="${RELEASE_NAME#v}"
+          if [[ "$app_version" != "$release_version" ]]; then
+            echo "::error::tag $RELEASE_NAME says $release_version but the build derived $app_version (is the history complete?)"
+            exit 1
+          fi
+
+      - name: Package the Windows installer
+        shell: bash
+        run: |
+          # --no-input: CI has no TTY. --adhoc-sign: on Windows it only says "do not sign".
+          uv run --no-sync briefcase package windows -p msi --no-input --adhoc-sign
+
+      - name: NG's modules are inside the bundle
+        shell: bash
+        run: uv run --no-sync python scripts/frozen_check.py bundle build
+
+      - name: Install the MSI silently and start the app once
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem dist -Recurse -Filter *.msi |
+            Select-Object -First 1 -ExpandProperty FullName
+          Write-Host "Installing $msi"
+          $p = Start-Process msiexec.exe -ArgumentList @(
+            '/i', "`"$msi`"", '/qn', 'ALLUSERS=1'
+          ) -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            throw "msiexec failed with exit code $($p.ExitCode)"
+          }
+          # the install folder is named after the author and the app; find rather than assume
+          $exe = Get-ChildItem "$env:ProgramFiles" -Recurse -Filter 'STDF Viewer NG.exe' |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exe) { throw "STDF Viewer NG.exe was not installed" }
+          Write-Host "Installed $exe"
+          uv run --no-sync python scripts/frozen_check.py start "$exe" --seconds 15
+
+      - name: Name the installer
+        shell: bash
+        env:
+          RELEASE_NAME: ${{ github.ref_name }}
+        run: |
+          mkdir -p upload
+          mv dist/*.msi "upload/STDF-Viewer-${RELEASE_NAME}-windows-x64.msi"
+          ls -la upload
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: STDF_Viewer_windows
+          path: upload/
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: macOS installer
     needs: [guard, quality]
-    uses: ./.github/workflows/briefcase.yml
-    with:
-      release-name: ${{ github.ref_name }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history: the version is derived from the tag — a shallow checkout
+          # would silently build a fallback version.
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v8.2.0
+        with:
+          enable-cache: true
+
+      # Briefcase embeds the major.minor of the Python that runs it, so every leg
+      # packages with the interpreter it synced.
+      - name: Install dependencies
+        shell: bash
+        run: |
+          uv python install 3.13
+          uv venv
+          uv sync --locked --dev
+          uv run --no-sync python -c "import sys; print('Python', sys.version)"
+
+      - name: Build the wheel of the compiled extension
+        shell: bash
+        run: |
+          # for the Python the app is packaged with, whatever the leg synced
+          interpreter="$(uv run --no-sync python -c 'import sys; print(sys.executable)')"
+          uv build --python "$interpreter" --wheel deps/rust_stdf_helper --out-dir packaging/wheels
+          # uv writes a .gitignore there that hides everything, README.md included
+          rm -f packaging/wheels/.gitignore
+          ls -la packaging/wheels
+          test "$(ls packaging/wheels/*.whl | wc -l)" -eq 1
+
+      - name: Read the application version
+        id: version
+        shell: bash
+        env:
+          RELEASE_NAME: ${{ github.ref_name }}
+        run: |
+          app_version="$(uv run --no-sync python -c 'import deps._version; print(deps._version.__version__)')"
+          echo "app_version=$app_version" >> "$GITHUB_OUTPUT"
+          echo "application version: $app_version"
+          release_version="${RELEASE_NAME#v}"
+          if [[ "$app_version" != "$release_version" ]]; then
+            echo "::error::tag $RELEASE_NAME says $release_version but the build derived $app_version (is the history complete?)"
+            exit 1
+          fi
+
+      - name: Package the macOS installer
+        shell: bash
+        run: |
+          # --no-input: CI has no TTY. --adhoc-sign: macOS would otherwise ask for a
+          # signing identity and abort.
+          uv run --no-sync briefcase package macOS -p dmg --no-input --adhoc-sign
+
+      - name: NG's modules are inside the bundle
+        run: uv run --no-sync python scripts/frozen_check.py bundle build
+
+      - name: Install from the dmg and start the app once
+        shell: bash
+        run: |
+          dmg="$(ls dist/*.dmg)"
+          mkdir -p "$RUNNER_TEMP/mnt" "$HOME/Applications"
+          hdiutil attach "$dmg" -mountpoint "$RUNNER_TEMP/mnt" -quiet
+          cp -R "$RUNNER_TEMP/mnt/"*.app "$HOME/Applications/"
+          hdiutil detach "$RUNNER_TEMP/mnt" -quiet
+          app="$HOME/Applications/STDF Viewer NG.app"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          uv run --no-sync python scripts/frozen_check.py start "$app/Contents/MacOS/$executable" --seconds 15
+
+      - name: Name the installer
+        shell: bash
+        env:
+          RELEASE_NAME: ${{ github.ref_name }}
+        run: |
+          mkdir -p upload
+          mv dist/*.dmg "upload/STDF-Viewer-${RELEASE_NAME}-macos-arm64.dmg"
+          ls -la upload
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: STDF_Viewer_macos
+          path: upload/
+          if-no-files-found: error
+          retention-days: 7
+
+  linux:
+    name: Linux installer
+    needs: [guard, quality]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history: the version is derived from the tag — a shallow checkout
+          # would silently build a fallback version.
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v8.2.0
+        with:
+          enable-cache: true
+
+      # Briefcase embeds the major.minor of the Python that runs it, so every leg
+      # packages with the interpreter it synced.
+      - name: Install dependencies
+        shell: bash
+        run: |
+          # The deb backend packages against the system Python and refuses to run
+          # under any other. It also refuses to build unless the packages the app
+          # declares at runtime are installed here: take them where they are declared.
+          requires="$(python3 -c 'import tomllib; print(" ".join(tomllib.load(open("pyproject.toml", "rb"))["tool"]["briefcase"]["app"]["stdf_viewer"]["linux"]["system_runtime_requires"]))')"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-dev python3-venv build-essential $requires
+          uv sync --python /usr/bin/python3 --locked --dev
+          # .python-version says 3.13: every later command must still use the system one
+          echo "UV_PYTHON=/usr/bin/python3" >> "$GITHUB_ENV"
+          uv run --no-sync python -c "import sys; print('Python', sys.version)"
+
+      - name: Build the wheel of the compiled extension
+        shell: bash
+        run: |
+          # for the Python the app is packaged with, whatever the leg synced
+          interpreter="$(uv run --no-sync python -c 'import sys; print(sys.executable)')"
+          uv build --python "$interpreter" --wheel deps/rust_stdf_helper --out-dir packaging/wheels
+          # uv writes a .gitignore there that hides everything, README.md included
+          rm -f packaging/wheels/.gitignore
+          ls -la packaging/wheels
+          test "$(ls packaging/wheels/*.whl | wc -l)" -eq 1
+
+      - name: Read the application version
+        id: version
+        shell: bash
+        env:
+          RELEASE_NAME: ${{ github.ref_name }}
+        run: |
+          app_version="$(uv run --no-sync python -c 'import deps._version; print(deps._version.__version__)')"
+          echo "app_version=$app_version" >> "$GITHUB_OUTPUT"
+          echo "application version: $app_version"
+          release_version="${RELEASE_NAME#v}"
+          if [[ "$app_version" != "$release_version" ]]; then
+            echo "::error::tag $RELEASE_NAME says $release_version but the build derived $app_version (is the history complete?)"
+            exit 1
+          fi
+
+      - name: Package the Linux installer
+        shell: bash
+        run: |
+          # --no-input: CI has no TTY. --adhoc-sign: Linux would otherwise ask for a
+          # signing identity and abort.
+          uv run --no-sync briefcase package linux system -p deb --no-input --adhoc-sign
+
+      - name: NG's modules are inside the bundle
+        run: uv run --no-sync python scripts/frozen_check.py bundle build
+
+      - name: Install the deb on a clean system and start the app once
+        shell: bash
+        run: |
+          # A container of the runner's Ubuntu release: apart from fonts, which every
+          # desktop has, the dependencies the package declares are all the app gets.
+          # timeout answers 124 when it had to stop the app itself: the proof that it
+          # was still up.
+          distro="$(. /etc/os-release && echo "$VERSION_ID")"
+          docker run --rm -v "$PWD/dist:/dist:ro" "ubuntu:$distro" sh -ec '
+            apt-get update -qq
+            apt-get install -y -qq fonts-dejavu-core /dist/*.deb
+            code=0
+            QT_QPA_PLATFORM=offscreen timeout -k 5 15 stdf_viewer >/tmp/app.log 2>&1 || code=$?
+            if [ "$code" -ne 124 ]; then cat /tmp/app.log; echo "the app ended with $code"; exit 1; fi
+            echo "the app was still running after 15 s"'
+
+      - name: Name the installer
+        shell: bash
+        env:
+          RELEASE_NAME: ${{ github.ref_name }}
+        run: |
+          mkdir -p upload
+          mv dist/*.deb "upload/STDF-Viewer-${RELEASE_NAME}-linux-amd64.deb"
+          ls -la upload
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: STDF_Viewer_linux
+          path: upload/
+          if-no-files-found: error
+          retention-days: 7
 
   release:
     name: Draft release
-    needs: [build, briefcase]
-    # whatever became of the Briefcase legs; only the PyInstaller build is required
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
-    runs-on: ubuntu-22.04
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           pattern: STDF_Viewer_*
           path: dist
           merge-multiple: true
+
       - name: Check the installers and write checksums.txt
         env:
-          BRIEFCASE_RESULT: ${{ needs.briefcase.result }}
+          RELEASE_NAME: ${{ github.ref_name }}
         run: |
           cd dist
-          for suffix in macOS-arm64.dmg macOS-intel.dmg ubuntu.deb win10.zip; do
-            ls STDF-Viewer-*-64bit-"$suffix" >/dev/null 2>&1 || { echo "::error::no installer for $suffix"; exit 1; }
-          done
-          # NG#4: a warning while the PyInstaller installers are the fallback, an error
-          # once that build succeeded and one of these is still missing
-          level=warning
-          [ "$BRIEFCASE_RESULT" = "success" ] && level=error
           missing=0
-          for suffix in macos-arm64.dmg macos-x86_64.dmg linux-amd64.deb windows-x64.msi; do
-            ls STDF-Viewer-[^-]*-"$suffix" >/dev/null 2>&1 && continue
-            echo "::$level::no Briefcase installer for $suffix"
-            missing=1
+          for suffix in macos-arm64.dmg windows-x64.msi linux-amd64.deb; do
+            installer="STDF-Viewer-${RELEASE_NAME}-${suffix}"
+            [ -f "$installer" ] || { echo "::error::missing installer: $installer"; missing=1; }
           done
-          [ "$level" = "warning" ] || [ "$missing" = 0 ] || exit 1
+          [ "$missing" -eq 0 ] || exit 1
           ls -la
           sha256sum STDF-Viewer-* > checksums.txt
           cat checksums.txt
+
       - uses: softprops/action-gh-release@v3
         with:
           draft: true
