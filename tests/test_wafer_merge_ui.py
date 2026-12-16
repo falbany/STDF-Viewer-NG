@@ -190,3 +190,72 @@ def test_merge_mode_order_beats_timestamps(tmp_path):
         assert superseded == {(0, 0)}
     finally:
         di.close()
+
+
+import pyqtgraph as pg
+from PyQt5 import QtWidgets
+
+MERGED_WAFER_DATA = {
+    "Bounds": (3, 0, 3, 0),
+    "ID": (1, 1),
+    "Info": (1.0, "1000x1000", False, False, "W08", [-1]),
+    "Data": {1: {"x": [0, 1], "y": [0, 0]}},
+    "Statistic": {1: ("PASS", 2, 100.0)},
+    "Palette": {},
+}
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    app = QtWidgets.QApplication.instance()
+    if app is None:
+        app = QtWidgets.QApplication([])
+    return app
+
+
+def _scatter_items(wchart):
+    """Every ScatterPlotItem added to a PlotItem in the chart's layout."""
+    out = []
+    for child in wchart.plotlayout.childItems():
+        if isinstance(child, pg.PlotItem):
+            out.extend(it for it in child.items if isinstance(it, pg.ScatterPlotItem))
+    return out
+
+
+def test_superseded_overlay_drawn(qapp):
+    from deps.ChartWidgets import WaferMap
+    from deps.SharedSrc import getSetting
+    del qapp
+    getSetting().color.sbin_colors.setdefault(1, "#00CC00")
+    wchart = WaferMap()
+    wchart.setWaferData(MERGED_WAFER_DATA, superseded={(0, 0)})
+    overlays = [i for i in _scatter_items(wchart) if i.opts.get("pen") is not None]
+    # exactly one item carries the orange outline pen, at the superseded coord
+    assert any(
+        pg.mkPen(i.opts["pen"]).color().name() == "#fe7b00"
+        and [(float(x), float(y)) for x, y in zip(*i.getData())] == [(0, 0)]
+        for i in overlays
+    )
+
+
+def test_no_overlay_without_superseded(qapp):
+    from deps.ChartWidgets import WaferMap
+    from deps.SharedSrc import getSetting
+    del qapp
+    getSetting().color.sbin_colors.setdefault(1, "#00CC00")
+    wchart = WaferMap()
+    wchart.setWaferData(MERGED_WAFER_DATA, superseded=None)
+    assert not any(
+        pg.mkPen(i.opts["pen"]).color().name() == "#fe7b00"
+        for i in _scatter_items(wchart) if i.opts.get("pen") is not None
+    )
+
+
+def test_title_suffix(qapp):
+    from deps.ChartWidgets import WaferMap
+    from deps.SharedSrc import getSetting
+    del qapp
+    getSetting().color.sbin_colors.setdefault(1, "#00CC00")
+    wchart = WaferMap()
+    wchart.setWaferData(MERGED_WAFER_DATA, titleSuffix=" (Merged)")
+    assert wchart.titleLabel.text.startswith("W08 (Merged) - ")

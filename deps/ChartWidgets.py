@@ -1851,7 +1851,8 @@ class WaferMap(GraphicViewWithMenu):
         super().__init__(600, 500)
         self.validData = False
         
-    def setWaferData(self, waferData: dict):
+    def setWaferData(self, waferData: dict, superseded: set | None = None,
+                     titleSuffix: str = ""):
         if len(waferData) == 0 or len(waferData["Statistic"]) == 0:
             return
         
@@ -1901,6 +1902,22 @@ class WaferMap(GraphicViewWithMenu):
             spi.addPoints(x=xyDict["x"], y=xyDict["y"], brush=color)
             pitem.addItem(spi)
             legend.addItem(WaferBlock(spi), spi.name())
+
+        if superseded and waferInd != -1:
+            # fork(falbany): issue #20 merged wafer map — dies measured in
+            # 2+ files are outlined in orange (exporter's superseded-die
+            # border, palette-fallback #FE7B00); the die itself still shows
+            # the latest result
+            outline = pg.ScatterPlotItem(
+                symbol="s",
+                size=0.95,
+                pxMode=False,
+                hoverable=False,
+                pen=pg.mkPen("#FE7B00", width=2),
+                brush=pg.mkBrush(0, 0, 0, 0))
+            coords = sorted(superseded)
+            outline.addPoints(x=[c[0] for c in coords], y=[c[1] for c in coords])
+            pitem.addItem(outline)
         
         (ratio, die_size, invertX, invertY, waferID, sites) = waferData["Info"]
         x_max, x_min, y_max, y_min = waferData["Bounds"]
@@ -1923,7 +1940,7 @@ class WaferMap(GraphicViewWithMenu):
         # does not squeeze the legend column in col 2)
         site_info = "All Site" if -1 in sites else f"Site {','.join(map(str, sites))}"
         self.titleLabel = self.plotlayout.addLabel(
-            html.escape(f"{waferID} - {site_info}"), row=0, col=0,
+            html.escape(f"{waferID}{titleSuffix} - {site_info}"), row=0, col=0,
             rowspan=1, colspan=3, size="20pt")
         # die size
         if die_size:
