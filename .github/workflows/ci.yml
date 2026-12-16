@@ -35,7 +35,7 @@ jobs:
             libxcb-shape0
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v8.2.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
 
