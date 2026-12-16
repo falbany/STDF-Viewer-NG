@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The project names Florent Albany (falbany) as its maintainer; Noon Chen
+  remains credited as the original author.
 - `uv` is the documented way to install, and `requirements.txt` is gone (#13).
 - CI runs on the `-latest` runners and packages only with Briefcase; the PyInstaller
   workflow is deactivated as `.github/workflows/build.yml.disabled` until parity is

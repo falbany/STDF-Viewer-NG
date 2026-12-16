@@ -130,3 +130,11 @@ class TestPackagingIdentity:
     def test_cspell_allows_falbany(self):
         words = json.loads((ROOT / "cspell.json").read_text(encoding="utf-8"))["words"]
         assert "falbany" in words
+
+
+class TestChangelog:
+    def test_unreleased_records_the_maintainer_change(self):
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        unreleased = changelog.split("## [0.0.1]")[0]
+        assert "Florent Albany (falbany)" in unreleased
+        assert "original author" in unreleased
