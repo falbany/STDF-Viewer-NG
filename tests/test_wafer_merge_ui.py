@@ -11,6 +11,7 @@ import pytest
 from deps.SharedSrc import (
     MERGED_LABEL_SUFFIX,
     MERGED_WAFER_INDEX,
+    getSetting,
     parseTestString,
     waferListWithMerged,
 )
@@ -259,3 +260,73 @@ def test_title_suffix(qapp):
     wchart = WaferMap()
     wchart.setWaferData(MERGED_WAFER_DATA, titleSuffix=" (Merged)")
     assert wchart.titleLabel.text.startswith("W08 (Merged) - ")
+
+
+import types
+
+
+class _Sig:
+    def connect(self, *a):
+        pass
+
+
+class TestMainWiring:
+    def test_genPlot_routes_merged_entry(self, main_window_module, qapp):
+        mod = main_window_module
+        del qapp
+        # prime the sbin palette (order-independent, like the Task 3 tests)
+        getSetting().color.sbin_colors.setdefault(1, "#00CC00")
+        calls = []
+
+        class _StubDI:
+            def getMergedWaferMapData(self, waferID, sites, files,
+                                      dut_exclusion=None, include_superseded=False):
+                calls.append((waferID, sites, files))
+                return MERGED_WAFER_DATA, {(0, 0)}
+
+            def getWaferMapData(self, *a, **k):
+                raise AssertionError("per-file fetch must not run for a merged entry")
+
+        stub = types.SimpleNamespace(
+            data_interface=_StubDI(),
+            signals=types.SimpleNamespace(
+                showDutDataSignal_Wafer=_Sig(), excludeDutDataSignal_Wafer=_Sig()
+            ),
+        )
+        chart = mod.MyWindow.genPlot(
+            stub, (MERGED_WAFER_INDEX, MERGED_WAFER_INDEX, f"W08{MERGED_LABEL_SUFFIX}"),
+            1, [-1], mod.tab.Wafer, [0, 1],
+        )
+        assert calls == [(f"W08{MERGED_LABEL_SUFFIX}", [-1], [0, 1])]
+        assert chart is not None and chart.validData
+
+    def test_genPlot_per_file_tuple_unchanged(self, main_window_module, qapp):
+        # regression: a normal (waferIndex, fid, name) tuple still routes to
+        # getWaferMapData and never to the merged fetch
+        mod = main_window_module
+        del qapp
+        # prime the sbin palette (order-independent, like the Task 3 tests)
+        getSetting().color.sbin_colors.setdefault(1, "#00CC00")
+        calls = []
+
+        class _StubDI:
+            def getWaferMapData(self, testTuple, sites, files,
+                                dut_exclusion=None, include_superseded=False):
+                calls.append(("perfile", testTuple, sites, files))
+                return MERGED_WAFER_DATA
+
+            def getMergedWaferMapData(self, *a, **k):
+                calls.append(("merged", a, k))
+                return MERGED_WAFER_DATA, {(0, 0)}
+
+        stub = types.SimpleNamespace(
+            data_interface=_StubDI(),
+            signals=types.SimpleNamespace(
+                showDutDataSignal_Wafer=_Sig(), excludeDutDataSignal_Wafer=_Sig()
+            ),
+        )
+        chart = mod.MyWindow.genPlot(
+            stub, (1, 0, "W01"), 1, [-1], mod.tab.Wafer, [0],
+        )
+        assert calls == [("perfile", (1, 0, "W01"), [-1], [0])]
+        assert chart is not None and chart.validData
