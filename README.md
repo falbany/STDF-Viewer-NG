@@ -20,7 +20,6 @@ STDF Viewer is a free, fast and powerful GUI tool to visualize STDF (semiconduct
   - [**Build**](#build)
     - [Using `uv`](#using-uv)
     - [pip and pipx](#pip-and-pipx)
-    - [Bundle](#bundle)
     - [Native installers](#native-installers)
   - [**Usage**](#usage)
     - [Open STDF files](#open-stdf-files)
@@ -101,16 +100,6 @@ With pipx:
 python -m pip wheel ./deps/rust_stdf_helper -w dist
 pipx install . --pip-args="--find-links dist"
 ```
-
-### Bundle
-
-The PyInstaller bundles are deactivated in CI while the native installers below prove parity. They can still be built locally:
-
-```shell
-uv run pyinstaller build_tools/<os>.spec
-```
-
-Replace `<os>` with `windows`, `linux` or `macos`.
 
 ### Native installers
 

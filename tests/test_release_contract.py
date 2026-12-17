@@ -1,6 +1,6 @@
 """What a release promises (NG#4): Briefcase is the only installer family, the three
 installers a tag builds are the ones the release job accepts, every active job runs on
-an `-latest` image, and the PyInstaller workflow is parked rather than deleted."""
+an `-latest` image, and no PyInstaller workflow or tooling remains."""
 
 import hashlib
 import os
@@ -161,10 +161,10 @@ class TestTheWorkflows:
         }
         assert active == {"ci.yml", "release.yml", "build-windows.yml"}
 
-    def test_the_pyinstaller_workflow_is_parked_not_deleted(self):
-        assert PARKED.is_file()
-        assert "pyinstaller" in PARKED.read_text(encoding="utf-8").lower()
+    def test_no_pyinstaller_workflow_remains(self):
+        assert not PARKED.exists()
         assert not (WORKFLOWS / "briefcase.yml").exists()
+        assert not (ROOT / "build_tools").exists()
         for path in ACTIVE_WORKFLOWS:
             assert "pyinstaller" not in path.read_text(encoding="utf-8").lower(), path.name
 
@@ -303,7 +303,6 @@ class TestTheDocumentation:
             "STDF-Viewer-<tag>-windows-x64.msi",
             "STDF-Viewer-<tag>-linux-amd64.deb",
             "open a real `.stdf` file and export a workbook",
-            "build.yml.disabled",
         ):
             assert text in procedure
 

@@ -2,13 +2,11 @@
 
 Usage::
 
-    python scripts/frozen_check.py modules <frozen executable>
     python scripts/frozen_check.py start <executable> [--seconds N]
     python scripts/frozen_check.py bundle <build directory>
 
-``modules`` fails unless every name in ``REQUIRED_MODULES`` is inside the PyInstaller
-executable. ``start`` launches the app offscreen and fails if it exits early.
-``bundle`` fails unless those modules and the libraries a Briefcase app loads
+``start`` launches the app offscreen and fails if it exits early.
+``bundle`` fails unless the required modules and the libraries a Briefcase app loads
 first import from the bundle, or something that must not ship is still in it.
 """
 
@@ -16,7 +14,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -45,7 +42,6 @@ BUNDLE_MODULES: tuple[str, ...] = REQUIRED_MODULES + (
 # Removed from the app sources by cleanup_paths in pyproject.toml
 PRUNED_PATHS: tuple[str, ...] = ("deps/cystdf", "deps/rust_stdf_helper")
 
-_QUOTED_NAME = re.compile(r"'([A-Za-z_][\w.]*)'")
 _STOP_TIMEOUT = 10.0
 # Prints a JSON object: each module that does not import from one of the given
 # roots, and why. Run with -S (no site-packages) and -P (the current directory
@@ -63,46 +59,11 @@ for name in sys.argv[2:]:
         failed[name] = f"{type(error).__name__}: {error}"
 print(json.dumps(failed))
 """
-_USAGE = (
-    "usage: frozen_check.py modules <frozen executable>"
-    " | start <executable> [--seconds N] | bundle <build directory>"
-)
+_USAGE = "usage: frozen_check.py start <executable> [--seconds N] | bundle <build directory>"
 
 
 class FrozenCheckError(RuntimeError):
     """A guard failed."""
-
-
-def moduleNames(archiveListing: str) -> set[str]:
-    """The quoted module names in PyInstaller's archive listing."""
-    return set(_QUOTED_NAME.findall(archiveListing))
-
-
-def missingModules(
-    archiveListing: str, required: tuple[str, ...] = REQUIRED_MODULES
-) -> tuple[str, ...]:
-    """The required modules that are not in the listing, sorted."""
-    inside = moduleNames(archiveListing)
-    return tuple(sorted(name for name in required if name not in inside))
-
-
-def frozenModuleListing(executable: str | Path) -> str:
-    """PyInstaller's recursive archive listing of a frozen executable."""
-    command = [
-        sys.executable,
-        "-m",
-        "PyInstaller.utils.cliutils.archive_viewer",
-        "-l",
-        "-r",
-        str(executable),
-    ]
-    try:
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
-    except OSError as error:
-        raise FrozenCheckError(f"cannot list {executable}: {error}") from error
-    if result.returncode != 0:
-        raise FrozenCheckError(f"cannot list {executable}: {result.stderr.strip()}")
-    return result.stdout
 
 
 def _stop(process: subprocess.Popen[str]) -> None:
@@ -140,20 +101,6 @@ def startOnce(command: list[str], seconds: float = 15.0, env: dict[str, str] | N
     finally:
         _stop(process)
     print(f"{command[0]} was still running after {seconds:g} seconds")
-
-
-def _runModules(executable: str) -> int:
-    try:
-        missing = missingModules(frozenModuleListing(executable))
-    except FrozenCheckError as error:
-        print(f"::error::{error}")
-        return 1
-    for name in missing:
-        print(f"::error::module missing from the frozen app: {name}")
-    if missing:
-        return 1
-    print(f"{len(REQUIRED_MODULES)} modules found inside {executable}")
-    return 0
 
 
 def findBundle(root: str | Path) -> tuple[Path, Path]:
@@ -247,8 +194,6 @@ def _usage() -> int:
 
 def main(argv: list[str]) -> int:
     """Run one guard from the command line; 0 passed, 1 failed, 2 not understood."""
-    if len(argv) >= 2 and argv[0] == "modules":
-        return _runModules(argv[1])
     if len(argv) >= 2 and argv[0] == "start":
         return _runStart(argv[1:])
     if len(argv) == 2 and argv[0] == "bundle":
