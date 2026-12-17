@@ -111,11 +111,16 @@ class TestFileCheckboxGrid:
 class TestScreenBoundedDialog:
     def test_maximum_size_capped_to_available_geometry(self, qapp, exporter):
         avail = qapp.primaryScreen().availableGeometry()
+        # height stays inside the screen: the page scrolls vertically
         assert exporter.maximumSize().height() <= avail.height()
-        assert exporter.maximumSize().width() <= avail.width()
         # but never capped to something unusable
         assert exporter.maximumSize().height() >= 300
         assert exporter.maximumSize().width() >= 400
+        # fork(falbany): issue #22 — the width cap is raised to the File/Head/
+        # Site page's natural width so the content always fits horizontally
+        # (the dialog may extend past a narrow screen), never below the
+        # screen cap
+        assert exporter.maximumSize().width() >= max(avail.width() - 40, 400)
 
     def test_shown_dialog_keeps_navigation_buttons_visible(self, qapp, exporter):
         # 200 files: the site page content (~25 rows) cannot fit, it must
@@ -179,16 +184,18 @@ class TestShowUI:
             cb = grid.itemAt(idx).widget()
             assert cb.width() >= cb.sizeHint().width()
 
-    def test_never_exceeds_the_screen_cap(self, qapp, monkeypatch, exporter):
-        # 200 files cannot fit any screen: the dialog stops at the cap,
-        # the page scrolls and the buttons stay reachable
+    def test_height_capped_page_scrolls_and_buttons_stay_reachable(self, qapp, monkeypatch, exporter):
+        # 200 files cannot fit any screen: the dialog stops at the height
+        # cap, the page scrolls vertically and the buttons stay reachable
         _open_dialog(monkeypatch, qapp, exporter, num_files=200)
-        # Qt still honours the dialog's own layout minimum where that exceeds
-        # the cap — on the 800x600 offscreen screen the content page alone
-        # needs ~806px; apart from that the dialog must be exactly cap-sized
+        # fork(falbany): issue #22 — the width cap is raised to the page's
+        # natural width, so the content always fits horizontally: no
+        # horizontal scrollbar even on the 800x600 offscreen screen
+        assert not exporter.exportUI.siteScrollArea.horizontalScrollBar().isVisible()
         cap, floor = exporter.maximumSize(), exporter.minimumSize()
-        assert (exporter.width(), exporter.height()) == (max(cap.width(), floor.width()),
-                                                         max(cap.height(), floor.height()))
+        # Qt still honours the dialog's own layout minimum where that exceeds
+        # the height cap
+        assert exporter.height() == max(cap.height(), floor.height())
         assert exporter.exportUI.siteScrollArea.verticalScrollBar().isVisible()
         for btn in (exporter.exportUI.nextBtn, exporter.exportUI.previousBtn):
             assert btn.isVisibleTo(exporter)

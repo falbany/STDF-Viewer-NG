@@ -76,6 +76,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   content height plus 20px, making every line far taller than the dense DUT
   Summary table. Rows now use their natural content height, so the two tables
   share the same compact line height.
+- The Report Generator's **File/Head/Site page no longer scrolls sideways**
+  (#22): the screen cap used to shrink the dialog below the page's natural
+  width, putting a horizontal scrollbar over the Split Temperature checkbox.
+  The width cap is now raised to the page's natural width — on a narrow
+  screen the dialog may extend past the screen edge rather than scroll
+  sideways — while the height stays screen-capped and the page keeps
+  scrolling vertically.
 
 ## [0.0.1] - 2026-12-15
 

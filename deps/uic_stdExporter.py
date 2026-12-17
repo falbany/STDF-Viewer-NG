@@ -1148,6 +1148,31 @@ class stdfExporter(QtWidgets.QDialog):
         if screen is not None:
             avail = screen.availableGeometry()
             self.setMaximumSize(max(avail.width() - 40, 400), max(avail.height() - 40, 300))
+        # fork(falbany): issue #22 — always fit the content: the screen cap
+        # must not shrink the width below the File/Head/Site page's natural
+        # width, otherwise the horizontal scrollbar sits over the controls
+        # (Split Temperature). On small screens the dialog may extend past
+        # the screen edge rather than scroll sideways. The height stays
+        # capped: the page scrolls vertically by design (issue #202).
+        self.raiseWidthCapToContent()
+
+    def raiseWidthCapToContent(self):
+        '''
+        Raise the width cap so the File/Head/Site page never needs a
+        horizontal scrollbar (issue #22). The page's natural width is driven
+        by its widest row (the DUT Selection/Result rows with their
+        right-aligned checkboxes), not by the file count — the file grid
+        wraps — so this is a constant floor, not a growing one.
+        '''
+        ui = getattr(self, "exportUI", None)
+        if ui is None:
+            return
+        self.fitSitePageContents()
+        # the room around the pages: dialog margins + the button row
+        chrome = self.sizeHint() - ui.stackedWidget.sizeHint()
+        need_w = ui.siteScrollContents.width() + chrome.width()
+        if self.maximumSize().width() < need_w:
+            self.setMaximumSize(need_w, self.maximumSize().height())
 
 
     def showEvent(self, event):
@@ -1157,7 +1182,44 @@ class stdfExporter(QtWidgets.QDialog):
         # fork(falbany) issue #30: mirror the viewer's current temperature
         # selection on every open (session state, like the file checkboxes)
         self.seedTemperatureSelection()
+        # fork(falbany): issue #22 — the pre-show size hints can lag the
+        # laid-out contents (fonts, spacers), so once the dialog is really
+        # on screen, compare the real viewport with the real contents and
+        # widen by the deficit: the page must never scroll sideways. The
+        # first pass is deferred to the event loop (showEvent runs before
+        # the first layout) and re-schedules itself until the geometry
+        # settles, since a resize only takes effect on the next iteration.
+        self._fitWidthPasses = 0
+        QtCore.QTimer.singleShot(0, self.fitWidthToViewport)
         super().showEvent(event)
+
+    def fitWidthToViewport(self):
+        '''
+        Widen the dialog so the File/Head/Site page's viewport is at least
+        as wide as its contents (issue #22). Re-schedules itself until the
+        layout settles (stale geometry right after show, or a vertical
+        scrollbar appearing after a widen); a bounded number of passes.
+        '''
+        ui = getattr(self, "exportUI", None)
+        if ui is None or not self.isVisible():
+            return
+        self._fitWidthPasses = getattr(self, "_fitWidthPasses", 0) + 1
+        if self._fitWidthPasses > 10:
+            return
+        viewport_w = ui.siteScrollArea.viewport().width()
+        contents_w = ui.siteScrollContents.width()
+        # stale geometry: the first layout after show has not run yet
+        if viewport_w <= 0 or viewport_w < self.width() - 200:
+            QtCore.QTimer.singleShot(0, self.fitWidthToViewport)
+            return
+        if viewport_w < contents_w:
+            deficit = contents_w - viewport_w
+            self.setMaximumSize(self.maximumSize().width() + deficit,
+                                self.maximumSize().height())
+            self.resize(self.width() + deficit, self.height())
+            # re-check: the widen may surface a vertical scrollbar that
+            # eats more viewport width
+            QtCore.QTimer.singleShot(0, self.fitWidthToViewport)
 
 
     def fitSitePageContents(self):
