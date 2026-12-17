@@ -1462,10 +1462,14 @@ class MyWindow(QtWidgets.QMainWindow):
             horizontalHeader.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
             # horizontalHeader.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
         
-        # resize to content to show all texts, then add additional height to each row
+        # resize to content to show all texts, then lock each row at that
+        # natural height. fork(falbany): issue #22 — the old code padded every
+        # row by +20px on top of its content height, making the File Info list
+        # far taller per line than the dense DUT Summary table; dropping the
+        # extra padding densifies the rows to match it.
         for row in range(self.tmodel_info.rowCount()):
             verticalHeader.setSectionResizeMode(row, QHeaderView.ResizeMode.ResizeToContents)
-            newHeight = verticalHeader.sectionSize(row) + 20
+            newHeight = verticalHeader.sectionSize(row)
             verticalHeader.setSectionResizeMode(row, QHeaderView.ResizeMode.Fixed)
             verticalHeader.resizeSection(row, newHeight)
     

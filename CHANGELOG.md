@@ -72,6 +72,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   7px vertical padding left a content area 8px shorter than the text and cut off the
   bottom of the glyphs on real font rendering. The vertical padding is now 2px, which
   keeps the full text visible at every font size and DPI.
+- The **File Info list is densified** (#22): its rows were locked at their
+  content height plus 20px, making every line far taller than the dense DUT
+  Summary table. Rows now use their natural content height, so the two tables
+  share the same compact line height.
 
 ## [0.0.1] - 2026-12-15
 

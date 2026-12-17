@@ -987,3 +987,42 @@ class TestTemperatureSelectionGroupBox:
         assert g.sizeHint().height() < old_formula
         assert g.maximumHeight() == g.sizeHint().height()
         holder.ui.Selection_splitter.deleteLater()
+
+
+class TestFileInfoRowHeight:
+    """fork(falbany): issue #22 — the File Info rows must hug their natural
+    content height (like the dense DUT Summary table) instead of being
+    padded +20px per row."""
+
+    def _holder(self, main_window_module):
+        from types import MethodType, SimpleNamespace
+
+        from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
+
+        win = QtWidgets.QMainWindow()
+        ui = Ui_MainWindow()
+        ui.setupUi(win)
+        holder = SimpleNamespace(ui=ui, _win=win, tr=lambda s: s)
+        holder.applyFileInfoRows = MethodType(
+            main_window_module.MyWindow.applyFileInfoRows, holder)
+        return holder
+
+    def test_rows_hug_content_without_extra_padding(self, qapp, main_window_module):
+        from PyQt5 import QtGui
+
+        holder = self._holder(main_window_module)
+        model = QtGui.QStandardItemModel()
+        holder.tmodel_info = model
+        holder.ui.fileInfoTable.setModel(model)
+        main_window_module.MyWindow.applyFileInfoRows(
+            holder, [["File Name", "sample.stdf"], ["DUTs Tested", "1234"]])
+        vh = holder.ui.fileInfoTable.verticalHeader()
+        for row in range(model.rowCount()):
+            fixed = vh.sectionSize(row)
+            # recompute the natural content height independently of the
+            # value the method locked in
+            vh.setSectionResizeMode(
+                row, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+            natural = vh.sectionSize(row)
+            assert fixed == natural, (row, fixed, natural)
+        holder._win.deleteLater()
