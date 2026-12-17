@@ -40,6 +40,7 @@ from deps.temperature import (  # fork(falbany): issue #30 — shared grammar
     temperature_sort_key,
 )
 from deps.app_version import currentVersion, isNewer, latestRelease  # fork(falbany): NG#3 — the git tag is the version's only source
+from deps.theme import (apply_saved_theme, style_main_window, style_toolbox)  # fork(falbany): issue #22 — light/dark theme selection
 from deps.customizedQtClass import *
 from deps.ChartWidgets import *
 from deps.StdLoader import StdfLoader
@@ -212,6 +213,13 @@ class MyWindow(QtWidgets.QMainWindow):
         super(MyWindow, self).__init__()
         self.ui = Ui_MainWindow()
         self.ui.setupUi(self)
+        # fork(falbany): issue #22 — the generated infoBox tabs hardcode a
+        # light-gray background that glares in dark mode; palette-aware tabs
+        style_toolbox(self.ui.infoBox)
+        # fork(falbany): issue #22 — modern scrollbars/rows + rounded tabs
+        style_main_window(self)
+        self.ui.tabControl.setTabShape(QtWidgets.QTabWidget.Rounded)
+        self.ui.site_head_selection.setTabShape(QtWidgets.QTabWidget.Rounded)
         # whether the load currently running (or the last one) got a database
         self._dbProduced = False
         # whether a load is running right now
@@ -1025,8 +1033,11 @@ class MyWindow(QtWidgets.QMainWindow):
             self.ui.gridLayout_file_select.addWidget(cb, row, col)
             self.file_cb_dict[fid] = cb
             if fid == num_files - 1:
-                # resize the group box to show every row
-                selectionHeight = 50 + (cb.sizeHint().height() + 7) * nrow
+                # resize the group box to show every row — hug its natural
+                # content height instead of an over-estimating formula that
+                # leaves a dead band below the checkboxes
+                # fork(falbany): issue #22
+                selectionHeight = self.ui.file_selection.sizeHint().height()
                 self.ui.file_selection.setMinimumHeight(selectionHeight)
                 self.ui.file_selection.setMaximumHeight(selectionHeight)
         self.ui.file_selection.show()
@@ -1094,8 +1105,12 @@ class MyWindow(QtWidgets.QMainWindow):
             self.gridLayout_temp_select.addWidget(cb, row, col)
             self.temp_cb_dict[temp] = cb
             if index == len(groups) - 1:
-                # resize the group box to show every row
-                selectionHeight = 50 + (cb.sizeHint().height() + 7) * nrow
+                # resize the group box to show every row — hug its natural
+                # content height (title + grid + margins) instead of a
+                # hand-rolled 50 + rows*(checkbox+7) estimate that overshoots
+                # and leaves a dead band below the checkboxes
+                # fork(falbany): issue #22
+                selectionHeight = self.temperature_selection.sizeHint().height()
                 self.temperature_selection.setMinimumHeight(selectionHeight)
                 self.temperature_selection.setMaximumHeight(selectionHeight)
         self.temperature_selection.show()
@@ -1447,10 +1462,14 @@ class MyWindow(QtWidgets.QMainWindow):
             horizontalHeader.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
             # horizontalHeader.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
         
-        # resize to content to show all texts, then add additional height to each row
+        # resize to content to show all texts, then lock each row at that
+        # natural height. fork(falbany): issue #22 — the old code padded every
+        # row by +20px on top of its content height, making the File Info list
+        # far taller per line than the dense DUT Summary table; dropping the
+        # extra padding densifies the rows to match it.
         for row in range(self.tmodel_info.rowCount()):
             verticalHeader.setSectionResizeMode(row, QHeaderView.ResizeMode.ResizeToContents)
-            newHeight = verticalHeader.sectionSize(row) + 20
+            newHeight = verticalHeader.sectionSize(row)
             verticalHeader.setSectionResizeMode(row, QHeaderView.ResizeMode.Fixed)
             verticalHeader.resizeSection(row, newHeight)
     
@@ -2695,6 +2714,10 @@ def run():
         sys.exit(0)
     
     app.setStyle('Fusion')
+    # fork(falbany): issue #22 — load the config first so the saved theme
+    # applies at startup (MyWindow.__init__ loads it again later; idempotent)
+    loadConfigFile()
+    apply_saved_theme(app)
     app.setAttribute(Qt.ApplicationAttribute.AA_UseHighDpiPixmaps)
     app.setWindowIcon(getIcon("App"))
     window = MyWindow()

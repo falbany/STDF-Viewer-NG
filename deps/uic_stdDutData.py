@@ -28,6 +28,7 @@ from xlsxwriter import Workbook
 from xlsxwriter.worksheet import Worksheet
 from .customizedQtClass import *
 from .SharedSrc import *
+from .theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
 # pyqt5
 from PyQt5 import QtCore, QtWidgets, QtGui
 from PyQt5.QtWidgets import QAbstractItemView, QFileDialog, QPushButton
@@ -53,6 +54,10 @@ class DutDataDisplayer(QtWidgets.QDialog):
         super().__init__(parent)
         self.UI = Ui_dutData()
         self.UI.setupUi(self)
+        # fork(falbany): issue #22 — modern save/close actions
+        style_primary_button(self.UI.save)
+        style_neutral_button(self.UI.save_xlsx)
+        style_neutral_button(self.UI.close)
         self.translator = QTranslator(self)
         self.textFont = QtGui.QFont()
         self.floatFormat = "%f"

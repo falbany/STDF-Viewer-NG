@@ -963,3 +963,66 @@ class TestTemperatureSelectionGroupBox:
         assert main_window_module.MyWindow.getCheckedTemperatures(holder) == [-5.0, 25.0, None]
         assert main_window_module.MyWindow._hasTemperatureFilter(holder) is True
         holder.ui.Selection_splitter.deleteLater()
+
+    def test_group_box_height_hugs_content_no_dead_space(self, qapp, main_window_module):
+        # fork(falbany): issue #22 — the group box used to be forced to an
+        # over-estimated height (50 + rows*(checkbox+7)), which left a dead
+        # band below the checkboxes. It must instead hug its natural content
+        # height (title + grid + margins).
+        from unittest.mock import MagicMock
+
+        di = MagicMock()
+        groups = [-85.0, -5.0, 25.0, 85.0, None]  # 5 groups -> 2 rows
+        di.getTemperatureGroups.return_value = groups
+        di.getTemperatureGroupCounts.return_value = {g: 1 for g in groups}
+        holder = self._holder(main_window_module, di)
+        main_window_module.MyWindow.refreshTemperatureCheckbox(holder)
+        g = holder.temperature_selection
+        last_cb = list(holder.temp_cb_dict.values())[-1]
+        nrow = (len(groups) - 1) // holder.CHECKBOX_PER_ROW + 1
+        old_formula = 50 + (last_cb.sizeHint().height() + 7) * nrow
+        # the natural height sits clearly below the old over-estimate (i.e.
+        # the old formula left dead space), and the forced height is exactly
+        # that natural height — not the hand-rolled estimate
+        assert g.sizeHint().height() < old_formula
+        assert g.maximumHeight() == g.sizeHint().height()
+        holder.ui.Selection_splitter.deleteLater()
+
+
+class TestFileInfoRowHeight:
+    """fork(falbany): issue #22 — the File Info rows must hug their natural
+    content height (like the dense DUT Summary table) instead of being
+    padded +20px per row."""
+
+    def _holder(self, main_window_module):
+        from types import MethodType, SimpleNamespace
+
+        from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
+
+        win = QtWidgets.QMainWindow()
+        ui = Ui_MainWindow()
+        ui.setupUi(win)
+        holder = SimpleNamespace(ui=ui, _win=win, tr=lambda s: s)
+        holder.applyFileInfoRows = MethodType(
+            main_window_module.MyWindow.applyFileInfoRows, holder)
+        return holder
+
+    def test_rows_hug_content_without_extra_padding(self, qapp, main_window_module):
+        from PyQt5 import QtGui
+
+        holder = self._holder(main_window_module)
+        model = QtGui.QStandardItemModel()
+        holder.tmodel_info = model
+        holder.ui.fileInfoTable.setModel(model)
+        main_window_module.MyWindow.applyFileInfoRows(
+            holder, [["File Name", "sample.stdf"], ["DUTs Tested", "1234"]])
+        vh = holder.ui.fileInfoTable.verticalHeader()
+        for row in range(model.rowCount()):
+            fixed = vh.sectionSize(row)
+            # recompute the natural content height independently of the
+            # value the method locked in
+            vh.setSectionResizeMode(
+                row, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+            natural = vh.sectionSize(row)
+            assert fixed == natural, (row, fixed, natural)
+        holder._win.deleteLater()

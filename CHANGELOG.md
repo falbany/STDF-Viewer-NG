@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Light/Dark theme selection** (#22): the Settings panel offers Light, Dark
+  or Auto (follow the system theme); the choice applies immediately to the
+  whole application. Charts keep their light background in every theme.
 - **Native installers, built with Briefcase** (issue #4): a `.dmg` for macOS (Apple
   silicon only), an `.msi` for Windows and a `.deb` for Linux. They are the only
   installers a release ships. `make briefcase-dev` runs the app as Briefcase packages
@@ -25,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Modern theme styling** (#22): both Light and Dark use refined slate-tinted
+  surfaces with WCAG-readable text, rounded buttons/inputs/tabs/group boxes,
+  a underlined tab bar, modern table headers and rounded scrollbars, all driven
+  by palette roles so live theme switches restyle open windows and dialogs.
 - **Wafer map legends count distinct dies, matching the export** (issue #20):
   the GUI map legend used to count one entry per DUT measurement, so a die
   re-measured within one file (reprobe with new PART_IDs) inflated the counts
@@ -55,6 +62,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An installed package ships its fonts, and keeps its settings, logs, databases and
   user-added fonts in the app-data folder of the user, not next to the code (#13).
 - The Linux `.deb` declares `libgssapi-krb5-2`, so it starts on a clean Ubuntu system (#4).
+- The main window's **Temperature Selection** and **File Selection** group boxes no
+  longer leave a dead band below their checkboxes (#22): they were forced to a
+  hand-rolled height (`50 + rows × (checkbox + 7)`) that overshot their content.
+  They now hug their natural height (title + grid + margins), so the checkboxes sit
+  tight inside the box at every row count.
+- The **Detailed Info `QToolBox` tabs no longer clip their text** (#22): the tab
+  button height is fixed by the style at font-metrics height + 8px, so the previous
+  7px vertical padding left a content area 8px shorter than the text and cut off the
+  bottom of the glyphs on real font rendering. The vertical padding is now 2px, which
+  keeps the full text visible at every font size and DPI.
+- The **File Info list is densified** (#22): its rows were locked at their
+  content height plus 20px, making every line far taller than the dense DUT
+  Summary table. Rows now use their natural content height, so the two tables
+  share the same compact line height.
+- The Report Generator's **File/Head/Site page no longer scrolls sideways**
+  (#22): the screen cap used to shrink the dialog below the page's natural
+  width, putting a horizontal scrollbar over the Split Temperature checkbox.
+  The width cap is now raised to the page's natural width — on a narrow
+  screen the dialog may extend past the screen edge rather than scroll
+  sideways — while the height stays screen-capped and the page keeps
+  scrolling vertically.
 
 ## [0.0.1] - 2026-12-15
 
