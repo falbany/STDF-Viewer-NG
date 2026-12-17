@@ -1033,8 +1033,11 @@ class MyWindow(QtWidgets.QMainWindow):
             self.ui.gridLayout_file_select.addWidget(cb, row, col)
             self.file_cb_dict[fid] = cb
             if fid == num_files - 1:
-                # resize the group box to show every row
-                selectionHeight = 50 + (cb.sizeHint().height() + 7) * nrow
+                # resize the group box to show every row — hug its natural
+                # content height instead of an over-estimating formula that
+                # leaves a dead band below the checkboxes
+                # fork(falbany): issue #22
+                selectionHeight = self.ui.file_selection.sizeHint().height()
                 self.ui.file_selection.setMinimumHeight(selectionHeight)
                 self.ui.file_selection.setMaximumHeight(selectionHeight)
         self.ui.file_selection.show()
@@ -1102,8 +1105,12 @@ class MyWindow(QtWidgets.QMainWindow):
             self.gridLayout_temp_select.addWidget(cb, row, col)
             self.temp_cb_dict[temp] = cb
             if index == len(groups) - 1:
-                # resize the group box to show every row
-                selectionHeight = 50 + (cb.sizeHint().height() + 7) * nrow
+                # resize the group box to show every row — hug its natural
+                # content height (title + grid + margins) instead of a
+                # hand-rolled 50 + rows*(checkbox+7) estimate that overshoots
+                # and leaves a dead band below the checkboxes
+                # fork(falbany): issue #22
+                selectionHeight = self.temperature_selection.sizeHint().height()
                 self.temperature_selection.setMinimumHeight(selectionHeight)
                 self.temperature_selection.setMaximumHeight(selectionHeight)
         self.temperature_selection.show()

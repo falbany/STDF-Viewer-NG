@@ -62,6 +62,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An installed package ships its fonts, and keeps its settings, logs, databases and
   user-added fonts in the app-data folder of the user, not next to the code (#13).
 - The Linux `.deb` declares `libgssapi-krb5-2`, so it starts on a clean Ubuntu system (#4).
+- The main window's **Temperature Selection** and **File Selection** group boxes no
+  longer leave a dead band below their checkboxes (#22): they were forced to a
+  hand-rolled height (`50 + rows × (checkbox + 7)`) that overshot their content.
+  They now hug their natural height (title + grid + margins), so the checkboxes sit
+  tight inside the box at every row count.
 
 ## [0.0.1] - 2026-12-15
 
