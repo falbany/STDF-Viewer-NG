@@ -100,6 +100,8 @@ class TestViewMenu:
         assert workspace.view_button.parent() is window.ui.toolBar
         assert workspace.view_button.menu() is workspace.view_menu
         assert workspace.view_button.text() == "View"
+        assert workspace.view_button.toolTip()
+        assert workspace.view_menu.toolTipsVisible()
         assert not workspace.view_button.icon().isNull()
         assert "menu-indicator" in workspace.view_button.styleSheet()
         assert workspace.view_button.isVisible()
@@ -175,6 +177,7 @@ class TestViewMenu:
         workspace.retranslate()
         assert workspace.view_menu.title() == "T:View"
         assert workspace.view_button.text() == "T:View"
+        assert workspace.view_button.toolTip() == "T:Show or hide panels"
         assert workspace.selection_dock.windowTitle() == "T:Filters"
         assert workspace.selection_action.text() == "T:Filters"
         assert workspace.stats_dock.windowTitle() == "T:Test Statistics"

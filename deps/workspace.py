@@ -151,6 +151,7 @@ class Workspace:
         for action in (self.selection_action, self.stats_action, self.reset_action):
             window.addAction(action)
 
+        self.view_menu.setToolTipsVisible(True)
         self.view_menu.addAction(self.selection_action)
         self.view_menu.addAction(self.stats_action)
         self.view_menu.addSeparator()
@@ -161,6 +162,7 @@ class Workspace:
         self.view_button = QtWidgets.QToolButton(window)
         self.view_button.setObjectName("viewButton")
         self.view_button.setText(window.tr("View"))
+        self.view_button.setToolTip(window.tr("Show or hide panels"))
         self.view_button.setIcon(convert2QIcon(_VIEW_ICON_SVG))
         # Match the Utility button: icon + text, no drop-down arrow.
         self.view_button.setMenu(self.view_menu)
@@ -214,6 +216,7 @@ class Workspace:
         window = self.window
         self.view_menu.setTitle(window.tr("View"))
         self.view_button.setText(window.tr("View"))
+        self.view_button.setToolTip(window.tr("Show or hide panels"))
         self._selection_title = window.tr("Filters")
         self.selection_dock.setWindowTitle(self._selection_title)
         self.selection_action.setText(self._selection_title)
