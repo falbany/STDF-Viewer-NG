@@ -395,3 +395,16 @@ class TestSettingsFrameDarkCleanup:
         qss = dlg.settingsUI.frame.styleSheet()
         assert "#BEBDBF" not in qss
         assert "#009DEB" in qss  # the checked/pressed accent survives
+
+
+# ---------------------------------------------------------------------------
+# Changelog
+# ---------------------------------------------------------------------------
+
+
+class TestChangelog:
+    def test_unreleased_records_the_theme_selection(self):
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        unreleased = changelog.split("## [0.0.1]")[0]
+        assert "theme" in unreleased.lower()
+        assert "Light" in unreleased and "Dark" in unreleased and "Auto" in unreleased

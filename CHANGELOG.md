@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Light/Dark theme selection** (#22): the Settings panel offers Light, Dark
+  or Auto (follow the system theme); the choice applies immediately to the
+  whole application. Charts keep their light background in every theme.
 - **Native installers, built with Briefcase** (issue #4): a `.dmg` for macOS (Apple
   silicon only), an `.msi` for Windows and a `.deb` for Linux. They are the only
   installers a release ships. `make briefcase-dev` runs the app as Briefcase packages
