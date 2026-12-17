@@ -118,7 +118,8 @@ dock titles after `self.ui.retranslateUi(self)`. Shutdown captures
 
 ### View menu
 
-- Add a **View** menu to the main window with checkable show/hide toggles for
+- Add a **View** drop-down button to the header toolbar (next to Settings)
+  with checkable show/hide toggles for
   **Filters** and **Test Statistics**, synced with dock visibility (including
   closing via the dock's X button).
 - Include **Reset Layout**, which restores the default dock areas/visibility

@@ -94,7 +94,10 @@ class TestViewMenu:
     def test_view_menu_actions_toggle_panels(self, workspace_window, qapp):
         window, _, workspace = workspace_window
         assert workspace.view_menu.title() == "View"
-        assert window.menuBar().actions()[0].menu() is workspace.view_menu
+        assert workspace.view_button.parent() is window.ui.toolBar
+        assert workspace.view_button.menu() is workspace.view_menu
+        assert workspace.view_button.text() == "View"
+        assert workspace.view_button.isVisible()
         assert workspace.selection_dock.windowTitle() == "Filters"
         assert workspace.selection_action.text() == "Filters"
         assert workspace.selection_action.isCheckable()
@@ -143,6 +146,7 @@ class TestViewMenu:
         ui.groupBox_stats.setTitle("T:Test Statistics")
         workspace.retranslate()
         assert workspace.view_menu.title() == "T:View"
+        assert workspace.view_button.text() == "T:View"
         assert workspace.selection_dock.windowTitle() == "T:Filters"
         assert workspace.selection_action.text() == "T:Filters"
         assert workspace.stats_dock.windowTitle() == "T:Test Statistics"

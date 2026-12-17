@@ -92,7 +92,7 @@ class Workspace:
 
     def _build_view_menu(self) -> None:
         window = self.window
-        self.view_menu = window.menuBar().addMenu(window.tr("View"))
+        self.view_menu = QtWidgets.QMenu(window.tr("View"), window)
 
         self.selection_action = QtWidgets.QAction(self._selection_title, window)
         self.selection_action.setCheckable(True)
@@ -113,6 +113,18 @@ class Workspace:
         self.view_menu.addAction(self.stats_action)
         self.view_menu.addSeparator()
         self.view_menu.addAction(self.reset_action)
+
+        # Expose the panel toggles as a drop-down button in the header bar
+        # instead of a separate menu bar entry.
+        self.view_button = QtWidgets.QToolButton(window)
+        self.view_button.setObjectName("viewButton")
+        self.view_button.setText(window.tr("View"))
+        self.view_button.setMenu(self.view_menu)
+        self.view_button.setPopupMode(
+            QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup
+        )
+        self.view_button.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.view_toolbar_action = window.ui.toolBar.addWidget(self.view_button)
 
     def _sync_actions(self) -> None:
         self.selection_action.setChecked(not self.selection_dock.isHidden())
@@ -154,6 +166,7 @@ class Workspace:
         """Refresh menu and dock labels after a language change."""
         window = self.window
         self.view_menu.setTitle(window.tr("View"))
+        self.view_button.setText(window.tr("View"))
         self._selection_title = window.tr("Filters")
         self.selection_dock.setWindowTitle(self._selection_title)
         self.selection_action.setText(self._selection_title)
