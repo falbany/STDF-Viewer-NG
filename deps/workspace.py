@@ -9,12 +9,44 @@ Spec: docs/superpowers/specs/2026-12-17-dockable-workspace-design.md
 
 from __future__ import annotations
 
+import base64
+import binascii
+
 from PyQt5 import QtCore, QtWidgets
+
+from deps.SharedSrc import getSetting
 
 SELECTION_DOCK_OBJECT_NAME = "dockSelection"
 STATS_DOCK_OBJECT_NAME = "dockTestStatistics"
 DEFAULT_SIDEBAR_WIDTH = 340
 DEFAULT_STATS_HEIGHT = 166
+
+
+def encode_layout_state(window: QtWidgets.QMainWindow) -> str:
+    """Encode the window's dock layout state as base64 text."""
+    state = window.saveState()
+    if state.isEmpty():
+        return ""
+    return base64.b64encode(bytes(state)).decode("ascii")
+
+
+def decode_layout_state(state: str) -> QtCore.QByteArray | None:
+    """Decode saved layout text; return None for empty or corrupt values."""
+    if not state:
+        return None
+    try:
+        data = base64.b64decode(state.encode("ascii"), validate=True)
+    except (ValueError, UnicodeEncodeError, binascii.Error):
+        return None
+    return QtCore.QByteArray(data)
+
+
+def restore_layout_state(window: QtWidgets.QMainWindow, state: str) -> bool:
+    """Restore saved dock layout state; return False if unusable."""
+    decoded = decode_layout_state(state)
+    if decoded is None:
+        return False
+    return bool(window.restoreState(decoded))
 
 
 class Workspace:
@@ -47,7 +79,11 @@ class Workspace:
         window.setCentralWidget(ui.tabControl)
 
         self._build_view_menu()
-        self._apply_default_layout()
+        saved_state = getSetting().workspace.layout_state
+        if restore_layout_state(window, saved_state):
+            self._sync_actions()
+        else:
+            self._apply_default_layout()
 
     def _build_view_menu(self) -> None:
         window = self.window
@@ -95,9 +131,19 @@ class Workspace:
 
     def reset_layout(self) -> None:
         """Restore the default dock areas and visibility."""
+        getSetting().workspace.layout_state = ""
         for dock in (self.selection_dock, self.stats_dock):
             dock.setFloating(False)
         self._apply_default_layout()
+
+    def save_layout(self) -> None:
+        """Capture the current dock layout into the settings; never raise."""
+        try:
+            encoded = encode_layout_state(self.window)
+        except Exception:
+            return
+        if encoded:
+            getSetting().workspace.layout_state = encoded
 
     def retranslate(self) -> None:
         """Refresh menu and dock labels after a language change."""

@@ -3,13 +3,18 @@
 Spec: docs/superpowers/specs/2026-12-17-dockable-workspace-design.md
 """
 
+import base64
 import os
+import tomllib
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+import tomlkit
 from PyQt5 import QtCore, QtWidgets
 
+import deps.workspace as workspace_mod
 from deps.SharedSrc import SettingParams
 from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
 from deps.workspace import (
@@ -18,7 +23,10 @@ from deps.workspace import (
     SELECTION_DOCK_OBJECT_NAME,
     STATS_DOCK_OBJECT_NAME,
     Workspace,
+    decode_layout_state,
+    encode_layout_state,
     install_workspace,
+    restore_layout_state,
 )
 
 
@@ -133,3 +141,130 @@ class TestViewMenu:
         assert workspace.stats_dock.windowTitle() == "T:Test Statistics"
         assert workspace.stats_action.text() == "T:Test Statistics"
         assert workspace.reset_action.text() == "T:Reset Layout"
+
+
+class TestWorkspaceConfig:
+    def test_default_layout_state_is_empty(self):
+        assert SettingParams().workspace.layout_state == ""
+
+    def test_round_trip_through_toml(self, tmp_path):
+        settings = SettingParams()
+        settings.workspace.layout_state = "abc123"
+        path = tmp_path / "config.toml"
+        with open(path, "w", encoding="utf-8") as f:
+            tomlkit.dump(settings.model_dump(by_alias=True), f)
+        with open(path, "rb") as f:
+            reloaded = SettingParams.model_validate(tomllib.load(f))
+        assert reloaded.workspace.layout_state == "abc123"
+        assert "Workspace" in path.read_text(encoding="utf-8")
+
+    def test_old_config_without_workspace_uses_default(self):
+        reloaded = SettingParams.model_validate({"General": {"Language": "English"}})
+        assert reloaded.workspace.layout_state == ""
+
+    def test_invalid_layout_state_falls_back_to_empty(self):
+        for bad in (123, [], {}, None, True):
+            parsed = SettingParams.model_validate({"Workspace": {"Layout State": bad}})
+            assert parsed.workspace.layout_state == ""
+
+    def test_update_config_preserves_layout_state(self):
+        orig = SettingParams()
+        orig.workspace.layout_state = "saved"
+        orig.updateConfig(SettingParams())
+        assert orig.workspace.layout_state == "saved"
+
+
+class TestLayoutStateEncoding:
+    def test_encode_decode_round_trip(self, workspace_window):
+        window, _, _ = workspace_window
+        encoded = encode_layout_state(window)
+        assert isinstance(encoded, str) and encoded
+        assert decode_layout_state(encoded) == window.saveState()
+
+    def test_empty_and_invalid_state_return_none(self):
+        assert decode_layout_state("") is None
+        assert decode_layout_state("not-base64!!!") is None
+
+    def test_restore_does_not_touch_tab_state(self, workspace_window, qapp):
+        window, ui, _ = workspace_window
+        state = encode_layout_state(window)
+        ui.tabControl.setCurrentIndex(3)
+        assert restore_layout_state(window, state)
+        qapp.processEvents()
+        assert ui.tabControl.currentIndex() == 3
+
+
+class TestWorkspacePersistence:
+    def _install(self, qapp, monkeypatch, settings):
+        monkeypatch.setattr(workspace_mod, "getSetting", lambda: settings)
+        window, ui = _make_window()
+        workspace = install_workspace(window)
+        window.resize(1440, 847)
+        window.show()
+        qapp.processEvents()
+        return window, ui, workspace
+
+    def test_install_restores_saved_layout(self, qapp, monkeypatch):
+        settings = SettingParams()
+        window, ui, workspace = self._install(qapp, monkeypatch, settings)
+        ui.tabControl.setCurrentIndex(2)
+        workspace.selection_dock.hide()
+        workspace.stats_dock.setFloating(True)
+        qapp.processEvents()
+        settings.workspace.layout_state = encode_layout_state(window)
+        window.close()
+
+        window2, ui2, workspace2 = self._install(qapp, monkeypatch, settings)
+        assert ui2.tabControl.currentIndex() == 0  # tab state is not persisted
+        assert workspace2.selection_dock.isHidden()
+        assert not workspace2.selection_action.isChecked()
+        assert workspace2.stats_dock.isFloating()
+        workspace2.selection_action.trigger()  # hidden panel stays reachable
+        qapp.processEvents()
+        assert workspace2.selection_dock.isVisible()
+        window2.close()
+
+    @pytest.mark.parametrize(
+        "bad_state",
+        ["not-base64!!!", base64.b64encode(b"garbage").decode("ascii")],
+    )
+    def test_invalid_saved_state_falls_back_to_default_layout(
+        self, qapp, monkeypatch, bad_state
+    ):
+        settings = SettingParams()
+        settings.workspace.layout_state = bad_state
+        window, _, workspace = self._install(qapp, monkeypatch, settings)
+        assert window.dockWidgetArea(workspace.selection_dock) == QtCore.Qt.LeftDockWidgetArea
+        assert window.dockWidgetArea(workspace.stats_dock) == QtCore.Qt.BottomDockWidgetArea
+        assert workspace.selection_dock.isVisible()
+        assert workspace.stats_dock.isVisible()
+        window.close()
+
+    def test_save_layout_writes_config_state(self, qapp, monkeypatch):
+        settings = SettingParams()
+        window, _, workspace = self._install(qapp, monkeypatch, settings)
+        workspace.stats_dock.hide()
+        workspace.save_layout()
+        assert decode_layout_state(settings.workspace.layout_state) is not None
+        window.close()
+
+    def test_save_layout_failure_keeps_previous_state(self, qapp, monkeypatch):
+        settings = SettingParams()
+        _, _, workspace = self._install(qapp, monkeypatch, settings)
+        settings.workspace.layout_state = "previous"
+
+        def boom(_window):
+            raise RuntimeError("window already deleted")
+
+        monkeypatch.setattr(workspace_mod, "encode_layout_state", boom)
+        workspace.save_layout()
+        assert settings.workspace.layout_state == "previous"
+
+    def test_reset_layout_clears_saved_state(self, qapp, monkeypatch):
+        settings = SettingParams()
+        window, _, workspace = self._install(qapp, monkeypatch, settings)
+        workspace.save_layout()
+        assert settings.workspace.layout_state
+        workspace.reset_layout()
+        assert settings.workspace.layout_state == ""
+        window.close()
