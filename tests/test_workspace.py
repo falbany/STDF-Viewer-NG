@@ -268,3 +268,47 @@ class TestWorkspacePersistence:
         workspace.reset_layout()
         assert settings.workspace.layout_state == ""
         window.close()
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class TestMainWindowWiring:
+    def _source(self):
+        return (ROOT / "STDF-Viewer.py").read_text(encoding="utf-8")
+
+    def test_workspace_installed_after_config_and_before_language(self):
+        source = self._source()
+        init_body = source.split("def __init__(self):", 1)[1].split(
+            "def checkNewVersion", 1
+        )[0]
+        install = "self.workspace = install_workspace(self)"
+        assert install in init_body
+        assert init_body.index("loadConfigFile()") < init_body.index(install)
+        assert init_body.index(install) < init_body.index("self.changeLanguage()")
+
+    def test_change_language_retranslates_workspace(self):
+        source = self._source()
+        lang_body = source.split("def changeLanguage(self):", 1)[1].split(
+            "def openNewFile", 1
+        )[0]
+        assert lang_body.index("self.ui.retranslateUi(self)") < lang_body.index(
+            "self.workspace.retranslate()"
+        )
+
+    def test_exit_saves_layout_before_dumping_config(self):
+        source = self._source()
+        exit_body = source.split("def onExit(self):", 1)[1].split(
+            "def getDataInterface", 1
+        )[0]
+        assert exit_body.index("self.workspace.save_layout()") < exit_body.index(
+            "dumpConfigFile()"
+        )
+
+
+class TestChangelog:
+    def test_unreleased_records_the_dockable_sidebar_and_stats(self):
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        unreleased = changelog.split("## [0.0.1]")[0]
+        assert "dockable" in unreleased.lower()
+        assert "Test Statistics" in unreleased
