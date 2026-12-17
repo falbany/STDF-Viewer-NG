@@ -9,6 +9,7 @@ No Qt, no workbook — pure dicts.
 
 import numpy as np
 
+from deps.exporter.charts import build_wafer_grid
 from deps.exporter.wafer_merge import merge_wafer_payloads, merged_wafer_groups
 
 
@@ -69,6 +70,39 @@ class TestMergeWaferPayloads:
         assert merged["Statistic"][2][1] == 1
         assert abs(sum(v[2] for v in merged["Statistic"].values()) - 100.0) < 1e-9
 
+    def test_statistic_counts_winner_dut_entries(self):
+        # 2026-12-16 user ruling (duplicate-file probe): identical payloads
+        # must merge to IDENTICAL counts — the per-file legends count DUT
+        # entries (a die re-measured within one file appears once per
+        # measurement), so the merged legend counts the WINNING payload's
+        # entries per coordinate, not unique grid cells
+        data = {1: {"x": [1, 1, 2], "y": [1, 1, 1]}}   # die (1,1) measured twice
+        old = payload(data)
+        new = payload(data)
+        merged, sup = merge_wafer_payloads([old, new])
+        assert merged["Statistic"][1][1] == 3          # all 3 DUT entries, not 2 cells
+        assert merged["Statistic"][1][2] == 100.0      # percent on the same entry basis
+        assert sup == {(1, 1), (2, 1)}                 # duplicated file: EVERY die re-measured
+
+    def test_statistic_superseded_coord_drops_old_sbin(self):
+        # the coordinate now belongs to the winner: its single entry
+        # replaces BOTH of the older payload's entries there
+        old = payload({1: {"x": [1, 1], "y": [1, 1]}})     # (1,1) twice, sbin 1
+        new = payload({2: {"x": [1], "y": [1]}})           # re-measured once, sbin 2
+        merged, _ = merge_wafer_payloads([old, new])
+        assert merged["Statistic"] == {2: ("Bin 2", 1, 100.0)}
+
+    def test_statistic_counts_both_sbins_of_remeasured_die(self):
+        # one die measured twice IN the winner with different sbins: the
+        # grid draws the last sbin, the counts attribute one entry to each
+        # (per-file legends count both, so the merged legend does too)
+        old = {"rows": [], "map": {}}
+        new_map = payload({1: {"x": [1], "y": [1]}, 2: {"x": [1], "y": [1]}})
+        merged, _ = merge_wafer_payloads([old, new_map])
+        assert merged["Statistic"][1][1] == 1
+        assert merged["Statistic"][2][1] == 1
+        assert abs(sum(v[2] for v in merged["Statistic"].values()) - 100.0) < 1e-9
+
     def test_identity_from_last_payload(self):
         old = payload({1: {"x": [1], "y": [1]}}, wafer_id="OLD")
         new = payload({1: {"x": [1], "y": [1]}}, wafer_id="W08")
@@ -102,6 +136,32 @@ class TestMergeWaferPayloads:
         coords = {(x, y): s for s, xy in merged["Data"].items() for x, y in zip(xy["x"], xy["y"])}
         assert coords == {(1, 3): 2, (2, 4): 1}
         assert sup == {(1, 3)}
+
+    def test_merged_grid_matches_perfile_grid_for_duplicated_file(self):
+        # 2026-12-16 user report: a duplicated file's merged sheet showed
+        # six dies under their OLD sbin. The sheet tables dedup the Data
+        # dict last-write-wins, so the merged Data's sbin-GROUP ORDER must
+        # match the per-file payload's (first-seen measurement order) —
+        # a die re-measured intra-file 8 -> 2 must dedup to 2 in BOTH
+        # sheets, and string-sorting the merged groups ("2" < "8") flips
+        # it back to the old sbin
+        perfile_data = {8: {"x": np.array([5]), "y": np.array([5])},
+                        2: {"x": np.array([5]), "y": np.array([5])}}
+        perfile_map = payload(perfile_data)["map"]
+        merged, _ = merge_wafer_payloads([payload(perfile_data), payload(perfile_data)])
+        _, _, grid_perfile, _ = build_wafer_grid(perfile_map)
+        _, _, grid_merged, _ = build_wafer_grid(merged)
+        assert grid_perfile == {(5, 5): 2}          # true last measurement
+        assert grid_merged == grid_perfile          # was: {(5, 5): 8}
+
+    def test_merged_group_order_follows_first_appearance(self):
+        # the merged Data groups keep first-appearance order across the
+        # payloads (GUI legend re-sorts numerically anyway; the sheet
+        # dedup and any dict-order consumer need measurement order)
+        old = payload({3: {"x": [1], "y": [1]}, 1: {"x": [2], "y": [2]}})
+        new = payload({2: {"x": [3], "y": [3]}})
+        merged, _ = merge_wafer_payloads([old, new])
+        assert list(merged["Data"].keys()) == [3, 1, 2]
 
 
 class TestMergedWaferGroups:

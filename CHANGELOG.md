@@ -15,10 +15,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it, and `make briefcase-package-local` builds the installer of the current system.
 - **`STDF-Viewer` and `stdf-viewer` commands** (#13): an installed package exposes
   both spellings.
+- **Merged wafer map in the Wafer Selection list** (issue #20): a real `WAFER_ID`
+  measured in 2+ checked files gains one extra `"{WAFER_ID} (Merged)"` entry right
+  after its per-file entries — selecting it draws the die-by-die fused map (the
+  latest file wins each die, per the same supersede rule as the DUT Summary) with
+  re-measured dies outlined in orange, matching the Excel exporter's merged
+  worksheet. Per-file maps, the stacked wafer entry and the exporter are unchanged.
 - This changelog: the Linux package ships it as its documentation.
 
 ### Changed
 
+- **Wafer map legends count distinct dies, matching the export** (issue #20):
+  the GUI map legend used to count one entry per DUT measurement, so a die
+  re-measured within one file (reprobe with new PART_IDs) inflated the counts
+  and the yield share (e.g. SBIN 1 shown as 1378 entries on 1294 real dies).
+  The map now collapses every die to its last measurement — the same
+  last-write rule the exported sheet grid applies — so the GUI legend, the
+  GUI map and the exported table/map agree cell-for-cell. The Detailed Info
+  stat table keeps its DUT-based numbers.
 - The project names Florent Albany (falbany) as its maintainer; Noon Chen
   remains credited as the original author.
 - `uv` is the documented way to install, and `requirements.txt` is gone (#13).
@@ -28,6 +42,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The merged wafer map counts SBINs on the same basis as the per-file maps
+  (issue #20): loading the same file twice used to show fewer DUTs in the
+  `"(Merged)"` legend than in either per-file legend, because the merge
+  collapsed every die to one cell while per-file legends count one entry per
+  measurement of a die. Both now count distinct dies (see the Changed entry
+  above), identical files merge to identical counts, and the merged sheet no
+  longer shows a die re-measured within one file under its OLD sbin — the
+  merged payload keeps the per-file sbin group order, so the sheet's
+  last-write dedup picks the true latest measurement instead of whichever
+  sbin number sorts last.
 - An installed package ships its fonts, and keeps its settings, logs, databases and
   user-added fonts in the app-data folder of the user, not next to the code (#13).
 - The Linux `.deb` declares `libgssapi-krb5-2`, so it starts on a clean Ubuntu system (#4).

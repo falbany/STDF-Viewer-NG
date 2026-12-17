@@ -1218,12 +1218,11 @@ class MyWindow(QtWidgets.QMainWindow):
             if isinstance(data, str):
                 selectedBefore.add(data)
         checkedFiles = set(self.getCheckedFiles())
-        waferList = []
-        for item in self.completeWaferList:
-            _, fid, _ = parseTestString(item, True)
-            # fid == -1 is the stacked wafer map, which is always available
-            if fid == -1 or fid in checkedFiles:
-                waferList.append(item)
+        # issue #20: filter to the checked files AND synthesize one
+        # "{WAFER_ID} (Merged)" entry per real WAFER_ID spanning 2+ checked
+        # files (stacked entry always kept; the entry set is recomputed on
+        # every refresh because it depends on the checked files)
+        waferList = waferListWithMerged(self.completeWaferList, checkedFiles)
         # block the selection signals so that onSelect runs once, after the
         # selection is restored
         with QtCore.QSignalBlocker(self.selModel_wafer):
@@ -2003,6 +2002,22 @@ class MyWindow(QtWidgets.QMainWindow):
                 return hchart
 
         elif tabType == tab.Wafer:
+            if testTuple[0] == MERGED_WAFER_INDEX:
+                # fork(falbany): issue #20 merged wafer map — the marker
+                # tuple (waferIndex == fid == -2) carries the display name
+                # verbatim; the fetch strips MERGED_LABEL_SUFFIX itself
+                wdata, superseded = self.data_interface.getMergedWaferMapData(
+                    testTuple[2], selectSites, selectFiles,
+                    dut_exclusion=dut_exclusion, include_superseded=include_superseded,
+                )
+                wchart = WaferMap()
+                wchart.setWaferData(wdata, superseded=superseded,
+                                    titleSuffix=MERGED_LABEL_SUFFIX)
+                if wchart.validData:
+                    wchart.setShowDutSignal(self.signals.showDutDataSignal_Wafer)
+                    wchart.setExcludeDutSignal(self.signals.excludeDutDataSignal_Wafer)
+                    return wchart
+                return
             wdata = self.data_interface.getWaferMapData(
                 testTuple, selectSites, selectFiles,
                 dut_exclusion=dut_exclusion, include_superseded=include_superseded,

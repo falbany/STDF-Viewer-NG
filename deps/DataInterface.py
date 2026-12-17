@@ -40,11 +40,13 @@ from deps.temperature import (  # fork(falbany): issue #30 — one grammar for v
 )
 from deps.SharedSrc import *
 from deps.SharedSrc import (  # noqa: F405 — explicit for the payload builders
+    MERGED_LABEL_SUFFIX,
     WAFER_INFO_FIELDS,
     getSetting,
     hasDisplayValue,
     wafer_bin_palette,
 )
+from deps.exporter.wafer_merge import merge_wafer_payloads
 
 
 # fork(falbany): re-measure filter — pure numpy mask shared by
@@ -1347,9 +1349,11 @@ class DataInterface:
 
         for waferTuple, site in itertools.product(waferTuples, selectSites):
             waferIndex, fid, _ = waferTuple
-            if waferIndex == -1:
+            if waferIndex in (-1, MERGED_WAFER_INDEX):
                 # stacked wafer, only contains fail count info, skip for now...
                 # TODO may be we can calculate some data for stacked wafer?
+                # merged wafer entry (issue #20): synthetic tuple carrying no
+                # per-file identity — its stats live on the per-file rows
                 continue
             
             vHeaderLabels.append("{}#{} / {}".format("" if self.num_files == 1 else f"File{fid} / ",
@@ -1708,6 +1712,10 @@ class DataInterface:
                     include_superseded=include_superseded,
                 )
             )
+            # 2026-12-16 parity ruling: the map (and its legend counts)
+            # carry one entry per DIE — its last measurement — matching the
+            # exported sheets' deduplicated grid cell-for-cell
+            data = dedupe_wafer_coords(data)
             totalDies = sum([len(xyDict["x"]) for xyDict in data.values()])
             # key: sbin, value: {"x", "y"}
             for sbin, xyDict in data.items():
@@ -1740,6 +1748,65 @@ class DataInterface:
                          waferID, selectSites),
                 "Data": data,
                 "Statistic": statistic}
+
+
+    def getMergedWaferMapData(
+        self,
+        waferID: str,
+        selectSites: list[int],
+        selectFiles: list[int],
+        dut_exclusion: dict | None = None,
+        include_superseded: bool = False,
+    ) -> tuple[dict, set]:
+        '''
+        Die-by-die fused wafer map of ONE real WAFER_ID measured in 2+
+        checked files (2026-12-16 design / issue #20): the per-file
+        getWaferMapData payloads walk oldest -> newest into the pure
+        `merge_wafer_payloads`, so the LAST file wins each die coordinate
+        and dies measured once keep their result. "Latest" ordering is the
+        app-wide supersede rule (`compute_latest_fid_ranks` +
+        `self._mergeMode`), identical to the DUT Summary dedup.
+
+        `waferID` accepts the bare ID or the display name (the
+        MERGED_LABEL_SUFFIX is stripped).
+
+        return `(merged map dict in the getWaferMapData shape, superseded
+        coordinate set)` — `({}, set())` when the wafer does not span 2+
+        checked files.
+        '''
+        waferID = waferID.removesuffix(MERGED_LABEL_SUFFIX)
+        fidRanks = compute_latest_fid_ranks(
+            self.DatabaseFetcher.getFileDates(), force_merge_order=self._mergeMode
+        )
+        tuples = merged_wafer_tuples(self.completeWaferList, waferID, selectFiles, fidRanks)
+        if len(tuples) < 2:
+            return {}, set()
+        payloads = []
+        owners: dict[tuple, tuple] = {}
+        for t in tuples:
+            map_data = self.getWaferMapData(
+                t, selectSites, selectFiles,
+                dut_exclusion=dut_exclusion,
+                include_superseded=include_superseded,
+            )
+            if not map_data:
+                # a file whose wafer has no usable coordinates (e.g. a retest
+                # run without die alignment) contributes nothing; the newest
+                # NON-empty payload then owns the merged map's identity
+                continue
+            payloads.append({"map": map_data})
+            for xyDict in map_data["Data"].values():
+                for x, y in zip(xyDict["x"], xyDict["y"]):
+                    # per-die owner (issue #20): the latest file measuring a
+                    # coordinate owns it, so DUT clicks/exclusions on the
+                    # merged map resolve to that file — dies kept from older
+                    # files stay clickable too
+                    owners[(int(x), int(y))] = (t[0], t[1])
+        if not payloads:
+            return {}, set()
+        merged, superseded = merge_wafer_payloads(payloads)
+        merged["Owners"] = owners
+        return merged, superseded
 
 
     def getWaferReportPayload(
@@ -1846,4 +1913,59 @@ def stacked_report_payload(map_data: dict, selectSites: list, selectFiles: list)
     map_data.setdefault("Info", (1.0, "", False, False,
                                  "Stacked Wafer Map", list(selectSites)))
     return {"rows": rows, "map": map_data}
+
+
+def dedupe_wafer_coords(data: dict) -> dict:
+    '''
+    Collapse every die coordinate to ONE sbin — its LAST measurement —
+    so the GUI map/legend agree with the exported sheets cell-for-cell
+    (2026-12-16 parity ruling). `data` maps sbin -> {"x", "y"} with one
+    entry per DUT measurement (getWaferCoordsDict / compute_wafer_coords
+    rows, Supersede=0): a die re-measured within one file (reprobe with
+    new PART_IDs) appears in 2+ sbin groups. The last sbin GROUP in dict
+    order wins each coordinate — the same last-write rule the exported
+    sheet's build_wafer_grid applies — and the result carries one entry
+    per die, grouped in first-appearance order.
+    '''
+    owner: dict[tuple, object] = {}
+    for sbin, xy in data.items():
+        xs, ys = xy.get("x"), xy.get("y")
+        if xs is None or ys is None:
+            continue
+        for x, y in zip(xs, ys, strict=False):
+            owner[(x, y)] = sbin
+    grouped: dict[object, list] = {}
+    for coord, sbin in owner.items():
+        grouped.setdefault(sbin, []).append(coord)
+    # numpy arrays: the getWaferMapData Data contract (getWaferCoordsDict /
+    # compute_wafer_coords both return arrays; consumers call .tolist())
+    return {
+        sbin: {"x": np.array([c[0] for c in sorted(coords)]),
+               "y": np.array([c[1] for c in sorted(coords)])}
+        for sbin, coords in grouped.items()
+    }
+
+
+def merged_wafer_tuples(
+    completeWaferList: list[str],
+    waferID: str,
+    selectFiles: list[int],
+    fidRanks: dict[int, int],
+) -> list[tuple]:
+    '''
+    `(waferIndex, fid, waferID)` tuples of ONE real WAFER_ID among
+    `selectFiles`, ascending by supersede rank (oldest first, list order
+    kept within equal rank) — the payload order `merge_wafer_payloads`
+    consumes. The stacked tuple (`waferIndex == -1`) never participates.
+    '''
+    tuples = []
+    for item in completeWaferList or []:
+        waferIndex, fid, name = parseTestString(item, True)
+        if waferIndex == -1:
+            continue
+        if name != waferID or fid not in selectFiles:
+            continue
+        tuples.append((waferIndex, fid, name))
+    tuples.sort(key=lambda t: fidRanks.get(t[1], t[1]))
+    return tuples
 
