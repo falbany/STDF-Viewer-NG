@@ -87,7 +87,9 @@ pandas, MES, any language).
 #Generated=2026-12-17T14:03:11Z ← UTC, ISO 8601
 #Generator=STDF-Viewer-NG 4.1.0
 #Scope=Wafer:W1                ← Wafer:<WAFER_ID> | STDF:<fid> | All
-#HideReMeasured=on             ← on for Wafer/All scopes (merged), off for STDF
+#HideReMeasured=on             ← on = cross-file merge applied (Wafer/All
+#                                 scopes); off = STDF scope. Superseded rows
+#                                 are never written in ANY scope (uniform rule)
 #Exclusions=3                  ← DUTs excluded in-app, dropped from the file
 #TotalDUT=5000                 ← population context (see Counting rules)
 #PassDUT=4100
@@ -96,7 +98,7 @@ pandas, MES, any language).
 #SupersededDUT=0
 #Rows=900                      ← EXACT data-row count of THIS file (validation key)
 DUT,FileID,PartID,PartTXT,Temperature_C,HWBin,SWBin,WaferID,X,Y,Head,Site,TestsExecuted,TestTime_ms,Result
-1,1,SN000001,"Lot 42, rev A",25.0,5,5,W1,113,76,1,1,152,340,FAIL
+1,1,SN000001,"Lot 42, rev A",25,5,5,W1,113,76,1,1,152,340,FAIL
 ```
 
 ### Columns (fixed order, map-by-name contract)
@@ -166,16 +168,20 @@ always have `Result ∈ {FAIL, UNKNOWN}`.
 
 ### Counting rules
 
+- **Population** = the scope's DUT records (checked files; per-Fid for STDF
+  scope) minus the rows manual exclusions dropped. Every population row
+  classifies as PASS / FAIL / UNKNOWN / SUPERSEDED (superseded = in the
+  latest-only exclusion set).
+- `#TotalDUT` = non-superseded population rows. **Invariant:**
+  `#TotalDUT == #PassDUT + #FailDUT + #UnknownDUT`.
+- `#SupersededDUT` = superseded population rows — context for "how many
+  re-measures happened" (0 when none); never written to a list.
+- `#Exclusions` = rows manual exclusions dropped, counted before the
+  population (context only).
 - `#Rows` = exact number of data rows in THIS file. Consumer validation:
   `len(rows) == #Rows`. This is the only count a consumer must trust.
-- `#TotalDUT/#PassDUT/#FailDUT/#UnknownDUT/#SupersededDUT` describe the
-  **scope population** (context, not validation):
-  - Wafer/All scopes (merged, HideReMeasured=on): unique dies, latest
-    measurement each; `SupersededDUT` counts the superseded rows the merge
-    replaced (0 when no re-measures exist).
-  - STDF scope: all DUT rows of that file as measured; `SupersededDUT`
-    counts DUTs of this file superseded by a newer file.
-- `#FailDUT + #UnknownDUT` equals `#Rows` in a FAIL file (Wafer/All scopes).
+  In a FAIL file `#FailDUT + #UnknownDUT == #Rows`; in a PASS file
+  `#PassDUT == #Rows` (all scopes).
 
 ### Scopes (user ruling 2026-12-17: all three offered)
 
@@ -246,15 +252,15 @@ per file):
 #Scope=Wafer:W1
 #HideReMeasured=on
 #Exclusions=3
-#TotalDUT=5000
+#TotalDUT=4972
 #PassDUT=4100
 #FailDUT=844
 #UnknownDUT=28
 #SupersededDUT=0
 #Rows=872
 DUT,FileID,PartID,PartTXT,Temperature_C,HWBin,SWBin,WaferID,X,Y,Head,Site,TestsExecuted,TestTime_ms,Result
-1,2,SN000001,"Lot 42, rev A",25.0,5,5,W1,113,76,1,1,152,340,FAIL
-2,1,SN000002,,25.0,5,10,W1,114,76,1,1,152,298,UNKNOWN
+1,2,SN000001,"Lot 42, rev A",25,5,5,W1,113,76,1,1,152,340,FAIL
+2,1,SN000002,,25,5,10,W1,114,76,1,1,152,298,UNKNOWN
 ```
 
 (File 2 re-measured die 1 and it still fails → FileID=2 is the winning
