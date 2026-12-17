@@ -12,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 import tomlkit
-from PyQt5 import QtCore, QtTest, QtWidgets
+from PyQt5 import QtCore, QtGui, QtTest, QtWidgets
 
 import deps.workspace as workspace_mod
 from deps.SharedSrc import SettingParams
@@ -39,6 +39,10 @@ def qapp():
     if app is None:
         app = QtWidgets.QApplication([])
     return app
+
+
+def _native(sequence):
+    return QtGui.QKeySequence(sequence).toString(QtGui.QKeySequence.NativeText)
 
 
 def _make_window():
@@ -117,8 +121,11 @@ class TestViewMenu:
         ):
             assert action.shortcut().toString() == shortcut
             assert not action.icon().isNull()
-            assert action.toolTip()
+            assert _native(shortcut) in action.toolTip()
             assert action in window.actions()
+        assert _native(FILTERS_SHORTCUT) in workspace.view_button.toolTip()
+        assert _native(STATS_SHORTCUT) in workspace.view_button.toolTip()
+        assert _native(RESET_LAYOUT_SHORTCUT) in workspace.view_button.toolTip()
         assert workspace.selection_action.isChecked()
         assert workspace.stats_action.isChecked()
         workspace.selection_action.trigger()
@@ -177,16 +184,23 @@ class TestViewMenu:
         workspace.retranslate()
         assert workspace.view_menu.title() == "T:View"
         assert workspace.view_button.text() == "T:View"
-        assert workspace.view_button.toolTip() == "T:Show or hide panels"
+        assert "T:Show or hide panels" in workspace.view_button.toolTip()
+        assert f"T:Filters: {_native(FILTERS_SHORTCUT)}" in workspace.view_button.toolTip()
         assert workspace.selection_dock.windowTitle() == "T:Filters"
         assert workspace.selection_action.text() == "T:Filters"
         assert workspace.stats_dock.windowTitle() == "T:Test Statistics"
         assert workspace.stats_action.text() == "T:Test Statistics"
         assert ui.groupBox_stats.title() == ""
         assert workspace.reset_action.text() == "T:Reset Layout"
-        assert workspace.selection_action.toolTip() == "T:Show or hide the Filters panel"
-        assert workspace.stats_action.toolTip() == "T:Show or hide the Test Statistics panel"
-        assert workspace.reset_action.toolTip() == "T:Restore the default panel layout"
+        assert workspace.selection_action.toolTip() == (
+            f"T:Show or hide the Filters panel ({_native(FILTERS_SHORTCUT)})"
+        )
+        assert workspace.stats_action.toolTip() == (
+            f"T:Show or hide the Test Statistics panel ({_native(STATS_SHORTCUT)})"
+        )
+        assert workspace.reset_action.toolTip() == (
+            f"T:Restore the default panel layout ({_native(RESET_LAYOUT_SHORTCUT)})"
+        )
         workspace.retranslate()  # repeated call must not lose the title
         assert workspace.stats_dock.windowTitle() == "T:Test Statistics"
         assert ui.groupBox_stats.title() == ""

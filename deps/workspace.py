@@ -44,6 +44,11 @@ _RESET_ICON_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64
 </svg>"""
 
 
+def _shortcut_label(sequence: str) -> str:
+    """Return the shortcut text in the platform's native display form."""
+    return QtGui.QKeySequence(sequence).toString(QtGui.QKeySequence.NativeText)
+
+
 def encode_layout_state(window: QtWidgets.QMainWindow) -> str:
     """Encode the window's dock layout state as base64 text."""
     state = window.saveState()
@@ -120,16 +125,10 @@ class Workspace:
         self.selection_action.setCheckable(True)
         self.selection_action.setIcon(convert2QIcon(_FILTER_ICON_SVG))
         self.selection_action.setShortcut(QtGui.QKeySequence(FILTERS_SHORTCUT))
-        self.selection_action.setToolTip(
-            window.tr("Show or hide the Filters panel")
-        )
         self.stats_action = QtWidgets.QAction(self.stats_dock.windowTitle(), window)
         self.stats_action.setCheckable(True)
         self.stats_action.setIcon(convert2QIcon(_STATS_ICON_SVG))
         self.stats_action.setShortcut(QtGui.QKeySequence(STATS_SHORTCUT))
-        self.stats_action.setToolTip(
-            window.tr("Show or hide the Test Statistics panel")
-        )
 
         for action, dock in (
             (self.selection_action, self.selection_dock),
@@ -141,9 +140,6 @@ class Workspace:
         self.reset_action = QtWidgets.QAction(window.tr("Reset Layout"), window)
         self.reset_action.setIcon(convert2QIcon(_RESET_ICON_SVG))
         self.reset_action.setShortcut(QtGui.QKeySequence(RESET_LAYOUT_SHORTCUT))
-        self.reset_action.setToolTip(
-            window.tr("Restore the default panel layout")
-        )
         self.reset_action.triggered.connect(self.reset_layout)
 
         # Register the shortcuts on the window itself; the menu only lives in
@@ -162,7 +158,6 @@ class Workspace:
         self.view_button = QtWidgets.QToolButton(window)
         self.view_button.setObjectName("viewButton")
         self.view_button.setText(window.tr("View"))
-        self.view_button.setToolTip(window.tr("Show or hide panels"))
         self.view_button.setIcon(convert2QIcon(_VIEW_ICON_SVG))
         # Match the Utility button: icon + text, no drop-down arrow.
         self.view_button.setMenu(self.view_menu)
@@ -174,6 +169,29 @@ class Workspace:
             QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon
         )
         self.view_toolbar_action = window.ui.toolBar.addWidget(self.view_button)
+        self._update_tooltips()
+
+    def _update_tooltips(self) -> None:
+        """Show each action's shortcut both in its menu item and on hover."""
+        window = self.window
+        self.selection_action.setToolTip(
+            f"{window.tr('Show or hide the Filters panel')}"
+            f" ({_shortcut_label(FILTERS_SHORTCUT)})"
+        )
+        self.stats_action.setToolTip(
+            f"{window.tr('Show or hide the Test Statistics panel')}"
+            f" ({_shortcut_label(STATS_SHORTCUT)})"
+        )
+        self.reset_action.setToolTip(
+            f"{window.tr('Restore the default panel layout')}"
+            f" ({_shortcut_label(RESET_LAYOUT_SHORTCUT)})"
+        )
+        self.view_button.setToolTip(
+            f"{window.tr('Show or hide panels')}\n"
+            f"{self._selection_title}: {_shortcut_label(FILTERS_SHORTCUT)}\n"
+            f"{self._stats_title}: {_shortcut_label(STATS_SHORTCUT)}\n"
+            f"{window.tr('Reset Layout')}: {_shortcut_label(RESET_LAYOUT_SHORTCUT)}"
+        )
 
     def _sync_actions(self) -> None:
         self.selection_action.setChecked(not self.selection_dock.isHidden())
@@ -216,25 +234,18 @@ class Workspace:
         window = self.window
         self.view_menu.setTitle(window.tr("View"))
         self.view_button.setText(window.tr("View"))
-        self.view_button.setToolTip(window.tr("Show or hide panels"))
         self._selection_title = window.tr("Filters")
         self.selection_dock.setWindowTitle(self._selection_title)
         self.selection_action.setText(self._selection_title)
-        self.selection_action.setToolTip(window.tr("Show or hide the Filters panel"))
         # ui.retranslateUi() writes the new translated title into the group
         # box first; move it to the dock title bar and clear the duplicate.
         stats_title = window.ui.groupBox_stats.title() or self._stats_title
         self._stats_title = stats_title
         self.stats_dock.setWindowTitle(stats_title)
         self.stats_action.setText(stats_title)
-        self.stats_action.setToolTip(
-            window.tr("Show or hide the Test Statistics panel")
-        )
         window.ui.groupBox_stats.setTitle("")
         self.reset_action.setText(window.tr("Reset Layout"))
-        self.reset_action.setToolTip(
-            window.tr("Restore the default panel layout")
-        )
+        self._update_tooltips()
 
 
 def install_workspace(window: QtWidgets.QMainWindow) -> Workspace:
