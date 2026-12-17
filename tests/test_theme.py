@@ -10,14 +10,18 @@ Spec: docs/superpowers/specs/2026-12-17-theme-selection-design.md
 
 import os
 import sys
+import tomllib
 import types
 from pathlib import Path
 
 import pytest
+import tomlkit
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt5 import QtGui, QtWidgets
+
+from deps.SharedSrc import SettingParams
 
 from deps.theme import (
     ACCENT,
@@ -231,6 +235,32 @@ class TestApplySavedTheme:
         )
         apply_saved_theme(qapp)
         assert qapp.palette().color(QtGui.QPalette.Window) == standard.color(QtGui.QPalette.Window)
+
+
+# ---------------------------------------------------------------------------
+# Config field (GeneralConfig.theme)
+# ---------------------------------------------------------------------------
+
+
+class TestConfigTheme:
+    def test_default_is_light(self):
+        assert SettingParams().gen.theme == "Light"
+
+    def test_round_trip_through_toml(self, tmp_path):
+        settings = SettingParams()
+        settings.gen.theme = "Dark"
+        path = tmp_path / "config.toml"
+        with open(path, "w", encoding="utf-8") as f:
+            tomlkit.dump(settings.model_dump(by_alias=True), f)
+        with open(path, "rb") as f:
+            reloaded = SettingParams.model_validate(tomllib.load(f))
+        assert reloaded.gen.theme == "Dark"
+        # tomlkit writes the bare key when it needs no quoting
+        assert 'Theme = "Dark"' in path.read_text(encoding="utf-8")
+
+    def test_invalid_value_falls_back_to_light(self):
+        assert SettingParams.model_validate({"General": {"Theme": "Neon"}}).gen.theme == "Light"
+        assert SettingParams.model_validate({"General": {"Theme": ""}}).gen.theme == "Light"
 
 
 # ---------------------------------------------------------------------------

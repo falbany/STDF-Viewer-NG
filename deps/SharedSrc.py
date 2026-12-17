@@ -122,6 +122,7 @@ class GeneralConfig(BaseModel):
     wafer_heat_map: bool = Field(True, alias="Wafer Heat Map")  # fork(falbany): Wafer Heat Map sheet toggle (modern-only)
     test_correlation: bool = Field(False, alias="Test Correlation")  # fork(falbany): Test Correlation Map sheet toggle (modern-only)
     report_overview: bool = Field(True, alias="Report Overview")  # fork(falbany): Report Overview sheet toggle (modern-only) — default CHECKED (2026-11-27 user ruling)
+    theme: str = Field("Light", alias="Theme")  # fork(falbany): issue #22 light/dark theme — "Light" | "Dark" | "Auto"
     file_symbols: dict[int, str] = Field(
         default_factory=lambda: {0: "o"},
         alias="File Symbols (Scatter Points)"
@@ -147,6 +148,14 @@ class GeneralConfig(BaseModel):
     @field_serializer("file_symbols")
     def serialize_file_symbols(self, v: dict[int, str], _info):
         return {str(k): v for k, v in v.items()}
+
+    @field_validator("theme")
+    @classmethod
+    def validate_theme(cls, v: str):
+        # fork(falbany): issue #22 — a corrupt or hand-edited config must
+        # not break startup; the tuple is inlined because deps.theme imports
+        # getSetting from this module (importing it back would be circular)
+        return v if v in ("Light", "Dark", "Auto") else "Light"
 
 
 class SettingParams(BaseModel):
