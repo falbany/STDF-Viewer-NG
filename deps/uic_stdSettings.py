@@ -30,7 +30,8 @@ from rust_stdf_helper import TestIDType
 from PyQt5 import QtWidgets, QtGui
 from PyQt5.QtCore import QTranslator
 from .ui.stdfViewer_settingsUI import Ui_Setting
-from .theme import apply_saved_theme  # fork(falbany): issue #22 — live theme apply
+from .theme import (apply_saved_theme, style_neutral_button,
+                    style_primary_button)  # fork(falbany): issue #22 — live theme apply + modern buttons
 # pyside2
 # from PySide2 import QtWidgets, QtGui
 # from PySide2.QtCore import QTranslator
@@ -232,11 +233,15 @@ class stdfSettings(QtWidgets.QDialog):
         # dark mode; the normal state now follows the active palette and the
         # checked/pressed state keeps the app's blue accent.
         self.settingsUI.frame.setStyleSheet(
-            "QPushButton { color: palette(text); background-color: transparent;"
-            " border-radius: 5px; padding-left: 10px; padding-right: 10px; }"
+            "QPushButton { color: palette(button-text); background-color: transparent;"
+            " border-radius: 6px; padding-left: 10px; padding-right: 10px; }"
+            " QPushButton:hover { background-color: palette(midlight); }"
             " QPushButton:pressed, QPushButton:checked {"
-            " color: white; background-color: #009DEB;"
-            " border: 1px solid rgb(0, 50, 0); }")
+            " color: palette(highlighted-text); background-color: palette(highlight);"
+            " border: 1px solid palette(highlight); }")
+        # fork(falbany): issue #22 — modern confirm/cancel actions
+        style_primary_button(self.settingsUI.Confirm)
+        style_neutral_button(self.settingsUI.Cancel)
         # fork(falbany): issue #22 — the generated precision slider hardcodes a
         # light-gray groove/handle; use palette roles so it follows the theme.
         self.settingsUI.precisionSlider.setStyleSheet(

@@ -1,11 +1,11 @@
 """Light/Dark theme selection (issue #22).
 
-fork(falbany): the application runs the Fusion style, so a dark theme is a
-dark ``QPalette`` applied app-wide (every dialog inherits it) — no QSS
-rewrite. The dark colors are Material Design–inspired (the QML Qt Quick
-Controls Material style is not available to this QtWidgets app). pyqtgraph
-charts keep their own white background: nothing here touches
-``pg.setConfigOptions``.
+fork(falbany): the application runs the Fusion style, so themes are built from
+a full ``QPalette`` plus one palette-driven application stylesheet applied
+app-wide. Every dialog inherits both. The stylesheet uses ``palette(...)``
+roles only, so a live theme switch just swaps the palette and re-polishes; no
+duplicated light/dark QSS. pyqtgraph charts keep their own white background:
+nothing here touches ``pg.setConfigOptions``.
 
 ``Auto`` mode resolves the OS theme at startup and whenever the user
 applies Settings (live re-theming on an OS change is a non-goal). Qt 5.15
@@ -33,68 +33,249 @@ except ImportError:  # pragma: no cover — non-Windows platforms
 
 THEME_MODES = ("Light", "Dark", "Auto")
 
-# Material-inspired dark palette (spec: Global Constraints)
-DARK_WINDOW = "#121212"
-DARK_BASE = "#1E1E1E"
-DARK_BUTTON = "#2C2C2C"
-DARK_TEXT = "#E1E1E1"
-DARK_DISABLED = "#7A7A7A"
-ACCENT = "#009DEB"  # the application's existing blue, kept as the highlight
+# Brand accent (tab underline, focus detail) and the slightly deeper blue used
+# for selected surfaces so white text keeps WCAG AA contrast (>= 4.5).
+ACCENT = "#009DEB"
+HIGHLIGHT = "#0077B6"
+HIGHLIGHTED_TEXT = "#FFFFFF"
+
+# Modern light palette: slate-tinted surfaces, dark slate text, visible borders
+LIGHT_WINDOW = "#F3F5F9"
+LIGHT_BASE = "#FFFFFF"
+LIGHT_ALTERNATE_BASE = "#F8FAFC"
+LIGHT_BUTTON = "#FFFFFF"
+LIGHT_TEXT = "#1B2430"
+LIGHT_DISABLED = "#98A2B3"
+LIGHT_PLACEHOLDER = "#7C8797"
+LIGHT_MID = "#CBD5E1"
+LIGHT_MIDLIGHT = "#E9EEF5"
+LIGHT_DARK = "#A9B5C3"
+LIGHT_LIGHT = "#FFFFFF"
+LIGHT_SHADOW = "#8B98A8"
+LIGHT_LINK = HIGHLIGHT
+LIGHT_TOOLTIP_BASE = "#1F2937"
+LIGHT_TOOLTIP_TEXT = "#F8FAFC"
+
+# Modern dark palette: Material-inspired charcoal with blue-slate borders
+DARK_WINDOW = "#11151B"
+DARK_BASE = "#1A2029"
+DARK_ALTERNATE_BASE = "#1F2630"
+DARK_BUTTON = "#232B36"
+DARK_TEXT = "#E7ECF3"
+DARK_DISABLED = "#7C8797"
+DARK_PLACEHOLDER = "#8A94A6"
+DARK_MID = "#3E4856"
+DARK_MIDLIGHT = "#2B3440"
+DARK_DARK = "#0C1015"
+DARK_LIGHT = "#4A5563"
+DARK_SHADOW = "#05080C"
 DARK_LINK = "#4FC3F7"
-DARK_HIGHLIGHTED_TEXT = "#FFFFFF"
-# bevel/border roles: QPalette() starts from the style's light palette, so
-# unset roles (white Light, light-gray Mid) draw glaring outlines in dark mode
-DARK_MID = "#3A3A3A"
-DARK_MIDLIGHT = "#444444"
-DARK_DARK = "#1A1A1A"
-DARK_LIGHT = "#555555"
-DARK_SHADOW = "#0A0A0A"
+DARK_TOOLTIP_BASE = "#232B36"
+DARK_TOOLTIP_TEXT = "#E7ECF3"
+
+# ---------------------------------------------------------------------------
+# Palette-driven QSS pieces (shared by the app stylesheet and widget overrides)
+# ---------------------------------------------------------------------------
+
+SCROLLBAR_QSS = (
+    "QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }"
+    "QScrollBar:horizontal { background: transparent; height: 10px; margin: 0; }"
+    "QScrollBar::handle:vertical, QScrollBar::handle:horizontal {"
+    " background: palette(mid); border-radius: 5px;"
+    " min-height: 40px; min-width: 40px; }"
+    "QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover {"
+    " background: palette(highlight); }"
+    "QScrollBar::add-line, QScrollBar::sub-line {"
+    " background: none; border: none; width: 0; height: 0; }"
+    "QScrollBar::add-page, QScrollBar::sub-page { background: none; }"
+)
+
+TOOLBOX_TAB_QSS = (
+    "QToolBox::tab { background: palette(button); color: palette(button-text);"
+    " border: 1px solid palette(mid); border-radius: 6px;"
+    " padding: 7px 10px; margin: 2px 0; }"
+    " QToolBox::tab:selected { background: palette(highlight);"
+    " color: palette(highlighted-text); border-color: palette(highlight); }"
+    " QToolBox::tab:hover:!selected { background: palette(midlight); }"
+)
+
+NEUTRAL_BUTTON_QSS = (
+    "QPushButton { color: palette(button-text); background-color: palette(button);"
+    " border: 1px solid palette(mid); border-radius: 6px; padding: 5px 14px; }"
+    " QPushButton:hover { background-color: palette(midlight); }"
+    " QPushButton:pressed { background-color: palette(mid); }"
+)
+
+PRIMARY_BUTTON_QSS = (
+    "QPushButton { color: white; background-color: #1F883D;"
+    " border: 1px solid #1F883D; border-radius: 6px; padding: 5px 14px; }"
+    " QPushButton:hover { background-color: #1A7F37; border-color: #1A7F37; }"
+    " QPushButton:pressed { background-color: #166B2E; border-color: #166B2E; }"
+)
 
 # Palette-aware replacements for hardcoded light QSS in the generated UI
 # (the generated files stay untouched; the fork code applies these).
-TOOLBOX_TAB_QSS = (
-    "QToolBox::tab { background: palette(button); border-radius: 3px;"
-    " color: palette(button-text); }"
-    " QToolBox::tab:selected { color: white; background: #009DEB; }"
+MERGE_DIALOG_QSS = TOOLBOX_TAB_QSS
+
+APP_QSS = (
+    "QWidget { selection-background-color: palette(highlight);"
+    " selection-color: palette(highlighted-text); }"
+    "QToolTip { color: palette(tool-tip-text); background-color: palette(tool-tip-base);"
+    " border: 1px solid palette(mid); border-radius: 6px; padding: 5px 8px; }"
+    "QPushButton { color: palette(button-text); background-color: palette(button);"
+    " border: 1px solid palette(mid); border-radius: 6px; padding: 4px 12px; }"
+    "QPushButton:hover { background-color: palette(midlight); }"
+    "QPushButton:pressed { background-color: palette(mid); }"
+    "QLineEdit, QComboBox, QAbstractSpinBox, QTextEdit, QPlainTextEdit {"
+    " color: palette(text); background-color: palette(base);"
+    " border: 1px solid palette(mid); border-radius: 6px; padding: 3px 8px;"
+    " selection-background-color: palette(highlight);"
+    " selection-color: palette(highlighted-text); }"
+    "QLineEdit:focus, QComboBox:focus, QAbstractSpinBox:focus,"
+    " QTextEdit:focus, QPlainTextEdit:focus {"
+    " border: 1px solid palette(highlight); }"
+    "QComboBox QAbstractItemView { background-color: palette(base);"
+    " color: palette(text); border: 1px solid palette(mid);"
+    " selection-background-color: palette(highlight);"
+    " selection-color: palette(highlighted-text); outline: 0; }"
+    "QTableView, QListView, QTreeView { background-color: palette(base);"
+    " alternate-background-color: palette(alternate-base);"
+    " border: 1px solid palette(mid); border-radius: 8px;"
+    " selection-background-color: palette(highlight);"
+    " selection-color: palette(highlighted-text); outline: 0; }"
+    "QHeaderView::section { background-color: palette(button);"
+    " color: palette(text); border: none;"
+    " border-right: 1px solid palette(mid); border-bottom: 1px solid palette(mid);"
+    " padding: 5px 8px; }"
+    "QTableCornerButton::section { background-color: palette(button); border: none; }"
+    "QTabWidget::pane { border: 1px solid palette(mid); border-radius: 8px;"
+    " top: -1px; background-color: palette(base); }"
+    "QTabBar::tab { background: transparent; color: palette(window-text);"
+    " border: none; border-bottom: 2px solid transparent;"
+    " padding: 7px 14px; margin-right: 2px; }"
+    "QTabBar::tab:selected { color: palette(text); border-bottom: 2px solid #009DEB; }"
+    "QTabBar::tab:hover:!selected { background: palette(midlight);"
+    " border-top-left-radius: 6px; border-top-right-radius: 6px; }"
+    "QTabBar::tab:disabled { color: palette(mid); }"
+    "QGroupBox { border: 1px solid palette(mid); border-radius: 8px;"
+    " margin-top: 1em; background-color: palette(window); }"
+    "QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left;"
+    " left: 10px; padding: 0 4px; color: palette(text); }"
+    "QToolBar { background-color: palette(window); border: none;"
+    " border-bottom: 1px solid palette(mid); spacing: 4px; padding: 4px 8px; }"
+    "QToolBar QToolButton { background: transparent; color: palette(button-text);"
+    " border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; }"
+    "QToolBar QToolButton:hover { background-color: palette(midlight);"
+    " border-color: palette(mid); }"
+    "QToolBar QToolButton:pressed { background-color: palette(mid); }"
+    "QMenu { background-color: palette(base); color: palette(text);"
+    " border: 1px solid palette(mid); border-radius: 8px; padding: 4px; }"
+    "QMenu::item { padding: 6px 20px 6px 14px; border-radius: 4px; }"
+    "QMenu::item:selected { background-color: palette(highlight);"
+    " color: palette(highlighted-text); }"
+    "QMenu::separator { height: 1px; background: palette(mid); margin: 4px 8px; }"
+    "QStatusBar { background-color: palette(window);"
+    " border-top: 1px solid palette(mid); color: palette(window-text); }"
+    "QStatusBar::item { border: none; }"
+    "QProgressBar { background-color: palette(base); color: palette(text);"
+    " border: 1px solid palette(mid); border-radius: 5px; text-align: center; }"
+    "QProgressBar::chunk { background-color: palette(highlight); border-radius: 4px; }"
+    "QSlider::groove:horizontal { border: none; height: 6px;"
+    " background: palette(mid); border-radius: 3px; margin: 2px 0; }"
+    "QSlider::handle:horizontal { background: palette(button);"
+    " border: 1px solid palette(dark); width: 16px; margin: -5px 0;"
+    " border-radius: 8px; }"
+    "QSlider::handle:horizontal:hover { background: palette(midlight);"
+    " border-color: palette(highlight); }"
+    "QSplitter::handle { background: transparent; }"
+    "QSplitter::handle:hover { background: palette(highlight); }"
+    + TOOLBOX_TAB_QSS
+    + SCROLLBAR_QSS
 )
-MERGE_DIALOG_QSS = (
-    TOOLBOX_TAB_QSS +
-    " QPushButton { color: palette(button-text);"
-    " background-color: palette(button); height: 25px; border-radius: 5px; }"
-    " QPushButton:pressed { color: white; background-color: #009DEB;"
-    " border: 1px solid #009DEB; }"
+
+# Appended to the generated MainWindow root stylesheet (which overrides the
+# app stylesheet for scrollbars and list rows on its subtree).
+MAIN_WINDOW_QSS = (
+    "QListView::item { height: 24px; }"
+    + SCROLLBAR_QSS
 )
-NEUTRAL_BUTTON_QSS = (
-    "QPushButton { color: palette(button-text);"
-    " background-color: palette(button);"
-    " border: 1px solid palette(mid); border-radius: 5px; }"
-    " QPushButton:pressed { color: white; background-color: #009DEB;"
-    " border: 1px solid #009DEB; }"
-)
+
+
+def _build_palette(
+    *,
+    window, base, alternate_base, button, text, disabled, placeholder,
+    mid, midlight, dark, light, shadow, link, tooltip_base, tooltip_text,
+) -> QtGui.QPalette:
+    palette = QtGui.QPalette()
+    palette.setColor(QtGui.QPalette.Window, QtGui.QColor(window))
+    palette.setColor(QtGui.QPalette.Base, QtGui.QColor(base))
+    palette.setColor(QtGui.QPalette.AlternateBase, QtGui.QColor(alternate_base))
+    palette.setColor(QtGui.QPalette.Button, QtGui.QColor(button))
+    palette.setColor(QtGui.QPalette.ToolTipBase, QtGui.QColor(tooltip_base))
+    palette.setColor(QtGui.QPalette.ToolTipText, QtGui.QColor(tooltip_text))
+    palette.setColor(QtGui.QPalette.Mid, QtGui.QColor(mid))
+    palette.setColor(QtGui.QPalette.Midlight, QtGui.QColor(midlight))
+    palette.setColor(QtGui.QPalette.Dark, QtGui.QColor(dark))
+    palette.setColor(QtGui.QPalette.Light, QtGui.QColor(light))
+    palette.setColor(QtGui.QPalette.Shadow, QtGui.QColor(shadow))
+    for role in (QtGui.QPalette.WindowText, QtGui.QPalette.Text,
+                 QtGui.QPalette.ButtonText):
+        palette.setColor(role, QtGui.QColor(text))
+        # PyQt5's 3-arg overload is setColor(ColorGroup, ColorRole, color)
+        palette.setColor(QtGui.QPalette.Disabled, role, QtGui.QColor(disabled))
+    palette.setColor(QtGui.QPalette.PlaceholderText, QtGui.QColor(placeholder))
+    palette.setColor(QtGui.QPalette.Highlight, QtGui.QColor(HIGHLIGHT))
+    palette.setColor(QtGui.QPalette.HighlightedText, QtGui.QColor(HIGHLIGHTED_TEXT))
+    palette.setColor(QtGui.QPalette.Link, QtGui.QColor(link))
+    palette.setColor(QtGui.QPalette.LinkVisited, QtGui.QColor(link))
+    return palette
+
+
+def build_light_palette() -> QtGui.QPalette:
+    """Modern light palette (slate surfaces, accessible selection blue)."""
+    return _build_palette(
+        window=LIGHT_WINDOW,
+        base=LIGHT_BASE,
+        alternate_base=LIGHT_ALTERNATE_BASE,
+        button=LIGHT_BUTTON,
+        text=LIGHT_TEXT,
+        disabled=LIGHT_DISABLED,
+        placeholder=LIGHT_PLACEHOLDER,
+        mid=LIGHT_MID,
+        midlight=LIGHT_MIDLIGHT,
+        dark=LIGHT_DARK,
+        light=LIGHT_LIGHT,
+        shadow=LIGHT_SHADOW,
+        link=LIGHT_LINK,
+        tooltip_base=LIGHT_TOOLTIP_BASE,
+        tooltip_text=LIGHT_TOOLTIP_TEXT,
+    )
 
 
 def build_dark_palette() -> QtGui.QPalette:
     """The Material-inspired dark palette, applied app-wide by ``apply_theme``."""
-    palette = QtGui.QPalette()
-    palette.setColor(QtGui.QPalette.Window, QtGui.QColor(DARK_WINDOW))
-    palette.setColor(QtGui.QPalette.Base, QtGui.QColor(DARK_BASE))
-    palette.setColor(QtGui.QPalette.AlternateBase, QtGui.QColor(DARK_BASE))
-    palette.setColor(QtGui.QPalette.Button, QtGui.QColor(DARK_BUTTON))
-    palette.setColor(QtGui.QPalette.ToolTipBase, QtGui.QColor(DARK_BUTTON))
-    palette.setColor(QtGui.QPalette.Mid, QtGui.QColor(DARK_MID))
-    palette.setColor(QtGui.QPalette.Midlight, QtGui.QColor(DARK_MIDLIGHT))
-    palette.setColor(QtGui.QPalette.Dark, QtGui.QColor(DARK_DARK))
-    palette.setColor(QtGui.QPalette.Light, QtGui.QColor(DARK_LIGHT))
-    palette.setColor(QtGui.QPalette.Shadow, QtGui.QColor(DARK_SHADOW))
-    for role in (QtGui.QPalette.WindowText, QtGui.QPalette.Text,
-                 QtGui.QPalette.ButtonText, QtGui.QPalette.ToolTipText):
-        palette.setColor(role, QtGui.QColor(DARK_TEXT))
-        # PyQt5's 3-arg overload is setColor(ColorGroup, ColorRole, color)
-        palette.setColor(QtGui.QPalette.Disabled, role, QtGui.QColor(DARK_DISABLED))
-    palette.setColor(QtGui.QPalette.Highlight, QtGui.QColor(ACCENT))
-    palette.setColor(QtGui.QPalette.HighlightedText, QtGui.QColor(DARK_HIGHLIGHTED_TEXT))
-    palette.setColor(QtGui.QPalette.Link, QtGui.QColor(DARK_LINK))
-    return palette
+    return _build_palette(
+        window=DARK_WINDOW,
+        base=DARK_BASE,
+        alternate_base=DARK_ALTERNATE_BASE,
+        button=DARK_BUTTON,
+        text=DARK_TEXT,
+        disabled=DARK_DISABLED,
+        placeholder=DARK_PLACEHOLDER,
+        mid=DARK_MID,
+        midlight=DARK_MIDLIGHT,
+        dark=DARK_DARK,
+        light=DARK_LIGHT,
+        shadow=DARK_SHADOW,
+        link=DARK_LINK,
+        tooltip_base=DARK_TOOLTIP_BASE,
+        tooltip_text=DARK_TOOLTIP_TEXT,
+    )
+
+
+def build_app_stylesheet() -> str:
+    """The palette-driven application stylesheet (works in both themes)."""
+    return APP_QSS
 
 
 def _refresh_stylesheet_widgets(app) -> None:
@@ -115,16 +296,21 @@ def _refresh_stylesheet_widgets(app) -> None:
 
 
 def apply_theme(app, mode: str) -> None:
-    """Install the dark palette, or restore the style's standard palette.
+    """Install the dark palette, or the modern light palette.
 
     Any mode other than ``"Dark"`` (``"Light"``, or a corrupt value) ends
-    with the standard palette, so switching back never leaves a stale
-    dark palette behind.
+    with the light palette, so switching back never leaves a stale dark
+    palette behind.
     """
     if mode == "Dark":
         app.setPalette(build_dark_palette())
     else:
-        app.setPalette(app.style().standardPalette())
+        app.setPalette(build_light_palette())
+    qss = build_app_stylesheet()
+    if app.styleSheet() == qss:
+        # force Qt to re-polish every widget against the new palette
+        app.setStyleSheet("")
+    app.setStyleSheet(qss)
     _refresh_stylesheet_widgets(app)
 
 
@@ -134,13 +320,23 @@ def style_toolbox(toolbox) -> None:
 
 
 def style_merge_dialog(dialog) -> None:
-    """Palette-aware merge dialog tab/button styles (generated QSS is light-only)."""
+    """Palette-aware merge dialog tab style (generated QSS is light-only)."""
     dialog.setStyleSheet(MERGE_DIALOG_QSS)
 
 
 def style_neutral_button(button) -> None:
-    """Palette-aware neutral button style for the exporter navigation."""
+    """Palette-aware neutral button style for navigation/cancel actions."""
     button.setStyleSheet(NEUTRAL_BUTTON_QSS)
+
+
+def style_primary_button(button) -> None:
+    """Modern accessible green style for confirm/start actions."""
+    button.setStyleSheet(PRIMARY_BUTTON_QSS)
+
+
+def style_main_window(window) -> None:
+    """Append modern scrollbar / list-row rules to the generated root QSS."""
+    window.setStyleSheet(window.styleSheet() + MAIN_WINDOW_QSS)
 
 
 def _windows_mode() -> str:

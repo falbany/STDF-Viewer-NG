@@ -27,7 +27,8 @@
 from .ui.stdfViewer_mergeUI import Ui_mergeDialog
 from .customizedQtClass import *
 from .SharedSrc import *
-from .theme import style_merge_dialog  # fork(falbany): issue #22
+from .theme import (style_merge_dialog, style_neutral_button,
+                    style_primary_button)  # fork(falbany): issue #22
 import rust_stdf_helper
 
 from PyQt5.QtWidgets import (QFileDialog, QMessageBox, QHeaderView, 
@@ -67,6 +68,13 @@ class MergePanel(QDialog):
         # fork(falbany): issue #22 — the generated merge dialog QSS hardcodes
         # a light-gray tab/button background; palette-aware equivalents
         style_merge_dialog(self)
+        # fork(falbany): issue #22 — modern confirm/cancel and action buttons
+        style_primary_button(self.mergeUI.confirm)
+        style_neutral_button(self.mergeUI.cancel)
+        for btn in (self.mergeUI.addf, self.mergeUI.removef,
+                    self.mergeUI.addg, self.mergeUI.removeg,
+                    self.mergeUI.moveUp, self.mergeUI.moveDown):
+            style_neutral_button(btn)
         self.mainUI = parent
         self.box = self.mergeUI.toolBox
         self.translator = QTranslator(self)

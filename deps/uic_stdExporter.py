@@ -42,7 +42,7 @@ from PyQt5 import QtCore, QtWidgets, QtGui
 from PyQt5.QtWidgets import QAbstractItemView, QFileDialog, QMessageBox
 from PyQt5.QtCore import pyqtSignal as Signal, pyqtSlot as Slot, QTranslator
 from .temperature import format_temperature_group, temperature_sort_key  # fork(falbany) issue #30
-from .theme import style_neutral_button  # fork(falbany): issue #22
+from .theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
 
 # pyside2
 # from PySide2 import QtCore, QtWidgets
@@ -1540,15 +1540,8 @@ class stdfExporter(QtWidgets.QDialog):
         if changeToConfirm:
             # in site page, change to Confirm
             # change the next button to Confirm
-            self.exportUI.nextBtn.setStyleSheet("QPushButton {\n"
-            "color: white;\n"
-            "background-color: rgb(0, 120, 0); \n"
-            "border: 1px solid rgb(0, 120, 0); \n"
-            "border-radius: 5px;}\n"
-            "\n"
-            "QPushButton:pressed {\n"
-            "background-color: rgb(0, 50, 0); \n"
-            "border: 1px solid rgb(0, 50, 0);}")
+            # fork(falbany): issue #22 — modern accessible green accent
+            style_primary_button(self.exportUI.nextBtn)
             self.exportUI.nextBtn.setText(self.tr("Confirm"))
         
         else:

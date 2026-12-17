@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Modern theme styling** (#22): both Light and Dark use refined slate-tinted
+  surfaces with WCAG-readable text, rounded buttons/inputs/tabs/group boxes,
+  a underlined tab bar, modern table headers and rounded scrollbars, all driven
+  by palette roles so live theme switches restyle open windows and dialogs.
 - **Wafer map legends count distinct dies, matching the export** (issue #20):
   the GUI map legend used to count one entry per DUT measurement, so a die
   re-measured within one file (reprobe with new PART_IDs) inflated the counts

@@ -32,6 +32,7 @@ from PyQt5.QtCore import (QTranslator, QThread,
                           pyqtSlot as Slot)
 from .ui.stdfViewer_convertUI import Ui_ConvertUI
 from .SharedSrc import FILE_FILTER, showCompleteMessage
+from .theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
 
 class flags:
     stop = False
@@ -58,6 +59,9 @@ class StdfConverter(QDialog):
         self.convertUI = Ui_ConvertUI()
         self.convertUI.setupUi(self)
         self.convertUI.progressBar.setMaximum(100)
+        # fork(falbany): issue #22 — modern confirm/cancel actions
+        style_primary_button(self.convertUI.start)
+        style_neutral_button(self.convertUI.cancel)
         
         self.convertUI.start.clicked.connect(self.convert)
         self.convertUI.cancel.clicked.connect(self.cancel)

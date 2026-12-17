@@ -40,7 +40,7 @@ from deps.temperature import (  # fork(falbany): issue #30 — shared grammar
     temperature_sort_key,
 )
 from deps.app_version import currentVersion, isNewer, latestRelease  # fork(falbany): NG#3 — the git tag is the version's only source
-from deps.theme import apply_saved_theme, style_toolbox  # fork(falbany): issue #22 — light/dark theme selection
+from deps.theme import (apply_saved_theme, style_main_window, style_toolbox)  # fork(falbany): issue #22 — light/dark theme selection
 from deps.customizedQtClass import *
 from deps.ChartWidgets import *
 from deps.StdLoader import StdfLoader
@@ -216,6 +216,10 @@ class MyWindow(QtWidgets.QMainWindow):
         # fork(falbany): issue #22 — the generated infoBox tabs hardcode a
         # light-gray background that glares in dark mode; palette-aware tabs
         style_toolbox(self.ui.infoBox)
+        # fork(falbany): issue #22 — modern scrollbars/rows + rounded tabs
+        style_main_window(self)
+        self.ui.tabControl.setTabShape(QtWidgets.QTabWidget.Rounded)
+        self.ui.site_head_selection.setTabShape(QtWidgets.QTabWidget.Rounded)
         # whether the load currently running (or the last one) got a database
         self._dbProduced = False
         # whether a load is running right now
