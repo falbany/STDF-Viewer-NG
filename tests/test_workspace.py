@@ -70,6 +70,11 @@ class TestDocks:
         assert ui.tabControl.count() == 7
         assert ui.tabControl.currentIndex() == 0
 
+    def test_stats_title_is_shown_once_on_the_dock(self, workspace_window):
+        _, ui, workspace = workspace_window
+        assert workspace.stats_dock.windowTitle() == "Test Statistics"
+        assert ui.groupBox_stats.title() == ""
+
     def test_default_layout_and_features(self, workspace_window):
         window, _, workspace = workspace_window
         assert window.dockWidgetArea(workspace.selection_dock) == QtCore.Qt.LeftDockWidgetArea
@@ -140,7 +145,11 @@ class TestViewMenu:
         assert workspace.selection_action.text() == "T:Selection"
         assert workspace.stats_dock.windowTitle() == "T:Test Statistics"
         assert workspace.stats_action.text() == "T:Test Statistics"
+        assert ui.groupBox_stats.title() == ""
         assert workspace.reset_action.text() == "T:Reset Layout"
+        workspace.retranslate()  # repeated call must not lose the title
+        assert workspace.stats_dock.windowTitle() == "T:Test Statistics"
+        assert ui.groupBox_stats.title() == ""
 
 
 class TestWorkspaceConfig:

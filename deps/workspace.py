@@ -58,7 +58,8 @@ class Workspace:
 
         self.selection_dock = QtWidgets.QDockWidget(window.tr("Selection"), window)
         self.selection_dock.setObjectName(SELECTION_DOCK_OBJECT_NAME)
-        self.stats_dock = QtWidgets.QDockWidget(ui.groupBox_stats.title(), window)
+        self._stats_title = ui.groupBox_stats.title() or "Test Statistics"
+        self.stats_dock = QtWidgets.QDockWidget(self._stats_title, window)
         self.stats_dock.setObjectName(STATS_DOCK_OBJECT_NAME)
 
         features = (
@@ -74,6 +75,9 @@ class Workspace:
         # widget: setCentralWidget deletes the old splitters container.
         self.selection_dock.setWidget(ui.Selection_splitter)
         self.stats_dock.setWidget(ui.groupBox_stats)
+        # The dock title bar already names the panel; showing the group box
+        # title too would repeat "Test Statistics" immediately below it.
+        ui.groupBox_stats.setTitle("")
 
         ui.tabControl.setParent(None)
         window.setCentralWidget(ui.tabControl)
@@ -152,9 +156,13 @@ class Workspace:
         selection_title = window.tr("Selection")
         self.selection_dock.setWindowTitle(selection_title)
         self.selection_action.setText(selection_title)
-        stats_title = window.ui.groupBox_stats.title()
+        # ui.retranslateUi() writes the new translated title into the group
+        # box first; move it to the dock title bar and clear the duplicate.
+        stats_title = window.ui.groupBox_stats.title() or self._stats_title
+        self._stats_title = stats_title
         self.stats_dock.setWindowTitle(stats_title)
         self.stats_action.setText(stats_title)
+        window.ui.groupBox_stats.setTitle("")
         self.reset_action.setText(window.tr("Reset Layout"))
 
 
