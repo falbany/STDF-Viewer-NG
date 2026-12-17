@@ -357,3 +357,26 @@ class TestChartsStayLight:
         apply_theme(qapp, "Dark")
         assert pg.getConfigOption("background") == "w"
         apply_theme(qapp, "Light")  # restore
+
+
+# ---------------------------------------------------------------------------
+# Startup wiring (source contract — run() cannot be executed in tests)
+# ---------------------------------------------------------------------------
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class TestStartupWiring:
+    def test_run_applies_the_saved_theme_after_fusion(self):
+        source = (ROOT / "STDF-Viewer.py").read_text(encoding="utf-8")
+        assert "apply_saved_theme(app)" in source
+        fusion = source.index("app.setStyle('Fusion')")
+        apply = source.index("apply_saved_theme(app)")
+        assert fusion < apply  # theme applied once the style is set
+
+    def test_run_loads_the_config_before_applying_the_theme(self):
+        # the saved theme needs the config loaded first — MyWindow.__init__
+        # loads it later, so run() must load it itself (idempotent re-read)
+        source = (ROOT / "STDF-Viewer.py").read_text(encoding="utf-8")
+        run_body = source.split("def run():")[1]
+        assert run_body.index("loadConfigFile()") < run_body.index("apply_saved_theme(app)")

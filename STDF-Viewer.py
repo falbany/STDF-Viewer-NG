@@ -40,6 +40,7 @@ from deps.temperature import (  # fork(falbany): issue #30 — shared grammar
     temperature_sort_key,
 )
 from deps.app_version import currentVersion, isNewer, latestRelease  # fork(falbany): NG#3 — the git tag is the version's only source
+from deps.theme import apply_saved_theme  # fork(falbany): issue #22 — light/dark theme selection
 from deps.customizedQtClass import *
 from deps.ChartWidgets import *
 from deps.StdLoader import StdfLoader
@@ -2695,6 +2696,10 @@ def run():
         sys.exit(0)
     
     app.setStyle('Fusion')
+    # fork(falbany): issue #22 — load the config first so the saved theme
+    # applies at startup (MyWindow.__init__ loads it again later; idempotent)
+    loadConfigFile()
+    apply_saved_theme(app)
     app.setAttribute(Qt.ApplicationAttribute.AA_UseHighDpiPixmaps)
     app.setWindowIcon(getIcon("App"))
     window = MyWindow()
