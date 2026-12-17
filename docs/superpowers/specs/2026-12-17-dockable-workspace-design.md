@@ -31,7 +31,7 @@ untouched.
   adapter, no change to `currentIndex()` logic).
 - Preserve today's default visual structure: selection sidebar on the left,
   `tabControl` filling the central region, Test Statistics below it.
-- Add a **View** menu with checkable toggles for Selection and Test Statistics,
+- Add a **View** menu with checkable toggles for Filters and Test Statistics,
   plus **Reset Layout**, so closed/off-screen panels can always be recovered.
 - Persist dock layout with `QMainWindow.saveState()` / `restoreState()` in the
   existing TOML config, with invalid/empty state falling back to the default
@@ -99,7 +99,7 @@ dock titles after `self.ui.retranslateUi(self)`. Shutdown captures
 
 ### Docks and default layout
 
-- **Selection dock:** wraps `Selection_splitter`, title "Selection" (translated
+- **Selection dock:** wraps `Selection_splitter`, title "Filters" (translated
   via existing labels/retranslation), stable object name e.g. `dockSelection`.
   Features: closable, movable, floatable. Default area:
   `LeftDockWidgetArea`.
@@ -119,7 +119,7 @@ dock titles after `self.ui.retranslateUi(self)`. Shutdown captures
 ### View menu
 
 - Add a **View** menu to the main window with checkable show/hide toggles for
-  **Selection** and **Test Statistics**, synced with dock visibility (including
+  **Filters** and **Test Statistics**, synced with dock visibility (including
   closing via the dock's X button).
 - Include **Reset Layout**, which restores the default dock areas/visibility
   and clears saved layout state. This is a small safety net if a panel is

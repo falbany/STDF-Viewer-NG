@@ -56,7 +56,8 @@ class Workspace:
         self.window = window
         ui = window.ui
 
-        self.selection_dock = QtWidgets.QDockWidget(window.tr("Selection"), window)
+        self._selection_title = window.tr("Filters")
+        self.selection_dock = QtWidgets.QDockWidget(self._selection_title, window)
         self.selection_dock.setObjectName(SELECTION_DOCK_OBJECT_NAME)
         self._stats_title = ui.groupBox_stats.title() or "Test Statistics"
         self.stats_dock = QtWidgets.QDockWidget(self._stats_title, window)
@@ -93,7 +94,7 @@ class Workspace:
         window = self.window
         self.view_menu = window.menuBar().addMenu(window.tr("View"))
 
-        self.selection_action = QtWidgets.QAction(window.tr("Selection"), window)
+        self.selection_action = QtWidgets.QAction(self._selection_title, window)
         self.selection_action.setCheckable(True)
         self.stats_action = QtWidgets.QAction(self.stats_dock.windowTitle(), window)
         self.stats_action.setCheckable(True)
@@ -153,9 +154,9 @@ class Workspace:
         """Refresh menu and dock labels after a language change."""
         window = self.window
         self.view_menu.setTitle(window.tr("View"))
-        selection_title = window.tr("Selection")
-        self.selection_dock.setWindowTitle(selection_title)
-        self.selection_action.setText(selection_title)
+        self._selection_title = window.tr("Filters")
+        self.selection_dock.setWindowTitle(self._selection_title)
+        self.selection_action.setText(self._selection_title)
         # ui.retranslateUi() writes the new translated title into the group
         # box first; move it to the dock title bar and clear the duplicate.
         stats_title = window.ui.groupBox_stats.title() or self._stats_title

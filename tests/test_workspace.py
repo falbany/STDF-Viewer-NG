@@ -95,6 +95,8 @@ class TestViewMenu:
         window, _, workspace = workspace_window
         assert workspace.view_menu.title() == "View"
         assert window.menuBar().actions()[0].menu() is workspace.view_menu
+        assert workspace.selection_dock.windowTitle() == "Filters"
+        assert workspace.selection_action.text() == "Filters"
         assert workspace.selection_action.isCheckable()
         assert workspace.stats_action.isCheckable()
         assert not workspace.reset_action.isCheckable()
@@ -141,8 +143,8 @@ class TestViewMenu:
         ui.groupBox_stats.setTitle("T:Test Statistics")
         workspace.retranslate()
         assert workspace.view_menu.title() == "T:View"
-        assert workspace.selection_dock.windowTitle() == "T:Selection"
-        assert workspace.selection_action.text() == "T:Selection"
+        assert workspace.selection_dock.windowTitle() == "T:Filters"
+        assert workspace.selection_action.text() == "T:Filters"
         assert workspace.stats_dock.windowTitle() == "T:Test Statistics"
         assert workspace.stats_action.text() == "T:Test Statistics"
         assert ui.groupBox_stats.title() == ""
