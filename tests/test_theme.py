@@ -1,0 +1,249 @@
+"""Tests for issue #22 — light/dark theme selection.
+
+Covers the theme module (`deps/theme.py`): the Material dark palette,
+apply/restore, the per-platform Auto resolution, the saved-theme helper and
+the chart-background invariance. Later tasks append the config field, the
+Settings combo, the startup wiring, the frame cleanup and the changelog.
+
+Spec: docs/superpowers/specs/2026-12-17-theme-selection-design.md
+"""
+
+import os
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PyQt5 import QtGui, QtWidgets
+
+from deps.theme import (
+    ACCENT,
+    DARK_BASE,
+    DARK_BUTTON,
+    DARK_DISABLED,
+    DARK_TEXT,
+    DARK_WINDOW,
+    THEME_MODES,
+    apply_saved_theme,
+    apply_theme,
+    build_dark_palette,
+    resolve_system_mode,
+)
+
+
+@pytest.fixture()
+def qapp():
+    app = QtWidgets.QApplication.instance()
+    if app is None:
+        app = QtWidgets.QApplication([])
+    return app
+
+
+# ---------------------------------------------------------------------------
+# Palette
+# ---------------------------------------------------------------------------
+
+
+class TestDarkPalette:
+    def test_material_dark_colors(self, qapp):
+        p = build_dark_palette()
+        assert p.color(QtGui.QPalette.Window).name() == "#121212"
+        assert p.color(QtGui.QPalette.Base).name() == "#1e1e1e"
+        assert p.color(QtGui.QPalette.Button).name() == "#2c2c2c"
+        assert p.color(QtGui.QPalette.WindowText).name() == "#e1e1e1"
+        assert p.color(QtGui.QPalette.Text).name() == "#e1e1e1"
+        assert p.color(QtGui.QPalette.Highlight).name() == "#009deb"
+        assert p.color(QtGui.QPalette.HighlightedText).name() == "#ffffff"
+        assert p.color(QtGui.QPalette.Disabled, QtGui.QPalette.WindowText).name() == "#7a7a7a"
+
+    def test_constants_match_the_spec(self):
+        assert THEME_MODES == ("Light", "Dark", "Auto")
+        assert DARK_WINDOW == "#121212"
+        assert DARK_BASE == "#1E1E1E"
+        assert DARK_BUTTON == "#2C2C2C"
+        assert DARK_TEXT == "#E1E1E1"
+        assert DARK_DISABLED == "#7A7A7A"
+        assert ACCENT == "#009DEB"
+
+
+# ---------------------------------------------------------------------------
+# apply_theme
+# ---------------------------------------------------------------------------
+
+
+class TestApplyTheme:
+    def test_dark_applies_dark_palette(self, qapp):
+        apply_theme(qapp, "Dark")
+        assert qapp.palette().color(QtGui.QPalette.Window).name() == "#121212"
+        apply_theme(qapp, "Light")  # restore for the tests that follow
+
+    def test_light_restores_standard_palette(self, qapp):
+        standard = qapp.style().standardPalette()
+        apply_theme(qapp, "Dark")
+        apply_theme(qapp, "Light")
+        assert qapp.palette().color(QtGui.QPalette.Window) == standard.color(QtGui.QPalette.Window)
+
+    def test_unknown_mode_restores_light(self, qapp):
+        standard = qapp.style().standardPalette()
+        apply_theme(qapp, "Dark")
+        apply_theme(qapp, "Neon")
+        assert qapp.palette().color(QtGui.QPalette.Window) == standard.color(QtGui.QPalette.Window)
+
+
+# ---------------------------------------------------------------------------
+# resolve_system_mode (Auto)
+# ---------------------------------------------------------------------------
+
+
+class _FakeKey:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def Close(self):
+        pass
+
+
+class _FakeWinreg:
+    HKEY_CURRENT_USER = 0
+    value = 1  # AppsUseLightTheme = 1 → light
+
+    def OpenKey(self, *args, **kwargs):
+        return _FakeKey()
+
+    def QueryValueEx(self, key, name):
+        return (self.value, 4)  # REG_DWORD
+
+
+class TestResolveSystemMode:
+    def test_windows_registry_dark(self, monkeypatch):
+        import deps.theme as theme_mod
+
+        monkeypatch.setattr(sys, "platform", "win32")
+        dark = _FakeWinreg()
+        dark.value = 0  # AppsUseLightTheme = 0 → dark
+        monkeypatch.setattr(theme_mod, "winreg", dark, raising=False)
+        assert resolve_system_mode() == "Dark"
+
+    def test_windows_registry_light(self, monkeypatch):
+        import deps.theme as theme_mod
+
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr(theme_mod, "winreg", _FakeWinreg(), raising=False)
+        assert resolve_system_mode() == "Light"
+
+    def test_macos_defaults(self, monkeypatch):
+        import deps.theme as theme_mod
+
+        monkeypatch.setattr(sys, "platform", "darwin")
+        monkeypatch.setattr(
+            theme_mod.subprocess, "run",
+            lambda cmd, **kw: types.SimpleNamespace(returncode=0, stdout="Dark\n"),
+        )
+        assert resolve_system_mode() == "Dark"
+        monkeypatch.setattr(
+            theme_mod.subprocess, "run",
+            lambda cmd, **kw: types.SimpleNamespace(returncode=1, stdout=""),
+        )
+        assert resolve_system_mode() == "Light"
+
+    def test_linux_gsettings(self, monkeypatch):
+        import deps.theme as theme_mod
+
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setattr(
+            theme_mod.subprocess, "run",
+            lambda cmd, **kw: types.SimpleNamespace(returncode=0, stdout="'prefer-dark'\n"),
+        )
+        assert resolve_system_mode() == "Dark"
+        monkeypatch.setattr(
+            theme_mod.subprocess, "run",
+            lambda cmd, **kw: types.SimpleNamespace(returncode=0, stdout="'prefer-light'\n"),
+        )
+        assert resolve_system_mode() == "Light"
+
+    def test_query_failure_falls_back_to_light(self, monkeypatch):
+        import deps.theme as theme_mod
+
+        class Boom:
+            HKEY_CURRENT_USER = 0
+
+            def OpenKey(self, *args, **kwargs):
+                raise OSError("registry locked")
+
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr(theme_mod, "winreg", Boom, raising=False)
+        assert resolve_system_mode() == "Light"
+        monkeypatch.setattr(sys, "platform", "sunos")
+        assert resolve_system_mode() == "Light"
+
+
+# ---------------------------------------------------------------------------
+# apply_saved_theme
+# ---------------------------------------------------------------------------
+
+
+class TestApplySavedTheme:
+    def test_auto_resolves_system_mode(self, qapp, monkeypatch):
+        import deps.theme as theme_mod
+
+        monkeypatch.setattr(
+            theme_mod, "getSetting",
+            lambda: types.SimpleNamespace(gen=types.SimpleNamespace(theme="Auto")),
+        )
+        monkeypatch.setattr(theme_mod, "resolve_system_mode", lambda: "Dark")
+        apply_saved_theme(qapp)
+        assert qapp.palette().color(QtGui.QPalette.Window).name() == "#121212"
+        apply_theme(qapp, "Light")  # restore
+
+    def test_explicit_dark_skips_resolution(self, qapp, monkeypatch):
+        import deps.theme as theme_mod
+
+        monkeypatch.setattr(
+            theme_mod, "getSetting",
+            lambda: types.SimpleNamespace(gen=types.SimpleNamespace(theme="Dark")),
+        )
+
+        def boom():
+            raise AssertionError("resolve_system_mode must not be called")
+
+        monkeypatch.setattr(theme_mod, "resolve_system_mode", boom)
+        apply_saved_theme(qapp)
+        assert qapp.palette().color(QtGui.QPalette.Window).name() == "#121212"
+        apply_theme(qapp, "Light")  # restore
+
+    def test_light_keeps_light(self, qapp, monkeypatch):
+        import deps.theme as theme_mod
+
+        standard = qapp.style().standardPalette()
+        monkeypatch.setattr(
+            theme_mod, "getSetting",
+            lambda: types.SimpleNamespace(gen=types.SimpleNamespace(theme="Light")),
+        )
+        monkeypatch.setattr(
+            theme_mod, "resolve_system_mode",
+            lambda: (_ for _ in ()).throw(AssertionError("must not resolve")),
+        )
+        apply_saved_theme(qapp)
+        assert qapp.palette().color(QtGui.QPalette.Window) == standard.color(QtGui.QPalette.Window)
+
+
+# ---------------------------------------------------------------------------
+# Charts stay light
+# ---------------------------------------------------------------------------
+
+
+class TestChartsStayLight:
+    def test_pyqtgraph_background_stays_white_after_dark_apply(self, qapp):
+        import deps.ChartWidgets  # noqa: F401 — sets the global pg options on import
+
+        import pyqtgraph as pg
+
+        apply_theme(qapp, "Dark")
+        assert pg.getConfigOption("background") == "w"
+        apply_theme(qapp, "Light")  # restore
