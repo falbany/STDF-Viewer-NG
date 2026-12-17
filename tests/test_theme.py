@@ -380,3 +380,18 @@ class TestStartupWiring:
         source = (ROOT / "STDF-Viewer.py").read_text(encoding="utf-8")
         run_body = source.split("def run():")[1]
         assert run_body.index("loadConfigFile()") < run_body.index("apply_saved_theme(app)")
+
+
+# ---------------------------------------------------------------------------
+# Settings frame dark-mode cleanup
+# ---------------------------------------------------------------------------
+
+
+class TestSettingsFrameDarkCleanup:
+    def test_frame_qss_has_no_hardcoded_light_gray(self, qapp):
+        from deps.uic_stdSettings import stdfSettings
+
+        dlg = stdfSettings()
+        qss = dlg.settingsUI.frame.styleSheet()
+        assert "#BEBDBF" not in qss
+        assert "#009DEB" in qss  # the checked/pressed accent survives

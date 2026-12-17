@@ -227,6 +227,16 @@ class stdfSettings(QtWidgets.QDialog):
         )
         self.settingsUI.gridLayout.addWidget(self.settingsUI.label_theme, 7, 0, 1, 1)
         self.settingsUI.gridLayout.addWidget(self.settingsUI.themeComboBox, 7, 1, 1, 1)
+        # fork(falbany): issue #22 — palette-aware nav buttons. The generated
+        # UI hardcodes a light-gray (#BEBDBF) background that would glare in
+        # dark mode; the normal state now follows the active palette and the
+        # checked/pressed state keeps the app's blue accent.
+        self.settingsUI.frame.setStyleSheet(
+            "QPushButton { color: palette(text); background-color: transparent;"
+            " border-radius: 5px; padding-left: 10px; padding-right: 10px; }"
+            " QPushButton:pressed, QPushButton:checked {"
+            " color: white; background-color: #009DEB;"
+            " border: 1px solid rgb(0, 50, 0); }")
 
 
     def initWithParentParams(self):
