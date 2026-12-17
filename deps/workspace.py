@@ -46,6 +46,39 @@ class Workspace:
         ui.tabControl.setParent(None)
         window.setCentralWidget(ui.tabControl)
 
+        self._build_view_menu()
+        self._apply_default_layout()
+
+    def _build_view_menu(self) -> None:
+        window = self.window
+        self.view_menu = window.menuBar().addMenu(window.tr("View"))
+
+        self.selection_action = QtWidgets.QAction(window.tr("Selection"), window)
+        self.selection_action.setCheckable(True)
+        self.stats_action = QtWidgets.QAction(self.stats_dock.windowTitle(), window)
+        self.stats_action.setCheckable(True)
+
+        for action, dock in (
+            (self.selection_action, self.selection_dock),
+            (self.stats_action, self.stats_dock),
+        ):
+            action.triggered.connect(dock.setVisible)
+            dock.visibilityChanged.connect(action.setChecked)
+
+        self.reset_action = QtWidgets.QAction(window.tr("Reset Layout"), window)
+        self.reset_action.triggered.connect(self.reset_layout)
+
+        self.view_menu.addAction(self.selection_action)
+        self.view_menu.addAction(self.stats_action)
+        self.view_menu.addSeparator()
+        self.view_menu.addAction(self.reset_action)
+
+    def _sync_actions(self) -> None:
+        self.selection_action.setChecked(not self.selection_dock.isHidden())
+        self.stats_action.setChecked(not self.stats_dock.isHidden())
+
+    def _apply_default_layout(self) -> None:
+        window = self.window
         window.addDockWidget(QtCore.Qt.LeftDockWidgetArea, self.selection_dock)
         window.addDockWidget(QtCore.Qt.BottomDockWidgetArea, self.stats_dock)
         window.setCorner(QtCore.Qt.BottomLeftCorner, QtCore.Qt.LeftDockWidgetArea)
@@ -56,6 +89,27 @@ class Workspace:
         window.resizeDocks(
             [self.stats_dock], [DEFAULT_STATS_HEIGHT], QtCore.Qt.Vertical
         )
+        self.selection_dock.show()
+        self.stats_dock.show()
+        self._sync_actions()
+
+    def reset_layout(self) -> None:
+        """Restore the default dock areas and visibility."""
+        for dock in (self.selection_dock, self.stats_dock):
+            dock.setFloating(False)
+        self._apply_default_layout()
+
+    def retranslate(self) -> None:
+        """Refresh menu and dock labels after a language change."""
+        window = self.window
+        self.view_menu.setTitle(window.tr("View"))
+        selection_title = window.tr("Selection")
+        self.selection_dock.setWindowTitle(selection_title)
+        self.selection_action.setText(selection_title)
+        stats_title = window.ui.groupBox_stats.title()
+        self.stats_dock.setWindowTitle(stats_title)
+        self.stats_action.setText(stats_title)
+        self.reset_action.setText(window.tr("Reset Layout"))
 
 
 def install_workspace(window: QtWidgets.QMainWindow) -> Workspace:
