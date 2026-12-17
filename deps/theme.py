@@ -90,10 +90,15 @@ SCROLLBAR_QSS = (
     "QScrollBar::add-page, QScrollBar::sub-page { background: none; }"
 )
 
+# fork(falbany): issue #22 — the QToolBox tab button height is fixed by the
+# style at font-metrics height + 8px, so a 7px vertical padding (+ 1px border
+# each side) left a content area 8px SHORTER than the text and clipped the
+# bottom of the glyphs on real font rendering. A 2px vertical padding keeps
+# the content area at fm + 2px, so the full text fits at every font size.
 TOOLBOX_TAB_QSS = (
     "QToolBox::tab { background: palette(button); color: palette(button-text);"
     " border: 1px solid palette(mid); border-radius: 6px;"
-    " padding: 7px 10px; margin: 2px 0; }"
+    " padding: 2px 10px; margin: 2px 0; }"
     " QToolBox::tab:selected { background: palette(highlight);"
     " color: palette(highlighted-text); border-color: palette(highlight); }"
     " QToolBox::tab:hover:!selected { background: palette(midlight); }"

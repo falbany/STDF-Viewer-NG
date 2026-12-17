@@ -67,6 +67,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hand-rolled height (`50 + rows × (checkbox + 7)`) that overshot their content.
   They now hug their natural height (title + grid + margins), so the checkboxes sit
   tight inside the box at every row count.
+- The **Detailed Info `QToolBox` tabs no longer clip their text** (#22): the tab
+  button height is fixed by the style at font-metrics height + 8px, so the previous
+  7px vertical padding left a content area 8px shorter than the text and cut off the
+  bottom of the glyphs on real font rendering. The vertical padding is now 2px, which
+  keeps the full text visible at every font size and DPI.
 
 ## [0.0.1] - 2026-12-15
 
