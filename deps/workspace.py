@@ -12,7 +12,7 @@ from __future__ import annotations
 import base64
 import binascii
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt5 import QtCore, QtGui, QtWidgets
 
 from deps.SharedSrc import convert2QIcon, getSetting
 
@@ -20,12 +20,27 @@ SELECTION_DOCK_OBJECT_NAME = "dockSelection"
 STATS_DOCK_OBJECT_NAME = "dockTestStatistics"
 DEFAULT_SIDEBAR_WIDTH = 340
 DEFAULT_STATS_HEIGHT = 166
+FILTERS_SHORTCUT = "Ctrl+Shift+F"
+STATS_SHORTCUT = "Ctrl+Shift+T"
+RESET_LAYOUT_SHORTCUT = "Ctrl+Shift+R"
 
 _VIEW_ICON_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 <rect x="4" y="8" width="56" height="48" rx="8" fill="none" stroke="#009DEB" stroke-width="4"/>
 <rect x="10" y="16" width="16" height="32" rx="3" fill="#009DEB"/>
 <rect x="30" y="16" width="24" height="16" rx="3" fill="#8BA3BD"/>
 <rect x="30" y="36" width="24" height="12" rx="3" fill="#26D97A"/>
+</svg>"""
+_FILTER_ICON_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<path d="M8 12h48L38 34v18l-12 6V34z" fill="#009DEB"/>
+</svg>"""
+_STATS_ICON_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<rect x="8" y="10" width="48" height="44" rx="6" fill="none" stroke="#009DEB" stroke-width="4"/>
+<path d="M12 24h40M22 24v26M42 24v26M12 38h40" stroke="#8BA3BD" stroke-width="3"/>
+<rect x="12" y="14" width="40" height="7" rx="3" fill="#26D97A"/>
+</svg>"""
+_RESET_ICON_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<path d="M50 32a18 18 0 1 1-5.3-12.7" fill="none" stroke="#009DEB" stroke-width="6" stroke-linecap="round"/>
+<path d="M50 12v14H36" fill="none" stroke="#009DEB" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>"""
 
 
@@ -103,8 +118,18 @@ class Workspace:
 
         self.selection_action = QtWidgets.QAction(self._selection_title, window)
         self.selection_action.setCheckable(True)
+        self.selection_action.setIcon(convert2QIcon(_FILTER_ICON_SVG))
+        self.selection_action.setShortcut(QtGui.QKeySequence(FILTERS_SHORTCUT))
+        self.selection_action.setToolTip(
+            window.tr("Show or hide the Filters panel")
+        )
         self.stats_action = QtWidgets.QAction(self.stats_dock.windowTitle(), window)
         self.stats_action.setCheckable(True)
+        self.stats_action.setIcon(convert2QIcon(_STATS_ICON_SVG))
+        self.stats_action.setShortcut(QtGui.QKeySequence(STATS_SHORTCUT))
+        self.stats_action.setToolTip(
+            window.tr("Show or hide the Test Statistics panel")
+        )
 
         for action, dock in (
             (self.selection_action, self.selection_dock),
@@ -114,7 +139,17 @@ class Workspace:
             dock.visibilityChanged.connect(action.setChecked)
 
         self.reset_action = QtWidgets.QAction(window.tr("Reset Layout"), window)
+        self.reset_action.setIcon(convert2QIcon(_RESET_ICON_SVG))
+        self.reset_action.setShortcut(QtGui.QKeySequence(RESET_LAYOUT_SHORTCUT))
+        self.reset_action.setToolTip(
+            window.tr("Restore the default panel layout")
+        )
         self.reset_action.triggered.connect(self.reset_layout)
+
+        # Register the shortcuts on the window itself; the menu only lives in
+        # a tool button's drop-down, so its actions alone may not be active.
+        for action in (self.selection_action, self.stats_action, self.reset_action):
+            window.addAction(action)
 
         self.view_menu.addAction(self.selection_action)
         self.view_menu.addAction(self.stats_action)
@@ -182,14 +217,21 @@ class Workspace:
         self._selection_title = window.tr("Filters")
         self.selection_dock.setWindowTitle(self._selection_title)
         self.selection_action.setText(self._selection_title)
+        self.selection_action.setToolTip(window.tr("Show or hide the Filters panel"))
         # ui.retranslateUi() writes the new translated title into the group
         # box first; move it to the dock title bar and clear the duplicate.
         stats_title = window.ui.groupBox_stats.title() or self._stats_title
         self._stats_title = stats_title
         self.stats_dock.setWindowTitle(stats_title)
         self.stats_action.setText(stats_title)
+        self.stats_action.setToolTip(
+            window.tr("Show or hide the Test Statistics panel")
+        )
         window.ui.groupBox_stats.setTitle("")
         self.reset_action.setText(window.tr("Reset Layout"))
+        self.reset_action.setToolTip(
+            window.tr("Restore the default panel layout")
+        )
 
 
 def install_workspace(window: QtWidgets.QMainWindow) -> Workspace:

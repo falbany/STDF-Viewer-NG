@@ -122,6 +122,8 @@ dock titles after `self.ui.retranslateUi(self)`. Shutdown captures
   with checkable show/hide toggles for
   **Filters** and **Test Statistics**, synced with dock visibility (including
   closing via the dock's X button).
+- Actions carry icons and tooltips; shortcuts are `Ctrl+Shift+F` (Filters),
+  `Ctrl+Shift+T` (Test Statistics) and `Ctrl+Shift+R` (Reset Layout).
 - Include **Reset Layout**, which restores the default dock areas/visibility
   and clears saved layout state. This is a small safety net if a panel is
   floating off-screen.

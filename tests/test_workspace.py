@@ -12,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 import tomlkit
-from PyQt5 import QtCore, QtWidgets
+from PyQt5 import QtCore, QtTest, QtWidgets
 
 import deps.workspace as workspace_mod
 from deps.SharedSrc import SettingParams
@@ -20,8 +20,11 @@ from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
 from deps.workspace import (
     DEFAULT_SIDEBAR_WIDTH,
     DEFAULT_STATS_HEIGHT,
+    FILTERS_SHORTCUT,
+    RESET_LAYOUT_SHORTCUT,
     SELECTION_DOCK_OBJECT_NAME,
     STATS_DOCK_OBJECT_NAME,
+    STATS_SHORTCUT,
     Workspace,
     decode_layout_state,
     encode_layout_state,
@@ -105,6 +108,15 @@ class TestViewMenu:
         assert workspace.selection_action.isCheckable()
         assert workspace.stats_action.isCheckable()
         assert not workspace.reset_action.isCheckable()
+        for action, shortcut in (
+            (workspace.selection_action, FILTERS_SHORTCUT),
+            (workspace.stats_action, STATS_SHORTCUT),
+            (workspace.reset_action, RESET_LAYOUT_SHORTCUT),
+        ):
+            assert action.shortcut().toString() == shortcut
+            assert not action.icon().isNull()
+            assert action.toolTip()
+            assert action in window.actions()
         assert workspace.selection_action.isChecked()
         assert workspace.stats_action.isChecked()
         workspace.selection_action.trigger()
@@ -115,6 +127,20 @@ class TestViewMenu:
         qapp.processEvents()
         assert workspace.selection_dock.isVisible()
         assert workspace.selection_action.isChecked()
+
+    def test_shortcuts_toggle_and_reset_panels(self, workspace_window, qapp):
+        window, _, workspace = workspace_window
+        modifiers = QtCore.Qt.ControlModifier | QtCore.Qt.ShiftModifier
+        QtTest.QTest.keyClick(window, QtCore.Qt.Key_F, modifiers)
+        qapp.processEvents()
+        assert not workspace.selection_dock.isVisible()
+        QtTest.QTest.keyClick(window, QtCore.Qt.Key_T, modifiers)
+        qapp.processEvents()
+        assert not workspace.stats_dock.isVisible()
+        QtTest.QTest.keyClick(window, QtCore.Qt.Key_R, modifiers)
+        qapp.processEvents()
+        assert workspace.selection_dock.isVisible()
+        assert workspace.stats_dock.isVisible()
 
     def test_closing_dock_unchecks_action(self, workspace_window, qapp):
         window, _, workspace = workspace_window
@@ -155,6 +181,9 @@ class TestViewMenu:
         assert workspace.stats_action.text() == "T:Test Statistics"
         assert ui.groupBox_stats.title() == ""
         assert workspace.reset_action.text() == "T:Reset Layout"
+        assert workspace.selection_action.toolTip() == "T:Show or hide the Filters panel"
+        assert workspace.stats_action.toolTip() == "T:Show or hide the Test Statistics panel"
+        assert workspace.reset_action.toolTip() == "T:Restore the default panel layout"
         workspace.retranslate()  # repeated call must not lose the title
         assert workspace.stats_dock.windowTitle() == "T:Test Statistics"
         assert ui.groupBox_stats.title() == ""
