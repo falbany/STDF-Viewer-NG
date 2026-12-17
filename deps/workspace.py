@@ -14,12 +14,19 @@ import binascii
 
 from PyQt5 import QtCore, QtWidgets
 
-from deps.SharedSrc import getSetting
+from deps.SharedSrc import convert2QIcon, getSetting
 
 SELECTION_DOCK_OBJECT_NAME = "dockSelection"
 STATS_DOCK_OBJECT_NAME = "dockTestStatistics"
 DEFAULT_SIDEBAR_WIDTH = 340
 DEFAULT_STATS_HEIGHT = 166
+
+_VIEW_ICON_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<rect x="4" y="8" width="56" height="48" rx="8" fill="none" stroke="#009DEB" stroke-width="4"/>
+<rect x="10" y="16" width="16" height="32" rx="3" fill="#009DEB"/>
+<rect x="30" y="16" width="24" height="16" rx="3" fill="#8BA3BD"/>
+<rect x="30" y="36" width="24" height="12" rx="3" fill="#26D97A"/>
+</svg>"""
 
 
 def encode_layout_state(window: QtWidgets.QMainWindow) -> str:
@@ -119,11 +126,16 @@ class Workspace:
         self.view_button = QtWidgets.QToolButton(window)
         self.view_button.setObjectName("viewButton")
         self.view_button.setText(window.tr("View"))
+        self.view_button.setIcon(convert2QIcon(_VIEW_ICON_SVG))
+        # Match the Utility button: icon + text, no drop-down arrow.
         self.view_button.setMenu(self.view_menu)
+        self.view_button.setStyleSheet("QToolButton::menu-indicator{image:none}")
         self.view_button.setPopupMode(
             QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup
         )
-        self.view_button.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.view_button.setToolButtonStyle(
+            QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
         self.view_toolbar_action = window.ui.toolBar.addWidget(self.view_button)
 
     def _sync_actions(self) -> None:
