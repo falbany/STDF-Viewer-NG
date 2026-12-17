@@ -42,6 +42,35 @@ DARK_DISABLED = "#7A7A7A"
 ACCENT = "#009DEB"  # the application's existing blue, kept as the highlight
 DARK_LINK = "#4FC3F7"
 DARK_HIGHLIGHTED_TEXT = "#FFFFFF"
+# bevel/border roles: QPalette() starts from the style's light palette, so
+# unset roles (white Light, light-gray Mid) draw glaring outlines in dark mode
+DARK_MID = "#3A3A3A"
+DARK_MIDLIGHT = "#444444"
+DARK_DARK = "#1A1A1A"
+DARK_LIGHT = "#555555"
+DARK_SHADOW = "#0A0A0A"
+
+# Palette-aware replacements for hardcoded light QSS in the generated UI
+# (the generated files stay untouched; the fork code applies these).
+TOOLBOX_TAB_QSS = (
+    "QToolBox::tab { background: palette(button); border-radius: 3px;"
+    " color: palette(button-text); }"
+    " QToolBox::tab:selected { color: white; background: #009DEB; }"
+)
+MERGE_DIALOG_QSS = (
+    TOOLBOX_TAB_QSS +
+    " QPushButton { color: palette(button-text);"
+    " background-color: palette(button); height: 25px; border-radius: 5px; }"
+    " QPushButton:pressed { color: white; background-color: #009DEB;"
+    " border: 1px solid #009DEB; }"
+)
+NEUTRAL_BUTTON_QSS = (
+    "QPushButton { color: palette(button-text);"
+    " background-color: palette(button);"
+    " border: 1px solid palette(mid); border-radius: 5px; }"
+    " QPushButton:pressed { color: white; background-color: #009DEB;"
+    " border: 1px solid #009DEB; }"
+)
 
 
 def build_dark_palette() -> QtGui.QPalette:
@@ -52,6 +81,11 @@ def build_dark_palette() -> QtGui.QPalette:
     palette.setColor(QtGui.QPalette.AlternateBase, QtGui.QColor(DARK_BASE))
     palette.setColor(QtGui.QPalette.Button, QtGui.QColor(DARK_BUTTON))
     palette.setColor(QtGui.QPalette.ToolTipBase, QtGui.QColor(DARK_BUTTON))
+    palette.setColor(QtGui.QPalette.Mid, QtGui.QColor(DARK_MID))
+    palette.setColor(QtGui.QPalette.Midlight, QtGui.QColor(DARK_MIDLIGHT))
+    palette.setColor(QtGui.QPalette.Dark, QtGui.QColor(DARK_DARK))
+    palette.setColor(QtGui.QPalette.Light, QtGui.QColor(DARK_LIGHT))
+    palette.setColor(QtGui.QPalette.Shadow, QtGui.QColor(DARK_SHADOW))
     for role in (QtGui.QPalette.WindowText, QtGui.QPalette.Text,
                  QtGui.QPalette.ButtonText, QtGui.QPalette.ToolTipText):
         palette.setColor(role, QtGui.QColor(DARK_TEXT))
@@ -61,6 +95,23 @@ def build_dark_palette() -> QtGui.QPalette:
     palette.setColor(QtGui.QPalette.HighlightedText, QtGui.QColor(DARK_HIGHLIGHTED_TEXT))
     palette.setColor(QtGui.QPalette.Link, QtGui.QColor(DARK_LINK))
     return palette
+
+
+def _refresh_stylesheet_widgets(app) -> None:
+    """Re-polish widgets whose style comes from a stylesheet.
+
+    ``QApplication.setPalette`` alone does not reach widgets polished by a
+    stylesheet: ``QStyleSheetStyle`` caches palette references, and any
+    stylesheet-set ancestor (the main window sets one for its scrollbars)
+    blocks the application palette change for its whole subtree. Re-setting
+    the same stylesheet forces Qt to re-resolve ``palette(...)`` roles against
+    the new application palette, so a live theme switch restyles the existing
+    window and its already-created dialogs.
+    """
+    for widget in app.allWidgets():
+        qss = widget.styleSheet()
+        if qss:
+            widget.setStyleSheet(qss)
 
 
 def apply_theme(app, mode: str) -> None:
@@ -74,6 +125,22 @@ def apply_theme(app, mode: str) -> None:
         app.setPalette(build_dark_palette())
     else:
         app.setPalette(app.style().standardPalette())
+    _refresh_stylesheet_widgets(app)
+
+
+def style_toolbox(toolbox) -> None:
+    """Palette-aware QToolBox tab style (generated UI hardcodes light gray)."""
+    toolbox.setStyleSheet(TOOLBOX_TAB_QSS)
+
+
+def style_merge_dialog(dialog) -> None:
+    """Palette-aware merge dialog tab/button styles (generated QSS is light-only)."""
+    dialog.setStyleSheet(MERGE_DIALOG_QSS)
+
+
+def style_neutral_button(button) -> None:
+    """Palette-aware neutral button style for the exporter navigation."""
+    button.setStyleSheet(NEUTRAL_BUTTON_QSS)
 
 
 def _windows_mode() -> str:

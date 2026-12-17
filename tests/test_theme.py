@@ -72,6 +72,15 @@ class TestDarkPalette:
         assert DARK_DISABLED == "#7A7A7A"
         assert ACCENT == "#009DEB"
 
+    def test_bevel_roles_are_not_light_theme_leftovers(self, qapp):
+        # the default QPalette() keeps the style's light Mid/Light/Shadow
+        # roles, which draw glaring white outlines around dark widgets
+        p = build_dark_palette()
+        for role in (QtGui.QPalette.Mid, QtGui.QPalette.Midlight,
+                     QtGui.QPalette.Dark, QtGui.QPalette.Light,
+                     QtGui.QPalette.Shadow):
+            assert p.color(role).lightness() < 128
+
 
 # ---------------------------------------------------------------------------
 # apply_theme
@@ -395,6 +404,124 @@ class TestSettingsFrameDarkCleanup:
         qss = dlg.settingsUI.frame.styleSheet()
         assert "#BEBDBF" not in qss
         assert "#009DEB" in qss  # the checked/pressed accent survives
+
+    def test_precision_slider_uses_palette_roles(self, qapp):
+        from deps.uic_stdSettings import stdfSettings
+
+        dlg = stdfSettings()
+        qss = dlg.settingsUI.precisionSlider.styleSheet()
+        assert "rgb(173, 173, 173)" not in qss
+        assert "palette(mid)" in qss
+        assert "palette(button)" in qss
+
+
+# ---------------------------------------------------------------------------
+# Live switching must restyle the already-built main window (issue #22)
+# ---------------------------------------------------------------------------
+
+
+class TestRuntimeThemeSwitch:
+    def test_existing_main_window_follows_the_theme(self, qapp):
+        # the generated MainWindow carries a root stylesheet (scrollbars,
+        # list item height); QApplication.setPalette alone does not reach
+        # widgets polished by that stylesheet, which produced the patchwork
+        # Light/Dark screen after a Settings theme switch
+        from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
+
+        apply_theme(qapp, "Light")
+        win = QtWidgets.QMainWindow()
+        ui = Ui_MainWindow()
+        ui.setupUi(win)
+        win.show()
+        qapp.processEvents()
+        try:
+            apply_theme(qapp, "Dark")
+            qapp.processEvents()
+            assert ui.centralwidget.palette().color(QtGui.QPalette.Window).name() == "#121212"
+            assert ui.dataTable.palette().color(QtGui.QPalette.Base).name() == "#1e1e1e"
+            # the white chart canvases are untouched by the re-polish
+            assert ui.scrollArea_trend.styleSheet() == "background-color: white"
+        finally:
+            apply_theme(qapp, "Light")
+            qapp.processEvents()
+            win.deleteLater()
+        standard = qapp.style().standardPalette()
+        assert ui.centralwidget.palette().color(QtGui.QPalette.Window) == standard.color(QtGui.QPalette.Window)
+
+
+# ---------------------------------------------------------------------------
+# Hardcoded light QSS cleanup: infoBox tabs, merge dialog, exporter buttons
+# ---------------------------------------------------------------------------
+
+
+class TestInfoBoxDarkCleanup:
+    def test_toolbox_style_has_no_hardcoded_light_gray(self, qapp):
+        from deps.theme import style_toolbox
+
+        box = QtWidgets.QToolBox()
+        style_toolbox(box)
+        qss = box.styleSheet()
+        assert "#BEBDBF" not in qss.upper()
+        assert "#009DEB" in qss.upper()
+        assert "palette(button)" in qss
+        assert "palette(button-text)" in qss
+
+    def test_main_window_styles_the_info_box(self):
+        source = (ROOT / "STDF-Viewer.py").read_text(encoding="utf-8")
+        assert "style_toolbox(self.ui.infoBox)" in source
+
+
+class TestMergeDialogDarkCleanup:
+    def test_merge_dialog_qss_has_no_hardcoded_light_gray(self, qapp):
+        from deps.uic_stdMerge import MergePanel
+
+        dlg = MergePanel(None)
+        try:
+            qss = dlg.styleSheet()
+            assert "#BEBDBF" not in qss.upper()
+            assert "#009DEB" in qss.upper()
+            assert "palette(button)" in qss
+            assert "palette(button-text)" in qss
+        finally:
+            dlg.deleteLater()
+
+
+class TestExporterButtonsDarkCleanup:
+    def _exporter(self, qapp):
+        from deps.uic_stdExporter import stdfExporter
+
+        parent = QtWidgets.QWidget()
+        parent.data_interface = None
+        return parent, stdfExporter(parent)
+
+    def test_navigation_buttons_use_palette_roles(self, qapp):
+        parent, exporter = self._exporter(qapp)
+        try:
+            for btn in (exporter.exportUI.previousBtn, exporter.exportUI.nextBtn):
+                qss = btn.styleSheet()
+                assert "rgb(120, 120, 120)" not in qss
+                assert "palette(button)" in qss
+                assert "palette(button-text)" in qss
+        finally:
+            exporter.deleteLater()
+            parent.deleteLater()
+
+    def test_next_button_returns_to_palette_aware_style(self, qapp):
+        from deps.uic_stdExporter import ReportSelection
+
+        parent, exporter = self._exporter(qapp)
+        try:
+            exporter.getSelectedContents = lambda: [ReportSelection.Trend]
+            exporter.exportUI.stackedWidget.setCurrentIndex(0)
+            exporter.changeBtnStyle()
+            assert "palette(button)" in exporter.exportUI.nextBtn.styleSheet()
+            # the green Confirm action is an intentional accent and stays
+            exporter.getSelectedContents = lambda: [ReportSelection.FileInfo]
+            exporter.changeBtnStyle()
+            assert "rgb(0, 120, 0)" in exporter.exportUI.nextBtn.styleSheet()
+        finally:
+            exporter.deleteLater()
+            parent.deleteLater()
 
 
 # ---------------------------------------------------------------------------

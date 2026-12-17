@@ -237,6 +237,14 @@ class stdfSettings(QtWidgets.QDialog):
             " QPushButton:pressed, QPushButton:checked {"
             " color: white; background-color: #009DEB;"
             " border: 1px solid rgb(0, 50, 0); }")
+        # fork(falbany): issue #22 — the generated precision slider hardcodes a
+        # light-gray groove/handle; use palette roles so it follows the theme.
+        self.settingsUI.precisionSlider.setStyleSheet(
+            "QSlider::groove:horizontal { border: 0px; height: 6px;"
+            " background: palette(mid); margin: 2px 0; }"
+            " QSlider::handle:horizontal { background: palette(button);"
+            " border: 1px solid palette(dark); width: 18px; margin: -2px 0;"
+            " border-radius: 3px; }")
 
 
     def initWithParentParams(self):

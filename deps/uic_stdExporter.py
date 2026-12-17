@@ -42,6 +42,7 @@ from PyQt5 import QtCore, QtWidgets, QtGui
 from PyQt5.QtWidgets import QAbstractItemView, QFileDialog, QMessageBox
 from PyQt5.QtCore import pyqtSignal as Signal, pyqtSlot as Slot, QTranslator
 from .temperature import format_temperature_group, temperature_sort_key  # fork(falbany) issue #30
+from .theme import style_neutral_button  # fork(falbany): issue #22
 
 # pyside2
 # from PySide2 import QtCore, QtWidgets
@@ -931,6 +932,10 @@ class stdfExporter(QtWidgets.QDialog):
         super().__init__(parent)
         self.exportUI = Ui_exportUI()
         self.exportUI.setupUi(self)
+        # fork(falbany): issue #22 — the generated navigation buttons hardcode
+        # a light-gray QSS; palette-aware styles follow the theme instead
+        style_neutral_button(self.exportUI.previousBtn)
+        style_neutral_button(self.exportUI.nextBtn)
         # fork(falbany) issue #30: Temperature Selection group box on the
         # File/Head/Site page — one checkbox per resolved group, seeded
         # from the main window's selection at every open, Modern-only
@@ -1548,15 +1553,8 @@ class stdfExporter(QtWidgets.QDialog):
         
         else:
             # restore to Next>
-            self.exportUI.nextBtn.setStyleSheet("QPushButton {\n"
-            "color: white;\n"
-            "background-color: rgb(120, 120, 120); \n"
-            "border: 1px solid rgb(120, 120, 120); \n"
-            "border-radius: 5px;}\n"
-            "\n"
-            "QPushButton:pressed {\n"
-            "background-color: rgb(50, 50, 50); \n"
-            "border: 1px solid rgb(50, 50, 50);}")
+            # fork(falbany): issue #22 — palette-aware neutral style
+            style_neutral_button(self.exportUI.nextBtn)
             self.exportUI.nextBtn.setText(self.tr("Next >"))
     
     
