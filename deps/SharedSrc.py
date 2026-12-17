@@ -98,6 +98,17 @@ class ColorSettingConfig(BaseModel):
         return {str(k): v for k, v in v.items()}
 
 
+class WorkspaceConfig(BaseModel):
+    # fork(falbany): NG#1 — dock workspace layout state
+    layout_state: str = Field("", alias="Layout State")
+
+    @field_validator("layout_state", mode="before")
+    @classmethod
+    def validate_layout_state(cls, v):
+        # a corrupt or hand-edited config must not break startup
+        return v if isinstance(v, str) else ""
+
+
 class GeneralConfig(BaseModel):
     language: str = Field("English", alias="Language")
     font: str = Field("JetBrains Mono", alias="Font")
@@ -164,6 +175,7 @@ class SettingParams(BaseModel):
     histo: HistoPlotConfig = Field(default_factory=HistoPlotConfig, alias="Histo Plot")
     ppqq: PPQQPlotConfig = Field(default_factory=PPQQPlotConfig, alias="PP/QQ Plot")
     color: ColorSettingConfig = Field(default_factory=ColorSettingConfig, alias="Color Setting")
+    workspace: WorkspaceConfig = Field(default_factory=WorkspaceConfig, alias="Workspace")
 
     class Config:
         validate_by_name = True  # allow dumping with field names
@@ -174,6 +186,9 @@ class SettingParams(BaseModel):
         self.trend = new.trend
         self.histo = new.histo
         self.ppqq = new.ppqq
+        # fork(falbany): NG#1 — workspace layout_state is owned by the
+        # workspace module; leave self.workspace untouched so applying the
+        # Settings dialog (fresh SettingParams) does not wipe it
         # need to merge instead of replacing
         self.color.site_colors.update(new.color.site_colors)
         self.color.sbin_colors.update(new.color.sbin_colors)

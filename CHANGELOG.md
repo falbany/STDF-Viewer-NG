@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Dockable sidebar and Test Statistics panels** (#1): the selection sidebar
+  and Test Statistics table can be docked around the chart area, floated to
+  another monitor or closed, and restored from the new View drop-down in the
+  header bar (with icons, tooltips and Ctrl+Shift+F/T/R shortcuts); dock layout
+  is remembered between runs and Reset Layout restores the defaults.
 - **Light/Dark theme selection** (#22): the Settings panel offers Light, Dark
   or Auto (follow the system theme); the choice applies immediately to the
   whole application. Charts keep their light background in every theme.

@@ -41,6 +41,7 @@ from deps.temperature import (  # fork(falbany): issue #30 — shared grammar
 )
 from deps.app_version import currentVersion, isNewer, latestRelease  # fork(falbany): NG#3 — the git tag is the version's only source
 from deps.theme import (apply_saved_theme, style_main_window, style_toolbox)  # fork(falbany): issue #22 — light/dark theme selection
+from deps.workspace import install_workspace  # fork(falbany): NG#1 — dockable sidebar and Test Statistics
 from deps.customizedQtClass import *
 from deps.ChartWidgets import *
 from deps.StdLoader import StdfLoader
@@ -234,6 +235,7 @@ class MyWindow(QtWidgets.QMainWindow):
         # load fonts and config file
         loadFonts()
         loadConfigFile()
+        self.workspace = install_workspace(self)  # fork(falbany): NG#1 — docks must exist before changeLanguage
         # data_interface for processing requests by GUI 
         # and reading data from database
         self.data_interface = None
@@ -434,6 +436,7 @@ class MyWindow(QtWidgets.QMainWindow):
         # mainUI
         _app.installTranslator(self.translatorUI)
         self.ui.retranslateUi(self)
+        self.workspace.retranslate()  # fork(falbany): NG#1 — retranslate dock titles and View menu
         # loader
         _app.installTranslator(self.loader.translator)
         # exporter
@@ -650,6 +653,7 @@ class MyWindow(QtWidgets.QMainWindow):
             except Exception:
                 logger.warning("Could not checkpoint the WAL of %s", currentDB, exc_info=True)
         # save settings to file
+        self.workspace.save_layout()  # fork(falbany): NG#1 — capture dock layout before saving config
         dumpConfigFile()
         # clean generated databases; keep the current one and any sidecar left
         # behind when the checkpoint above failed
