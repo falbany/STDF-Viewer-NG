@@ -30,6 +30,7 @@ from rust_stdf_helper import TestIDType
 from PyQt5 import QtWidgets, QtGui
 from PyQt5.QtCore import QTranslator
 from .ui.stdfViewer_settingsUI import Ui_Setting
+from .theme import apply_saved_theme  # fork(falbany): issue #22 — live theme apply
 # pyside2
 # from PySide2 import QtWidgets, QtGui
 # from PySide2.QtCore import QTranslator
@@ -69,6 +70,11 @@ indexDic_testIdfy = {
                 TestIDType.TestNumberAndName: "Number + Name",
                 TestIDType.TestNumberOnly: "Number Only"}
 indexDic_testIdfy_reverse = {v:k for k, v in indexDic_testIdfy.items()}
+
+indexDic_theme = {0: "Light",
+                  1: "Dark",
+                  2: "Auto"}  # fork(falbany): issue #22
+indexDic_theme_reverse = {v:k for k, v in indexDic_theme.items()}
 
 
 class colorBtn(QtWidgets.QWidget):
@@ -205,8 +211,24 @@ class stdfSettings(QtWidgets.QDialog):
             "Example: SN0001_T25.5C is covered by the built-in grammar."
         )
         self.settingsUI.gridLayout.addWidget(self.settingsUI.lineEdit_partIdTempRegex, 6, 1, 1, 3)
-                
-        
+        # fork(falbany): issue #22 — theme selection on the General page,
+        # created here (not in the generated UI file) in the next free row (7)
+        self.settingsUI.label_theme = QtWidgets.QLabel(self.settingsUI.scrollAreaWidgetContents_3)
+        self.settingsUI.label_theme.setObjectName("label_theme")
+        self.settingsUI.label_theme.setText("Theme")
+        self.settingsUI.themeComboBox = QtWidgets.QComboBox(self.settingsUI.scrollAreaWidgetContents_3)
+        self.settingsUI.themeComboBox.setObjectName("themeComboBox")
+        self.settingsUI.themeComboBox.addItems(list(indexDic_theme.values()))
+        self.settingsUI.themeComboBox.setToolTip(
+            "Application theme.\n"
+            "Auto follows the OS theme (resolved at startup and when\n"
+            "Settings are applied). Charts keep their light background\n"
+            "in every theme."
+        )
+        self.settingsUI.gridLayout.addWidget(self.settingsUI.label_theme, 7, 0, 1, 1)
+        self.settingsUI.gridLayout.addWidget(self.settingsUI.themeComboBox, 7, 1, 1, 1)
+
+
     def initWithParentParams(self):
         settings = getSetting()
         # trend
@@ -242,6 +264,8 @@ class stdfSettings(QtWidgets.QDialog):
         self.settingsUI.testIDTypecomboBox.setCurrentIndex(indexDic_testIdfy_reverse.get(settings.gen.id_type, 0))
         # fork(falbany) issue #30: custom Part-ID temperature regex
         self.settingsUI.lineEdit_partIdTempRegex.setText(settings.gen.part_id_temp_regex)
+        # fork(falbany): issue #22 — theme selection
+        self.settingsUI.themeComboBox.setCurrentIndex(indexDic_theme_reverse.get(settings.gen.theme, 0))
         # file symbol
         fsLayout = self.settingsUI.gridLayout_file_symbol
         for i in range(fsLayout.count()):
@@ -295,6 +319,8 @@ class stdfSettings(QtWidgets.QDialog):
         userSettings.gen.id_type = indexDic_testIdfy[self.settingsUI.testIDTypecomboBox.currentIndex()]
         # fork(falbany) issue #30: custom Part-ID temperature regex
         userSettings.gen.part_id_temp_regex = self.settingsUI.lineEdit_partIdTempRegex.text().strip()
+        # fork(falbany): issue #22 — theme selection
+        userSettings.gen.theme = indexDic_theme[self.settingsUI.themeComboBox.currentIndex()]
         # file symbol
         fsLayout = self.settingsUI.gridLayout_file_symbol
         for i in range(fsLayout.count()):
@@ -327,6 +353,7 @@ class stdfSettings(QtWidgets.QDialog):
             clearListBG = False
             retranslate = False
             regexChanged = False
+            themeChanged = False  # fork(falbany): issue #22
             if (origSettings.trend != userSettings.trend) and (currentTab == tab.Trend): 
                 refreshTab = True
             if (origSettings.histo != userSettings.histo) and (currentTab == tab.Histo): 
@@ -344,6 +371,9 @@ class stdfSettings(QtWidgets.QDialog):
             # refresh every view (user ruling 9)
             if origSettings.gen.part_id_temp_regex != userSettings.gen.part_id_temp_regex:
                 regexChanged = True
+            # fork(falbany): issue #22 — the theme applies LIVE, app-wide
+            if origSettings.gen.theme != userSettings.gen.theme:
+                themeChanged = True
             if currentTab != tab.Bin:
                 refreshTable = True
                 # if cpk threshold changed, clear listView backgrounds
@@ -364,6 +394,8 @@ class stdfSettings(QtWidgets.QDialog):
             if clearListBG: self.parent.clearTestItemBG()
             if retranslate: self.parent.changeLanguage()
             if regexChanged: self.parent.onPartIdTempRegexChanged()
+            # fork(falbany): issue #22 — app-global, so no parent method here
+            if themeChanged: apply_saved_theme(QtWidgets.QApplication.instance())
         QtWidgets.QApplication.processEvents()
         self.close()
     

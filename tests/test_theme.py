@@ -264,6 +264,86 @@ class TestConfigTheme:
 
 
 # ---------------------------------------------------------------------------
+# Settings dialog — Theme combo + live apply
+# ---------------------------------------------------------------------------
+
+
+class TestSettingsThemeCombo:
+    def _dialog(self, qapp):
+        from deps.uic_stdSettings import stdfSettings
+
+        return stdfSettings()
+
+    def test_combo_offers_the_three_modes(self, qapp):
+        dlg = self._dialog(qapp)
+        combo = dlg.settingsUI.themeComboBox
+        assert [combo.itemText(i) for i in range(combo.count())] == ["Light", "Dark", "Auto"]
+
+    def test_init_populates_from_saved_theme(self, qapp, monkeypatch):
+        import deps.uic_stdSettings as mod
+
+        saved = SettingParams()  # real model — initWithParentParams
+        saved.gen.theme = "Dark"  # reads every gen/trend/histo field
+        monkeypatch.setattr(mod, "getSetting", lambda: saved)
+        dlg = self._dialog(qapp)
+        dlg.initWithParentParams()
+        assert dlg.settingsUI.themeComboBox.currentText() == "Dark"
+
+    def test_get_user_settings_reads_the_combo(self, qapp, monkeypatch):
+        import deps.uic_stdSettings as mod
+
+        monkeypatch.setattr(mod, "getSetting", lambda: SettingParams())
+        dlg = self._dialog(qapp)
+        dlg.initWithParentParams()  # populate the widgets, as the real flow does
+        dlg.settingsUI.themeComboBox.setCurrentIndex(2)  # Auto
+        assert dlg.getUserSettings().gen.theme == "Auto"
+
+
+class TestApplySettingsThemeHook:
+    def test_theme_change_applies_immediately(self, qapp, monkeypatch):
+        import deps.uic_stdSettings as mod
+
+        calls = []
+        monkeypatch.setattr(mod, "apply_saved_theme", lambda app: calls.append(app))
+        orig = SettingParams()  # theme defaults to "Light"
+        monkeypatch.setattr(mod, "getSetting", lambda: orig)
+        dlg = mod.stdfSettings()
+        dlg.initWithParentParams()  # populate the widgets, as the real flow does
+        dlg.settingsUI.themeComboBox.setCurrentIndex(1)  # Dark
+        dlg.parent = types.SimpleNamespace(
+            ui=types.SimpleNamespace(
+                tabControl=types.SimpleNamespace(currentIndex=lambda: 0)),
+            updateTabContent=lambda: None,
+            updateStatTableContent=lambda: None,
+            refreshTestList=lambda: None,
+            clearTestItemBG=lambda: None,
+            changeLanguage=lambda: None,
+            onPartIdTempRegexChanged=lambda: None)
+        dlg.applySettings()
+        assert len(calls) == 1
+
+    def test_no_theme_change_does_not_apply(self, qapp, monkeypatch):
+        import deps.uic_stdSettings as mod
+
+        calls = []
+        monkeypatch.setattr(mod, "apply_saved_theme", lambda app: calls.append(app))
+        monkeypatch.setattr(mod, "getSetting", lambda: SettingParams())
+        dlg = mod.stdfSettings()
+        dlg.initWithParentParams()  # combo stays on its Light default
+        dlg.parent = types.SimpleNamespace(
+            ui=types.SimpleNamespace(
+                tabControl=types.SimpleNamespace(currentIndex=lambda: 0)),
+            updateTabContent=lambda: None,
+            updateStatTableContent=lambda: None,
+            refreshTestList=lambda: None,
+            clearTestItemBG=lambda: None,
+            changeLanguage=lambda: None,
+            onPartIdTempRegexChanged=lambda: None)
+        dlg.applySettings()
+        assert calls == []
+
+
+# ---------------------------------------------------------------------------
 # Charts stay light
 # ---------------------------------------------------------------------------
 
