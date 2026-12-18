@@ -133,13 +133,13 @@ class TestCommandLine:
         assert f"{len(frozen_check.BUNDLE_MODULES)} modules import from {tmp_path / 'app_packages'}" in capsys.readouterr().out
 
     def test_bundle_names_what_does_not_import_and_what_should_have_been_removed(self, tmp_path, capsys, monkeypatch):
-        for name in ("app", "app_packages", "app/deps/cystdf"):
+        for name in ("app", "app_packages", "app/deps/rust_stdf_helper"):
             (tmp_path / name).mkdir(parents=True)
         monkeypatch.setattr(frozen_check, "bundledModuleFailures", lambda appDir, appPackagesDir: {"numpy": "ImportError: nope"})
         assert frozen_check.main(["bundle", str(tmp_path)]) == 1
         out = capsys.readouterr().out
         assert "::error::module does not import from the bundle: numpy (ImportError: nope)" in out
-        assert "::error::shipped although cleanup_paths must remove it: app/deps/cystdf" in out
+        assert "::error::shipped although cleanup_paths must remove it: app/deps/rust_stdf_helper" in out
 
     def test_bundle_without_a_bundle_says_so(self, tmp_path, capsys):
         assert frozen_check.main(["bundle", str(tmp_path)]) == 1

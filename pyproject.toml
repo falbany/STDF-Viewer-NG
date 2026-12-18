@@ -130,7 +130,7 @@ version-file = "deps/_version.py"
 
 [tool.hatch.build.targets.wheel]
 only-include = ["STDF-Viewer.py", "stdf_viewer", "deps", "fonts"]
-exclude = ["deps/cystdf", "deps/rust_stdf_helper"]
+exclude = ["deps/rust_stdf_helper"]
 
 # ============================================
 # Briefcase — native installers (NG#4)
@@ -167,9 +167,9 @@ and DUT data, and exports Excel workbooks."""
 # alongside. Briefcase insists on a source named exactly like the app, which is
 # why stdf_viewer is a package and not a module.
 sources = ["stdf_viewer", "STDF-Viewer.py", "deps", "fonts"]
-# Not shipped: the deprecated Cython loader and the Rust crate (the compiled
-# extension is a wheel from the wheelhouse).
-cleanup_paths = ["**/app/deps/cystdf", "**/app/deps/rust_stdf_helper"]
+# Not shipped: the Rust crate (the compiled extension is a wheel from the
+# wheelhouse).
+cleanup_paths = ["**/app/deps/rust_stdf_helper"]
 # One native macOS installer (Apple silicon), not a universal build.
 universal_build = false
 icon = "packaging/icons/stdf_viewer"
