@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-
 #
 # Created by: PyQt5 UI code generator 5.15.4
 #
@@ -10,7 +8,7 @@
 from PyQt5 import QtCore, QtWidgets
 
 
-class Ui_debugPanel(object):
+class Ui_debugPanel:
     def setupUi(self, debugPanel):
         debugPanel.setObjectName("debugPanel")
         debugPanel.resize(480, 640)
@@ -20,21 +18,25 @@ class Ui_debugPanel(object):
         self.textBrowser.setObjectName("textBrowser")
         self.verticalLayout_3.addWidget(self.textBrowser)
         self.progressBar = QtWidgets.QProgressBar(debugPanel)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.progressBar.sizePolicy().hasHeightForWidth())
         self.progressBar.setSizePolicy(sizePolicy)
-        self.progressBar.setStyleSheet("QProgressBar {\n"
-"    border: 1px solid grey;\n"
-"    border-radius: 2px;\n"
-"    height: 10px;\n"
-"}\n"
-"\n"
-"QProgressBar::chunk {\n"
-"    background-color: #05B8CC;\n"
-"    width: 20px;\n"
-"}")
+        self.progressBar.setStyleSheet(
+            "QProgressBar {\n"
+            "    border: 1px solid grey;\n"
+            "    border-radius: 2px;\n"
+            "    height: 10px;\n"
+            "}\n"
+            "\n"
+            "QProgressBar::chunk {\n"
+            "    background-color: #05B8CC;\n"
+            "    width: 20px;\n"
+            "}"
+        )
         self.progressBar.setProperty("value", 0)
         self.progressBar.setAlignment(QtCore.Qt.AlignCenter)
         self.progressBar.setTextVisible(False)

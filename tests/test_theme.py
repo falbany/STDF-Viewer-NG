@@ -497,7 +497,7 @@ class TestStartupWiring:
     def test_run_applies_the_saved_theme_after_fusion(self):
         source = (ROOT / "STDF-Viewer.py").read_text(encoding="utf-8")
         assert "apply_saved_theme(app)" in source
-        fusion = source.index("app.setStyle('Fusion')")
+        fusion = source.index('app.setStyle("Fusion")')
         apply = source.index("apply_saved_theme(app)")
         assert fusion < apply  # theme applied once the style is set
 

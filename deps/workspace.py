@@ -162,12 +162,8 @@ class Workspace:
         # Match the Utility button: icon + text, no drop-down arrow.
         self.view_button.setMenu(self.view_menu)
         self.view_button.setStyleSheet("QToolButton::menu-indicator{image:none}")
-        self.view_button.setPopupMode(
-            QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup
-        )
-        self.view_button.setToolButtonStyle(
-            QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon
-        )
+        self.view_button.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.view_button.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.view_toolbar_action = window.ui.toolBar.addWidget(self.view_button)
         self._update_tooltips()
 
@@ -175,8 +171,7 @@ class Workspace:
         """Show each action's shortcut both in its menu item and on hover."""
         window = self.window
         self.selection_action.setToolTip(
-            f"{window.tr('Show or hide the Filters panel')}"
-            f" ({_shortcut_label(FILTERS_SHORTCUT)})"
+            f"{window.tr('Show or hide the Filters panel')} ({_shortcut_label(FILTERS_SHORTCUT)})"
         )
         self.stats_action.setToolTip(
             f"{window.tr('Show or hide the Test Statistics panel')}"
@@ -203,12 +198,8 @@ class Workspace:
         window.addDockWidget(QtCore.Qt.BottomDockWidgetArea, self.stats_dock)
         window.setCorner(QtCore.Qt.BottomLeftCorner, QtCore.Qt.LeftDockWidgetArea)
 
-        window.resizeDocks(
-            [self.selection_dock], [DEFAULT_SIDEBAR_WIDTH], QtCore.Qt.Horizontal
-        )
-        window.resizeDocks(
-            [self.stats_dock], [DEFAULT_STATS_HEIGHT], QtCore.Qt.Vertical
-        )
+        window.resizeDocks([self.selection_dock], [DEFAULT_SIDEBAR_WIDTH], QtCore.Qt.Horizontal)
+        window.resizeDocks([self.stats_dock], [DEFAULT_STATS_HEIGHT], QtCore.Qt.Vertical)
         self.selection_dock.show()
         self.stats_dock.show()
         self._sync_actions()

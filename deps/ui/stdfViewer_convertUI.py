@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-
 #
 # Created by: PyQt5 UI code generator 5.15.4
 #
@@ -10,11 +8,13 @@
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 
-class Ui_ConvertUI(object):
+class Ui_ConvertUI:
     def setupUi(self, ConvertUI):
         ConvertUI.setObjectName("ConvertUI")
         ConvertUI.resize(536, 234)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(ConvertUI.sizePolicy().hasHeightForWidth())
@@ -34,7 +34,9 @@ class Ui_ConvertUI(object):
         self.horizontalLayout_2.setSpacing(9)
         self.horizontalLayout_2.setObjectName("horizontalLayout_2")
         self.stdf_in_text = QtWidgets.QPlainTextEdit(self.stdf_in)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.stdf_in_text.sizePolicy().hasHeightForWidth())
@@ -64,7 +66,9 @@ class Ui_ConvertUI(object):
         self.horizontalLayout.setSpacing(9)
         self.horizontalLayout.setObjectName("horizontalLayout")
         self.convert_out_text = QtWidgets.QPlainTextEdit(self.convert_out)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.convert_out_text.sizePolicy().hasHeightForWidth())
@@ -92,28 +96,32 @@ class Ui_ConvertUI(object):
         self.horizontalLayout_3.setObjectName("horizontalLayout_3")
         self.start = QtWidgets.QPushButton(ConvertUI)
         self.start.setMinimumSize(QtCore.QSize(0, 25))
-        self.start.setStyleSheet("QPushButton {\n"
-"color: white;\n"
-"background-color: rgb(0, 120, 0); \n"
-"border: 1px solid rgb(0, 120, 0); \n"
-"border-radius: 5px;}\n"
-"\n"
-"QPushButton:pressed {\n"
-"background-color: rgb(0, 50, 0); \n"
-"border: 1px solid rgb(0, 50, 0);}")
+        self.start.setStyleSheet(
+            "QPushButton {\n"
+            "color: white;\n"
+            "background-color: rgb(0, 120, 0); \n"
+            "border: 1px solid rgb(0, 120, 0); \n"
+            "border-radius: 5px;}\n"
+            "\n"
+            "QPushButton:pressed {\n"
+            "background-color: rgb(0, 50, 0); \n"
+            "border: 1px solid rgb(0, 50, 0);}"
+        )
         self.start.setObjectName("start")
         self.horizontalLayout_3.addWidget(self.start)
         self.cancel = QtWidgets.QPushButton(ConvertUI)
         self.cancel.setMinimumSize(QtCore.QSize(0, 25))
-        self.cancel.setStyleSheet("QPushButton {\n"
-"color: white;\n"
-"background-color: rgb(120, 120, 120); \n"
-"border: 1px solid rgb(120, 120, 120); \n"
-"border-radius: 5px;}\n"
-"\n"
-"QPushButton:pressed {\n"
-"background-color: rgb(50, 50, 50); \n"
-"border: 1px solid rgb(50, 50, 50);}")
+        self.cancel.setStyleSheet(
+            "QPushButton {\n"
+            "color: white;\n"
+            "background-color: rgb(120, 120, 120); \n"
+            "border: 1px solid rgb(120, 120, 120); \n"
+            "border-radius: 5px;}\n"
+            "\n"
+            "QPushButton:pressed {\n"
+            "background-color: rgb(50, 50, 50); \n"
+            "border: 1px solid rgb(50, 50, 50);}"
+        )
         self.cancel.setObjectName("cancel")
         self.horizontalLayout_3.addWidget(self.cancel)
         self.verticalLayout.addLayout(self.horizontalLayout_3)

@@ -105,9 +105,7 @@ def _sheet_families(wss: list, overview_ws, sheet_dict: dict, tr) -> list[str]:
                 matched = family
                 break
         if matched is None and (
-            name == "Wafer Heat Map"
-            or name.endswith(" (Merged)")
-            or name.startswith("Wafer ")
+            name == "Wafer Heat Map" or name.endswith(" (Merged)") or name.startswith("Wafer ")
         ):
             matched = "wafer"
         out.append(matched if matched is not None else "fallback")
@@ -412,11 +410,14 @@ def build_overview_spec(  # pylint: disable=too-many-arguments,too-many-locals,t
             # the suffix number IS the chunk index (writers format
             # "{sheet_name} ({chunk_index + 1})"); N = family chunk count + 1
             chunk_index = name[name.rfind("(") + 1 : name.rfind(")")]
-            chunk_total = sum(
-                1
-                for other, other_family in zip(sheet_names, sheet_families, strict=True)
-                if other_family == family and other.startswith(base + " (")
-            ) + 1
+            chunk_total = (
+                sum(
+                    1
+                    for other, other_family in zip(sheet_names, sheet_families, strict=True)
+                    if other_family == family and other.startswith(base + " (")
+                )
+                + 1
+            )
             note = tr("chunk {} of {}").format(chunk_index, chunk_total)
         elif base is not None and name.startswith(base + " - T"):
             note = tr("temperature split")
@@ -514,12 +515,8 @@ def render_overview(ws, spec: dict, theme) -> None:
         font="body", align="left", extra={"text_wrap": True}, num_fmt="#,##0"
     )
     header_band = theme.cell_format(font="header", fill_hex=HEADER_FILL_HEX)
-    header_left = theme.cell_format(
-        font="header", fill_hex=HEADER_FILL_HEX, align="left"
-    )
-    header_center = theme.cell_format(
-        font="header", fill_hex=HEADER_FILL_HEX, align="center"
-    )
+    header_left = theme.cell_format(font="header", fill_hex=HEADER_FILL_HEX, align="left")
+    header_center = theme.cell_format(font="header", fill_hex=HEADER_FILL_HEX, align="center")
     link_fmt = theme.cell_format(
         font="body", align="left", extra={"underline": 1, "font_color": "#1E40AF"}
     )

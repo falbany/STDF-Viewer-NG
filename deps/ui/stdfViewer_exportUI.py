@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-
 #
 # Created by: PyQt5 UI code generator 5.15.4
 #
@@ -10,10 +8,12 @@
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 
-class Ui_exportUI(object):
+class Ui_exportUI:
     def setupUi(self, exportUI):
         exportUI.setObjectName("exportUI")
-        exportUI.resize(644, 436)  # fork(falbany): +2 rows for the issue #210 result filter + manual exclusions
+        exportUI.resize(
+            644, 436
+        )  # fork(falbany): +2 rows for the issue #210 result filter + manual exclusions
         exportUI.setStyleSheet("")
         self.verticalLayout_7 = QtWidgets.QVBoxLayout(exportUI)
         self.verticalLayout_7.setObjectName("verticalLayout_7")
@@ -26,7 +26,9 @@ class Ui_exportUI(object):
         self.verticalLayout_2.setSpacing(0)
         self.verticalLayout_2.setObjectName("verticalLayout_2")
         self.content_selection = QtWidgets.QGroupBox(self.contentPage)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.content_selection.sizePolicy().hasHeightForWidth())
@@ -76,22 +78,32 @@ class Ui_exportUI(object):
         self.PPQQ_cb = QtWidgets.QCheckBox(self.content_selection)
         self.PPQQ_cb.setObjectName("PPQQ_cb")
         self.gridLayout_2.addWidget(self.PPQQ_cb, 2, 0, 1, 1)
-        self.Correlation_cb = QtWidgets.QCheckBox(self.content_selection)  # hidden in stdfExporter; parked in the slot the Test Correlation checkbox frees
+        self.Correlation_cb = QtWidgets.QCheckBox(
+            self.content_selection
+        )  # hidden in stdfExporter; parked in the slot the Test Correlation checkbox frees
         self.Correlation_cb.setObjectName("Correlation_cb")
         self.gridLayout_2.addWidget(self.Correlation_cb, 3, 2, 1, 1)
-        self.WaferHeatMap_cb = QtWidgets.QCheckBox(self.content_selection)  # fork(falbany): Wafer Heat Map (modern-only) — below the Wafer Map checkbox (2026-11-18 user ruling)
+        self.WaferHeatMap_cb = QtWidgets.QCheckBox(
+            self.content_selection
+        )  # fork(falbany): Wafer Heat Map (modern-only) — below the Wafer Map checkbox (2026-11-18 user ruling)
         self.WaferHeatMap_cb.setObjectName("WaferHeatMap_cb")
         self.gridLayout_2.addWidget(self.WaferHeatMap_cb, 2, 1, 1, 1)
-        self.TestCorrelation_cb = QtWidgets.QCheckBox(self.content_selection)  # fork(falbany): Test Correlation Map (modern-only) — takes the slot freed by the removed matrix checkbox (2026-11-23)
+        self.TestCorrelation_cb = QtWidgets.QCheckBox(
+            self.content_selection
+        )  # fork(falbany): Test Correlation Map (modern-only) — takes the slot freed by the removed matrix checkbox (2026-11-23)
         self.TestCorrelation_cb.setObjectName("TestCorrelation_cb")
         self.gridLayout_2.addWidget(self.TestCorrelation_cb, 2, 2, 1, 1)
-        self.Overview_cb = QtWidgets.QCheckBox(self.content_selection)  # fork(falbany): Report Overview (modern-only) — last visible line, LEFT of Wafer Heat Map, in the always-hidden PPQQ_cb cell (2026-11-27 user ruling)
+        self.Overview_cb = QtWidgets.QCheckBox(
+            self.content_selection
+        )  # fork(falbany): Report Overview (modern-only) — last visible line, LEFT of Wafer Heat Map, in the always-hidden PPQQ_cb cell (2026-11-27 user ruling)
         self.Overview_cb.setObjectName("Overview_cb")
         self.gridLayout_2.addWidget(self.Overview_cb, 2, 0, 1, 1)
         self.horizontalLayout_4.addLayout(self.gridLayout_2)
         self.verticalLayout_2.addWidget(self.content_selection)
         self.exportPath_selection = QtWidgets.QGroupBox(self.contentPage)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.exportPath_selection.sizePolicy().hasHeightForWidth())
@@ -107,7 +119,9 @@ class Ui_exportUI(object):
         self.horizontalLayout_3.setSpacing(6)
         self.horizontalLayout_3.setObjectName("horizontalLayout_3")
         self.plainTextEdit = QtWidgets.QPlainTextEdit(self.exportPath_selection)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.plainTextEdit.sizePolicy().hasHeightForWidth())
@@ -127,7 +141,9 @@ class Ui_exportUI(object):
         self.toolButton.setObjectName("toolButton")
         self.horizontalLayout_3.addWidget(self.toolButton)
         self.verticalLayout_2.addWidget(self.exportPath_selection)
-        self.ModernReport_cb = QtWidgets.QCheckBox(self.contentPage)  # fork(falbany): modern exporter toggle
+        self.ModernReport_cb = QtWidgets.QCheckBox(
+            self.contentPage
+        )  # fork(falbany): modern exporter toggle
         self.ModernReport_cb.setObjectName("ModernReport_cb")
         self.verticalLayout_2.addWidget(self.ModernReport_cb)
         # fork(falbany) issue #30: the DUT Selection (tri-state supersede
@@ -175,7 +191,9 @@ class Ui_exportUI(object):
         self.horizontalLayout_box.addWidget(self.test_selection)
         self.verticalLayout_buttons = QtWidgets.QVBoxLayout()
         self.verticalLayout_buttons.setObjectName("verticalLayout_buttons")
-        spacerItem = QtWidgets.QSpacerItem(20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        spacerItem = QtWidgets.QSpacerItem(
+            20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         self.verticalLayout_buttons.addItem(spacerItem)
         self.verticalLayout = QtWidgets.QVBoxLayout()
         self.verticalLayout.setSizeConstraint(QtWidgets.QLayout.SetFixedSize)
@@ -240,7 +258,9 @@ class Ui_exportUI(object):
         self.RemoveAllbutton.setObjectName("RemoveAllbutton")
         self.verticalLayout.addWidget(self.RemoveAllbutton)
         self.verticalLayout_buttons.addLayout(self.verticalLayout)
-        spacerItem1 = QtWidgets.QSpacerItem(20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        spacerItem1 = QtWidgets.QSpacerItem(
+            20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         self.verticalLayout_buttons.addItem(spacerItem1)
         self.horizontalLayout_box.addLayout(self.verticalLayout_buttons)
         self.exportTest = QtWidgets.QGroupBox(self.testPage)
@@ -269,7 +289,9 @@ class Ui_exportUI(object):
         # scroll the File/Head/Site selection row inside the page so the page
         # never forces the dialog to grow taller than the screen (issue #202)
         self.siteScrollArea = QtWidgets.QScrollArea(self.sitePage)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.siteScrollArea.sizePolicy().hasHeightForWidth())
@@ -282,7 +304,9 @@ class Ui_exportUI(object):
         # contents, it shows scrollbars instead — refreshUI() sizes the
         # contents to the natural size of the grids (issue #202)
         self.siteScrollArea.setWidgetResizable(False)
-        self.siteScrollArea.setAlignment(QtCore.Qt.AlignLeading|QtCore.Qt.AlignLeft|QtCore.Qt.AlignTop)
+        self.siteScrollArea.setAlignment(
+            QtCore.Qt.AlignLeading | QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop
+        )
         self.siteScrollArea.setObjectName("siteScrollArea")
         self.siteScrollContents = QtWidgets.QWidget()
         self.siteScrollContents.setGeometry(QtCore.QRect(0, 0, 620, 150))
@@ -304,7 +328,9 @@ class Ui_exportUI(object):
         self.file_selection.setMinimumSize(QtCore.QSize(100, 0))
         # un-shrinkable: the page scroll area scrolls when the natural grid
         # size does not fit, instead of clipping the checkbox labels (issue #202)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.file_selection.sizePolicy().hasHeightForWidth())
@@ -327,7 +353,9 @@ class Ui_exportUI(object):
         self.head_selection = QtWidgets.QGroupBox(self.siteScrollContents)
         self.head_selection.setMinimumSize(QtCore.QSize(100, 0))
         # un-shrinkable, same as file_selection (issue #202)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.head_selection.sizePolicy().hasHeightForWidth())
@@ -348,7 +376,9 @@ class Ui_exportUI(object):
         self.horizontalLayout_HSselection.addWidget(self.head_selection, 0, QtCore.Qt.AlignTop)
         self.site_selection = QtWidgets.QGroupBox(self.siteScrollContents)
         # un-shrinkable, same as file_selection (issue #202)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.site_selection.sizePolicy().hasHeightForWidth())
@@ -366,7 +396,9 @@ class Ui_exportUI(object):
         self.gridLayout_site.setSpacing(20)
         self.gridLayout_site.setObjectName("gridLayout_site")
         self.All = QtWidgets.QCheckBox(self.site_selection)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.All.sizePolicy().hasHeightForWidth())
@@ -397,7 +429,9 @@ class Ui_exportUI(object):
         self.checkAll.setObjectName("checkAll")
         self.gridLayout_site.addWidget(self.checkAll, 0, 1, 1, 1)
         self.horizontalLayout_2.addLayout(self.gridLayout_site)
-        spacerItem2 = QtWidgets.QSpacerItem(95, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum)
+        spacerItem2 = QtWidgets.QSpacerItem(
+            95, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
+        )
         self.horizontalLayout_2.addItem(spacerItem2)
         self.horizontalLayout_HSselection.addWidget(self.site_selection, 0, QtCore.Qt.AlignTop)
         # fork(falbany) issue #30: the DUT Selection and DUT Result groups
@@ -437,7 +471,9 @@ class Ui_exportUI(object):
         # fork(falbany) issue #30: the Match wafer (X, Y) checkbox sits at
         # the RIGHT end of the radio row (one line saved on the population
         # screen), pushed there by an expanding spacer
-        spacerItem_dutMode = QtWidgets.QSpacerItem(20, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum)
+        spacerItem_dutMode = QtWidgets.QSpacerItem(
+            20, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
+        )
         self.horizontalLayout_dutMode.addItem(spacerItem_dutMode)
         self.MatchWaferXY_cb = QtWidgets.QCheckBox(self.dut_selection_group)
         self.MatchWaferXY_cb.setChecked(False)
@@ -481,7 +517,9 @@ class Ui_exportUI(object):
         self.ExcludeAborted_cb.setAttribute(QtCore.Qt.WA_AlwaysShowToolTips, True)
         self.ExcludeAborted_cb.setObjectName("ExcludeAborted_cb")
         self.horizontalLayout_dutResult.addWidget(self.ExcludeAborted_cb)
-        spacerItem_dutResult = QtWidgets.QSpacerItem(20, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum)
+        spacerItem_dutResult = QtWidgets.QSpacerItem(
+            20, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
+        )
         self.horizontalLayout_dutResult.addItem(spacerItem_dutResult)
         # fork(falbany) issue #30: the Apply manual DUT exclusions checkbox
         # sits at the RIGHT end of the result row (one line saved on the
@@ -502,7 +540,9 @@ class Ui_exportUI(object):
         self.horizontalLayout_button.setSpacing(10)
         self.horizontalLayout_button.setObjectName("horizontalLayout_button")
         self.previousBtn = QtWidgets.QPushButton(exportUI)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Maximum)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Maximum
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.previousBtn.sizePolicy().hasHeightForWidth())
@@ -513,19 +553,23 @@ class Ui_exportUI(object):
         font.setBold(True)
         font.setWeight(75)
         self.previousBtn.setFont(font)
-        self.previousBtn.setStyleSheet("QPushButton {\n"
-"color: white;\n"
-"background-color: rgb(120, 120, 120); \n"
-"border: 1px solid rgb(120, 120, 120); \n"
-"border-radius: 5px;}\n"
-"\n"
-"QPushButton:pressed {\n"
-"background-color: rgb(50, 50, 50); \n"
-"border: 1px solid rgb(50, 50, 50);}")
+        self.previousBtn.setStyleSheet(
+            "QPushButton {\n"
+            "color: white;\n"
+            "background-color: rgb(120, 120, 120); \n"
+            "border: 1px solid rgb(120, 120, 120); \n"
+            "border-radius: 5px;}\n"
+            "\n"
+            "QPushButton:pressed {\n"
+            "background-color: rgb(50, 50, 50); \n"
+            "border: 1px solid rgb(50, 50, 50);}"
+        )
         self.previousBtn.setObjectName("previousBtn")
         self.horizontalLayout_button.addWidget(self.previousBtn)
         self.nextBtn = QtWidgets.QPushButton(exportUI)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Maximum)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Maximum
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.nextBtn.sizePolicy().hasHeightForWidth())
@@ -536,15 +580,17 @@ class Ui_exportUI(object):
         font.setBold(True)
         font.setWeight(75)
         self.nextBtn.setFont(font)
-        self.nextBtn.setStyleSheet("QPushButton {\n"
-"color: white;\n"
-"background-color: rgb(120, 120, 120); \n"
-"border: 1px solid rgb(120, 120, 120); \n"
-"border-radius: 5px;}\n"
-"\n"
-"QPushButton:pressed {\n"
-"background-color: rgb(50, 50, 50); \n"
-"border: 1px solid rgb(50, 50, 50);}")
+        self.nextBtn.setStyleSheet(
+            "QPushButton {\n"
+            "color: white;\n"
+            "background-color: rgb(120, 120, 120); \n"
+            "border: 1px solid rgb(120, 120, 120); \n"
+            "border-radius: 5px;}\n"
+            "\n"
+            "QPushButton:pressed {\n"
+            "background-color: rgb(50, 50, 50); \n"
+            "border: 1px solid rgb(50, 50, 50);}"
+        )
         self.nextBtn.setCheckable(False)
         self.nextBtn.setDefault(True)
         self.nextBtn.setObjectName("nextBtn")
@@ -570,7 +616,9 @@ class Ui_exportUI(object):
         self.FileInfo_cb.setText(_translate("exportUI", "File Info"))
         self.Stat_cb.setText(_translate("exportUI", "Test Statistics"))
         self.GDR_DTR_cb.setText(_translate("exportUI", "GDR DTR Summary"))
-        self.ModernReport_cb.setText(_translate("exportUI", "Modern Report"))  # fork(falbany): modern exporter toggle
+        self.ModernReport_cb.setText(
+            _translate("exportUI", "Modern Report")
+        )  # fork(falbany): modern exporter toggle
         # fork(falbany) issue #30: the former dutModeLabel / dutResultLabel
         # became the two group boxes' titles (with their tooltips) on the
         # File/Head/Site page
@@ -661,7 +709,7 @@ class Ui_exportUI(object):
             _translate(
                 "exportUI",
                 "Also exclude the DUTs removed in the main window with the\n"
-                "\"Exclude selected DUT(s)\" context menus (DUT Summary, Trend, Histogram, Wafer Map).\n"
+                '"Exclude selected DUT(s)" context menus (DUT Summary, Trend, Histogram, Wafer Map).\n'
                 "The count of currently excluded DUTs shows in the label.",
             )
         )

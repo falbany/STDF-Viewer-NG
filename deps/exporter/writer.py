@@ -718,9 +718,15 @@ def _add_transposed_die_rules(ws, die_rules, theme):
     spec_max = f"{die_rules['first_col']}${die_rules['spec_max_row']}"
     mirror = f"{xlutil.xl_col_to_name(first0 + die_rules['flag_col_offset'])}{row0 + 1}"
     _add_rule(ws, cell_range, f'{die}=""', theme.cf_fill("FFF3CD"))
-    _add_rule(ws, cell_range, f'AND({die}<>"",{spec_min}<>"",{die}<{spec_min})', theme.cf_fill("FFCCCC"))
-    _add_rule(ws, cell_range, f'AND({die}<>"",{spec_max}<>"",{die}>{spec_max})', theme.cf_fill("FFCCCC"))
-    _add_rule(ws, cell_range, f'AND({mirror}=1,{spec_min}="",{spec_max}="")', theme.cf_fill("FFCCCC"))
+    _add_rule(
+        ws, cell_range, f'AND({die}<>"",{spec_min}<>"",{die}<{spec_min})', theme.cf_fill("FFCCCC")
+    )
+    _add_rule(
+        ws, cell_range, f'AND({die}<>"",{spec_max}<>"",{die}>{spec_max})', theme.cf_fill("FFCCCC")
+    )
+    _add_rule(
+        ws, cell_range, f'AND({mirror}=1,{spec_min}="",{spec_max}="")', theme.cf_fill("FFCCCC")
+    )
     _add_rule(ws, cell_range, f'{die}<>""', theme.cf_fill("CCFFCC"))
 
 
@@ -771,7 +777,16 @@ def _render_dut_summary_attribute_block(ws, spec, theme):
                 border=False,
                 fill_hex=BANNER_FILL_HEX,
             )
-        _write_cell(ws, row, 1 + meta_count, row_values[0], theme, font="metadata", align="center", border=True)
+        _write_cell(
+            ws,
+            row,
+            1 + meta_count,
+            row_values[0],
+            theme,
+            font="metadata",
+            align="center",
+            border=True,
+        )
         for offset, value in enumerate(row_values[1:]):
             column = 2 + meta_count + offset
             _write_cell(
@@ -850,7 +865,9 @@ def _render_dut_summary_dut_rows(ws, spec, theme):
     fmt_cache: dict = {}
     # the tail's body/center/border Format IS the memo's None entry, seeded
     # once per render so the bulk write and any None-num_fmt column share it
-    body_fmt = theme.cell_format(font="body", align="center", border=True, fill_hex=None, num_fmt=None)
+    body_fmt = theme.cell_format(
+        font="body", align="center", border=True, fill_hex=None, num_fmt=None
+    )
     fmt_cache[None] = body_fmt
     tail_col0 = 1 + spec["metadata_column_count"] + len(spec.get("test_columns") or [])
     for offset, row_values in enumerate(dut_rows):
@@ -879,7 +896,15 @@ def render_dut_summary_sheet(ws, spec: dict, theme) -> None:
     filter_row = spec["filter_row"]
     for column, value in enumerate(spec["filter_header"], start=1):
         _write_cell(
-            ws, filter_row, column, value, theme, font="header", align="center", border=True, fill_hex=HEADER_FILL_HEX
+            ws,
+            filter_row,
+            column,
+            value,
+            theme,
+            font="header",
+            align="center",
+            border=True,
+            fill_hex=HEADER_FILL_HEX,
         )
     ws.set_row(filter_row - 1, ROW_HEIGHT)
 

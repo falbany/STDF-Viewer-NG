@@ -243,9 +243,7 @@ class ModernReportGenerator(  # pylint: disable=too-many-ancestors,too-many-inst
             # rendered at close time (the finally below) from the final
             # sheet list
             if ReportSelection.Overview in self.selectedContents:
-                self._overview_sheet = self._wb.add_worksheet(
-                    self.tr("Report Overview")
-                )
+                self._overview_sheet = self._wb.add_worksheet(self.tr("Report Overview"))
 
             # 1. create sheets for each selected contents, in the fixed
             #    classic order; 2./3./4. below write them in classic order
@@ -431,9 +429,7 @@ class ModernReportGenerator(  # pylint: disable=too-many-ancestors,too-many-inst
                         ),
                         excluded_count=self._dut210_drop_count or None,
                         split_temperature=getSetting().gen.split_temperature,
-                        wafer_heat_selected=(
-                            ReportSelection.WaferHeatMap in self.selectedContents
-                        ),
+                        wafer_heat_selected=(ReportSelection.WaferHeatMap in self.selectedContents),
                         correlation_selected=(
                             ReportSelection.TestCorrelation in self.selectedContents
                         ),
@@ -441,9 +437,7 @@ class ModernReportGenerator(  # pylint: disable=too-many-ancestors,too-many-inst
                         selected_fids=self.selectedFiles,
                         test_count=len(self.testTuples),
                         dut_count=(
-                            len(self._dut_ctx_order)
-                            if self._dut_ctx_order is not None
-                            else None
+                            len(self._dut_ctx_order) if self._dut_ctx_order is not None else None
                         ),
                         heads=self.selectedHeads,
                         sites=self.selectedSites,

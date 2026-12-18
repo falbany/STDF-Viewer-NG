@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-
 #
 # Created by: PyQt5 UI code generator 5.15.4
 #
@@ -10,64 +8,66 @@
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 
-class Ui_MainWindow(object):
+class Ui_MainWindow:
     def setupUi(self, MainWindow):
         MainWindow.setObjectName("MainWindow")
         MainWindow.resize(1440, 847)
         font = QtGui.QFont()
         font.setPointSize(11)
         MainWindow.setFont(font)
-        MainWindow.setStyleSheet("QScrollArea { background: transparent; }\n"
-"QScrollArea > QWidget > QWidget { background: transparent; }\n"
-"QScrollArea > QWidget > QScrollBar { background: palette(base); }\n"
-"\n"
-"QScrollBar:vertical {\n"
-"border: 0px;\n"
-"background:transparent;\n"
-"width:10px;\n"
-"margin: 0px 0px 0px 0px;\n"
-"}\n"
-" QScrollBar::handle:vertical {\n"
-"background: rgb(128, 128, 128);\n"
-"min-height: 50px;\n"
-"}\n"
-"\n"
-"QScrollBar::add-line:vertical {\n"
-"background: transparent;\n"
-"height: 0px;\n"
-"subcontrol-position: bottom;\n"
-"subcontrol-origin: margin;\n"
-"}\n"
-"QScrollBar::sub-line:vertical {\n"
-"background: transparent;\n"
-"height: 0 px;\n"
-"subcontrol-position: top;\n"
-"subcontrol-origin: margin;\n"
-"}\n"
-"QScrollBar:horizontal {\n"
-"border: 0px;\n"
-"background:transparent;\n"
-"height:10px;\n"
-"margin: 0px 0px 0px 0px;\n"
-"}\n"
-" QScrollBar::handle:horizontal {\n"
-"background: rgb(128, 128, 128);\n"
-"min-width: 50px;\n"
-"}\n"
-"\n"
-"QScrollBar::add-line:horizontal {\n"
-"background: transparent;\n"
-"height: 0px;\n"
-"subcontrol-position: right;\n"
-"subcontrol-origin: margin;\n"
-"}\n"
-"QScrollBar::sub-line:horizontal {\n"
-"background: transparent;\n"
-"height: 0 px;\n"
-"subcontrol-position: left;\n"
-"subcontrol-origin: margin;\n"
-"}\n"
-"QListView::item { height: 20px; }")
+        MainWindow.setStyleSheet(
+            "QScrollArea { background: transparent; }\n"
+            "QScrollArea > QWidget > QWidget { background: transparent; }\n"
+            "QScrollArea > QWidget > QScrollBar { background: palette(base); }\n"
+            "\n"
+            "QScrollBar:vertical {\n"
+            "border: 0px;\n"
+            "background:transparent;\n"
+            "width:10px;\n"
+            "margin: 0px 0px 0px 0px;\n"
+            "}\n"
+            " QScrollBar::handle:vertical {\n"
+            "background: rgb(128, 128, 128);\n"
+            "min-height: 50px;\n"
+            "}\n"
+            "\n"
+            "QScrollBar::add-line:vertical {\n"
+            "background: transparent;\n"
+            "height: 0px;\n"
+            "subcontrol-position: bottom;\n"
+            "subcontrol-origin: margin;\n"
+            "}\n"
+            "QScrollBar::sub-line:vertical {\n"
+            "background: transparent;\n"
+            "height: 0 px;\n"
+            "subcontrol-position: top;\n"
+            "subcontrol-origin: margin;\n"
+            "}\n"
+            "QScrollBar:horizontal {\n"
+            "border: 0px;\n"
+            "background:transparent;\n"
+            "height:10px;\n"
+            "margin: 0px 0px 0px 0px;\n"
+            "}\n"
+            " QScrollBar::handle:horizontal {\n"
+            "background: rgb(128, 128, 128);\n"
+            "min-width: 50px;\n"
+            "}\n"
+            "\n"
+            "QScrollBar::add-line:horizontal {\n"
+            "background: transparent;\n"
+            "height: 0px;\n"
+            "subcontrol-position: right;\n"
+            "subcontrol-origin: margin;\n"
+            "}\n"
+            "QScrollBar::sub-line:horizontal {\n"
+            "background: transparent;\n"
+            "height: 0 px;\n"
+            "subcontrol-position: left;\n"
+            "subcontrol-origin: margin;\n"
+            "}\n"
+            "QListView::item { height: 20px; }"
+        )
         MainWindow.setIconSize(QtCore.QSize(30, 30))
         self.centralwidget = QtWidgets.QWidget(MainWindow)
         self.centralwidget.setObjectName("centralwidget")
@@ -85,7 +85,9 @@ class Ui_MainWindow(object):
         self.Selection_splitter.setChildrenCollapsible(False)
         self.Selection_splitter.setObjectName("Selection_splitter")
         self.Selection_stackedWidget = QtWidgets.QStackedWidget(self.Selection_splitter)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.Selection_stackedWidget.sizePolicy().hasHeightForWidth())
@@ -97,7 +99,9 @@ class Ui_MainWindow(object):
         self.verticalLayout_13.setContentsMargins(0, 0, 0, 0)
         self.verticalLayout_13.setObjectName("verticalLayout_13")
         self.test_selection = QtWidgets.QGroupBox(self.FT_page)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.test_selection.sizePolicy().hasHeightForWidth())
@@ -108,7 +112,9 @@ class Ui_MainWindow(object):
         self.verticalLayout_5.setSpacing(6)
         self.verticalLayout_5.setObjectName("verticalLayout_5")
         self.TestList = QtWidgets.QListView(self.test_selection)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.TestList.sizePolicy().hasHeightForWidth())
@@ -125,7 +131,9 @@ class Ui_MainWindow(object):
         self.Search.setObjectName("Search")
         self.horizontalLayout_search.addWidget(self.Search)
         self.SearchBox = QtWidgets.QLineEdit(self.test_selection)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.MinimumExpanding, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.MinimumExpanding, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.SearchBox.sizePolicy().hasHeightForWidth())
@@ -145,7 +153,9 @@ class Ui_MainWindow(object):
         self.verticalLayout_15.setContentsMargins(0, 0, 0, 0)
         self.verticalLayout_15.setObjectName("verticalLayout_15")
         self.wafer_selection = QtWidgets.QGroupBox(self.CP_page)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.wafer_selection.sizePolicy().hasHeightForWidth())
@@ -156,7 +166,9 @@ class Ui_MainWindow(object):
         self.verticalLayout_14.setSpacing(6)
         self.verticalLayout_14.setObjectName("verticalLayout_14")
         self.WaferList = QtWidgets.QListView(self.wafer_selection)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.WaferList.sizePolicy().hasHeightForWidth())
@@ -181,7 +193,9 @@ class Ui_MainWindow(object):
         self.gridLayout_file_select.setObjectName("gridLayout_file_select")
         self.verticalLayout_19.addLayout(self.gridLayout_file_select)
         self.site_head_selection = QtWidgets.QTabWidget(self.Selection_splitter)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(10)
         sizePolicy.setHeightForWidth(self.site_head_selection.sizePolicy().hasHeightForWidth())
@@ -196,23 +210,33 @@ class Ui_MainWindow(object):
         self.horizontalLayout_site_sel.setSpacing(0)
         self.horizontalLayout_site_sel.setObjectName("horizontalLayout_site_sel")
         self.scrollArea_site_selection = QtWidgets.QScrollArea(self.site_selection_tab)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.MinimumExpanding)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.MinimumExpanding
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
-        sizePolicy.setHeightForWidth(self.scrollArea_site_selection.sizePolicy().hasHeightForWidth())
+        sizePolicy.setHeightForWidth(
+            self.scrollArea_site_selection.sizePolicy().hasHeightForWidth()
+        )
         self.scrollArea_site_selection.setSizePolicy(sizePolicy)
         self.scrollArea_site_selection.setMinimumSize(QtCore.QSize(0, 32))
         self.scrollArea_site_selection.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.scrollArea_site_selection.setLineWidth(0)
         self.scrollArea_site_selection.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
         self.scrollArea_site_selection.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
-        self.scrollArea_site_selection.setSizeAdjustPolicy(QtWidgets.QAbstractScrollArea.AdjustToContents)
+        self.scrollArea_site_selection.setSizeAdjustPolicy(
+            QtWidgets.QAbstractScrollArea.AdjustToContents
+        )
         self.scrollArea_site_selection.setWidgetResizable(True)
-        self.scrollArea_site_selection.setAlignment(QtCore.Qt.AlignLeading|QtCore.Qt.AlignLeft|QtCore.Qt.AlignTop)
+        self.scrollArea_site_selection.setAlignment(
+            QtCore.Qt.AlignLeading | QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop
+        )
         self.scrollArea_site_selection.setObjectName("scrollArea_site_selection")
         self.site_selection_contents = QtWidgets.QWidget()
         self.site_selection_contents.setGeometry(QtCore.QRect(0, 0, 295, 37))
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.site_selection_contents.sizePolicy().hasHeightForWidth())
@@ -234,7 +258,9 @@ class Ui_MainWindow(object):
         self.All.setObjectName("All")
         self.gridLayout_site_select.addWidget(self.All, 0, 0, 1, 1)
         self.checkAll = QtWidgets.QPushButton(self.site_selection_contents)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.checkAll.sizePolicy().hasHeightForWidth())
@@ -244,7 +270,9 @@ class Ui_MainWindow(object):
         self.checkAll.setObjectName("checkAll")
         self.gridLayout_site_select.addWidget(self.checkAll, 0, 1, 1, 1)
         self.cancelAll = QtWidgets.QPushButton(self.site_selection_contents)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.cancelAll.sizePolicy().hasHeightForWidth())
@@ -254,10 +282,14 @@ class Ui_MainWindow(object):
         self.cancelAll.setObjectName("cancelAll")
         self.gridLayout_site_select.addWidget(self.cancelAll, 0, 2, 1, 1)
         self.horizontalLayout_site_hspacer.addLayout(self.gridLayout_site_select)
-        spacerItem = QtWidgets.QSpacerItem(30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum)
+        spacerItem = QtWidgets.QSpacerItem(
+            30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
+        )
         self.horizontalLayout_site_hspacer.addItem(spacerItem)
         self.verticalLayout_7.addLayout(self.horizontalLayout_site_hspacer)
-        spacerItem1 = QtWidgets.QSpacerItem(20, 0, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        spacerItem1 = QtWidgets.QSpacerItem(
+            20, 0, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         self.verticalLayout_7.addItem(spacerItem1)
         self.scrollArea_site_selection.setWidget(self.site_selection_contents)
         self.horizontalLayout_site_sel.addWidget(self.scrollArea_site_selection)
@@ -280,10 +312,14 @@ class Ui_MainWindow(object):
         self.gridLayout_head_select.setSpacing(10)
         self.gridLayout_head_select.setObjectName("gridLayout_head_select")
         self.horizontalLayout_head_hspacer.addLayout(self.gridLayout_head_select)
-        spacerItem2 = QtWidgets.QSpacerItem(30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum)
+        spacerItem2 = QtWidgets.QSpacerItem(
+            30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
+        )
         self.horizontalLayout_head_hspacer.addItem(spacerItem2)
         self.verticalLayout_header.addLayout(self.horizontalLayout_head_hspacer)
-        spacerItem3 = QtWidgets.QSpacerItem(20, 0, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        spacerItem3 = QtWidgets.QSpacerItem(
+            20, 0, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         self.verticalLayout_header.addItem(spacerItem3)
         self.horizontalLayout_head_sel.addLayout(self.verticalLayout_header)
         self.site_head_selection.addTab(self.head_selection_tab, "")
@@ -357,15 +393,21 @@ class Ui_MainWindow(object):
         self.excludeAborted_cb.setObjectName("excludeAborted_cb")
         self.gridLayout_dut_select.addWidget(self.excludeAborted_cb, 2, 3, 1, 1)
         self.horizontalLayout_dut_hspacer.addLayout(self.gridLayout_dut_select)
-        spacerItem_dut_h = QtWidgets.QSpacerItem(30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum)
+        spacerItem_dut_h = QtWidgets.QSpacerItem(
+            30, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
+        )
         self.horizontalLayout_dut_hspacer.addItem(spacerItem_dut_h)
         self.verticalLayout_dut.addLayout(self.horizontalLayout_dut_hspacer)
-        spacerItem_dut_v = QtWidgets.QSpacerItem(20, 0, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        spacerItem_dut_v = QtWidgets.QSpacerItem(
+            20, 0, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         self.verticalLayout_dut.addItem(spacerItem_dut_v)
         self.horizontalLayout_dut_sel.addLayout(self.verticalLayout_dut)
         self.site_head_selection.addTab(self.dut_selection_tab, "")
         self.Tab_Table_splitter = QtWidgets.QSplitter(self.LR_splitter)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Expanding
+        )
         sizePolicy.setHorizontalStretch(3)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.Tab_Table_splitter.sizePolicy().hasHeightForWidth())
@@ -376,7 +418,9 @@ class Ui_MainWindow(object):
         self.Tab_Table_splitter.setChildrenCollapsible(True)
         self.Tab_Table_splitter.setObjectName("Tab_Table_splitter")
         self.tabControl = QtWidgets.QTabWidget(self.Tab_Table_splitter)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(4)
         sizePolicy.setHeightForWidth(self.tabControl.sizePolicy().hasHeightForWidth())
@@ -392,16 +436,18 @@ class Ui_MainWindow(object):
         self.horizontalLayout_info.setContentsMargins(30, 20, 30, 20)
         self.horizontalLayout_info.setObjectName("horizontalLayout_info")
         self.infoBox = QtWidgets.QToolBox(self.info_tab)
-        self.infoBox.setStyleSheet("QToolBox::tab {\n"
-"    background: #BEBDBF;\n"
-"    border-radius: 3px;\n"
-"    color: black;\n"
-"}\n"
-"\n"
-"QToolBox::tab:selected { /* italicize selected tabs */\n"
-"    color: white;\n"
-"    background: #009deb\n"
-"}")
+        self.infoBox.setStyleSheet(
+            "QToolBox::tab {\n"
+            "    background: #BEBDBF;\n"
+            "    border-radius: 3px;\n"
+            "    color: black;\n"
+            "}\n"
+            "\n"
+            "QToolBox::tab:selected { /* italicize selected tabs */\n"
+            "    color: white;\n"
+            "    background: #009deb\n"
+            "}"
+        )
         self.infoBox.setObjectName("infoBox")
         self.fileInfoPage = QtWidgets.QWidget()
         self.fileInfoPage.setGeometry(QtCore.QRect(0, 0, 1025, 423))
@@ -412,8 +458,7 @@ class Ui_MainWindow(object):
         self.fileInfoTable = QtWidgets.QTableView(self.fileInfoPage)
         font = QtGui.QFont()
         self.fileInfoTable.setFont(font)
-        self.fileInfoTable.setStyleSheet("QTableView {\n"
-"background: transparent;}")
+        self.fileInfoTable.setStyleSheet("QTableView {\nbackground: transparent;}")
         self.fileInfoTable.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.fileInfoTable.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.fileInfoTable.setProperty("showDropIndicator", False)
@@ -619,7 +664,9 @@ class Ui_MainWindow(object):
         self.verticalLayout_23.addLayout(self.horizontalLayout_correlation)
         self.tabControl.addTab(self.correlation_tab, "")
         self.groupBox_stats = QtWidgets.QGroupBox(self.Tab_Table_splitter)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(2)
         sizePolicy.setHeightForWidth(self.groupBox_stats.sizePolicy().hasHeightForWidth())
@@ -656,7 +703,9 @@ class Ui_MainWindow(object):
         self.statusbar.addPermanentWidget(self.stopLoadButton)
         MainWindow.setStatusBar(self.statusbar)
         self.toolBar = QtWidgets.QToolBar(MainWindow)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.toolBar.sizePolicy().hasHeightForWidth())
@@ -745,8 +794,14 @@ class Ui_MainWindow(object):
         self.All.setText(_translate("MainWindow", "All Sites"))
         self.checkAll.setText(_translate("MainWindow", "✓ All"))
         self.cancelAll.setText(_translate("MainWindow", "✕ All"))
-        self.site_head_selection.setTabText(self.site_head_selection.indexOf(self.site_selection_tab), _translate("MainWindow", "Site Selection"))
-        self.site_head_selection.setTabText(self.site_head_selection.indexOf(self.head_selection_tab), _translate("MainWindow", "Test Head Selection"))
+        self.site_head_selection.setTabText(
+            self.site_head_selection.indexOf(self.site_selection_tab),
+            _translate("MainWindow", "Site Selection"),
+        )
+        self.site_head_selection.setTabText(
+            self.site_head_selection.indexOf(self.head_selection_tab),
+            _translate("MainWindow", "Test Head Selection"),
+        )
         dut_tab_idx = self.site_head_selection.indexOf(self.dut_selection_tab)
         self.site_head_selection.setTabText(dut_tab_idx, _translate("MainWindow", "DUT Selection"))
         self.site_head_selection.setTabToolTip(
@@ -797,7 +852,7 @@ class Ui_MainWindow(object):
             _translate(
                 "MainWindow",
                 "Clear the manual DUT exclusion set and restore every hidden DUT in all views.\n"
-                "Excluded DUTs were removed with the \"Exclude selected DUT(s)\" context menu\n"
+                'Excluded DUTs were removed with the "Exclude selected DUT(s)" context menu\n'
                 "of the DUT Summary table, Trend / Histogram charts or Wafer Map dies.",
             )
         )
@@ -835,17 +890,39 @@ class Ui_MainWindow(object):
             )
         )
         self.actionExcludeDut_DS.setText(_translate("MainWindow", "Exclude selected DUT(s)"))
-        self.infoBox.setItemText(self.infoBox.indexOf(self.fileInfoPage), _translate("MainWindow", "File Info"))
-        self.infoBox.setItemText(self.infoBox.indexOf(self.dutInfoPage), _translate("MainWindow", "DUT Summary"))
-        self.infoBox.setItemText(self.infoBox.indexOf(self.rawDataPage), _translate("MainWindow", "Test Summary"))
-        self.infoBox.setItemText(self.infoBox.indexOf(self.datalogPage), _translate("MainWindow", "GDR DTR Summary"))
-        self.tabControl.setTabText(self.tabControl.indexOf(self.info_tab), _translate("MainWindow", "Detailed Info"))
-        self.tabControl.setTabText(self.tabControl.indexOf(self.trend_tab), _translate("MainWindow", "Trend Chart"))
-        self.tabControl.setTabText(self.tabControl.indexOf(self.histo_tab), _translate("MainWindow", "Histogram"))
-        self.tabControl.setTabText(self.tabControl.indexOf(self.ppqq_tab), _translate("MainWindow", "PP/QQ Plot"))
-        self.tabControl.setTabText(self.tabControl.indexOf(self.bin_tab), _translate("MainWindow", "Bin Summary"))
-        self.tabControl.setTabText(self.tabControl.indexOf(self.wafer_tab), _translate("MainWindow", "Wafer Map"))
-        self.tabControl.setTabText(self.tabControl.indexOf(self.correlation_tab), _translate("MainWindow", "Correlation"))
+        self.infoBox.setItemText(
+            self.infoBox.indexOf(self.fileInfoPage), _translate("MainWindow", "File Info")
+        )
+        self.infoBox.setItemText(
+            self.infoBox.indexOf(self.dutInfoPage), _translate("MainWindow", "DUT Summary")
+        )
+        self.infoBox.setItemText(
+            self.infoBox.indexOf(self.rawDataPage), _translate("MainWindow", "Test Summary")
+        )
+        self.infoBox.setItemText(
+            self.infoBox.indexOf(self.datalogPage), _translate("MainWindow", "GDR DTR Summary")
+        )
+        self.tabControl.setTabText(
+            self.tabControl.indexOf(self.info_tab), _translate("MainWindow", "Detailed Info")
+        )
+        self.tabControl.setTabText(
+            self.tabControl.indexOf(self.trend_tab), _translate("MainWindow", "Trend Chart")
+        )
+        self.tabControl.setTabText(
+            self.tabControl.indexOf(self.histo_tab), _translate("MainWindow", "Histogram")
+        )
+        self.tabControl.setTabText(
+            self.tabControl.indexOf(self.ppqq_tab), _translate("MainWindow", "PP/QQ Plot")
+        )
+        self.tabControl.setTabText(
+            self.tabControl.indexOf(self.bin_tab), _translate("MainWindow", "Bin Summary")
+        )
+        self.tabControl.setTabText(
+            self.tabControl.indexOf(self.wafer_tab), _translate("MainWindow", "Wafer Map")
+        )
+        self.tabControl.setTabText(
+            self.tabControl.indexOf(self.correlation_tab), _translate("MainWindow", "Correlation")
+        )
         self.groupBox_stats.setTitle(_translate("MainWindow", "Test Statistics"))
         self.stopLoadButton.setToolTip(_translate("MainWindow", "Stop loading"))
         self.stopLoadButton.setText(_translate("MainWindow", "Stop"))
@@ -862,15 +939,23 @@ class Ui_MainWindow(object):
         self.actionSettings.setText(_translate("MainWindow", "Settings"))
         self.actionSettings.setToolTip(_translate("MainWindow", "Configure the plot & table"))
         self.actionFailMarker.setText(_translate("MainWindow", "Fail Marker"))
-        self.actionFailMarker.setToolTip(_translate("MainWindow", "Mark failed test items in Test Selection"))
+        self.actionFailMarker.setToolTip(
+            _translate("MainWindow", "Mark failed test items in Test Selection")
+        )
         self.actionReadDutData_DS.setText(_translate("MainWindow", "Read selected DUT data"))
         self.actionReadDutData_TS.setText(_translate("MainWindow", "Read selected DUT data"))
         self.actionLoad_Session.setText(_translate("MainWindow", "Load Session"))
-        self.actionLoad_Session.setToolTip(_translate("MainWindow", "Load a session to quick restore parsed data"))
+        self.actionLoad_Session.setToolTip(
+            _translate("MainWindow", "Load a session to quick restore parsed data")
+        )
         self.actionSave_Session.setText(_translate("MainWindow", "Save Session"))
-        self.actionSave_Session.setToolTip(_translate("MainWindow", "Save current session to avoid loading files"))
+        self.actionSave_Session.setToolTip(
+            _translate("MainWindow", "Save current session to avoid loading files")
+        )
         self.actionAddFont.setText(_translate("MainWindow", "Add Font"))
-        self.actionAddFont.setToolTip(_translate("MainWindow", "Add a TTF font to the font library"))
+        self.actionAddFont.setToolTip(
+            _translate("MainWindow", "Add a TTF font to the font library")
+        )
         self.actionToXLSX.setText(_translate("MainWindow", "Convert STDF to XLSX"))
         self.actionToXLSX.setToolTip(_translate("MainWindow", "Write STDF records to Excel sheets"))
         self.actionFetchDuts.setText(_translate("MainWindow", "Fetch All Rows"))

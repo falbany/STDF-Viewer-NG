@@ -11,10 +11,14 @@
 
 import numpy as np
 import rust_stdf_helper
-from deps.SharedSrc import (WAFER_INFO_FIELDS,
-                            formatFileGroupCompositeValues,
-                            formatFileGroupValues, record_name_dict)
+
 from deps.exporter.dedup import file_dates_from_rows
+from deps.SharedSrc import (
+    WAFER_INFO_FIELDS,
+    formatFileGroupCompositeValues,
+    formatFileGroupValues,
+    record_name_dict,
+)
 
 
 class DatabaseFetcherRust:
@@ -130,9 +134,11 @@ class DatabaseFetcherRust:
         for tnum, tname, subcode in self._fetcher.get_test_record_type_rows():
             if (tnum, tname) in recTypeDict and recTypeDict[(tnum, tname)] != subcode:
                 previous_rec = recTypeDict[(tnum, tname)]
-                raise ValueError(f"{tnum} {tname} is registered as {record_name_dict[previous_rec]}, \
+                raise ValueError(
+                    f"{tnum} {tname} is registered as {record_name_dict[previous_rec]}, \
                     but it appears as {record_name_dict[subcode]} again.\nIf you are opening multiple files, \
-                    you should open them separately.")
+                    you should open them separately."
+                )
             else:
                 recTypeDict[(tnum, tname)] = subcode
         return recTypeDict
@@ -186,9 +192,9 @@ class DatabaseFetcherRust:
         """Return ``{Field: (value per file group, ...)}`` from the File_Info table.
 
         A field maps to an empty string when a group carries no value for it.
-        
+
         Every wafer field in ``WAFER_INFO_FIELDS`` is replaced by its rendered value.
-        
+
         Plain values are used when all source files have same value, otherwise, they are
         labeled with subfile index.
         """
@@ -202,8 +208,10 @@ class DatabaseFetcherRust:
 
         # key: field, value: tuple of formatted file group value
         info = {
-            field: tuple(formatFileGroupValues(values, len(paths))
-                         for paths, values in zip(group_paths, values_per_group))
+            field: tuple(
+                formatFileGroupValues(values, len(paths))
+                for paths, values in zip(group_paths, values_per_group, strict=False)
+            )
             for field, values_per_group in InfoDict.items()
         }
 
@@ -214,8 +222,7 @@ class DatabaseFetcherRust:
             info.pop(unit, None)
             unitInfo = InfoDict.get(unit) or [[] for _ in group_paths]
             InfoDict[unit] = [
-                [(index, dict(unitInfo[fid]).get(index) or "(?)")
-                 for index in range(len(paths))]
+                [(index, dict(unitInfo[fid]).get(index) or "(?)") for index in range(len(paths))]
                 for fid, paths in enumerate(group_paths)
             ]
 
@@ -230,8 +237,8 @@ class DatabaseFetcherRust:
                 info.pop(field, None)
             info[name] = tuple(
                 formatFileGroupCompositeValues(
-                    [InfoDict[field][fid] for field in sources],
-                    len(paths), combine)
+                    [InfoDict[field][fid] for field in sources], len(paths), combine
+                )
                 for fid, paths in enumerate(group_paths)
             )
         return info
@@ -301,9 +308,7 @@ class DatabaseFetcherRust:
         self.checkConnection()
         # `duts` is passed through as-is (list or uint64 ndarray): pyo3 extracts
         # it directly, so there is no Python-side element-by-element loop.
-        return self._fetcher.get_test_data_from_dut_index(
-            testTup[0], testTup[1], duts, fileId
-        )
+        return self._fetcher.get_test_data_from_dut_index(testTup[0], testTup[1], duts, fileId)
 
     def getDUTCountDict(self) -> dict:
         """Return ``{"Total"|"Pass"|"Failed"|"Unknown"|"Superseded": [count per file]}``."""
@@ -322,7 +327,9 @@ class DatabaseFetcherRust:
         self.checkConnection()
         return self._fetcher.get_dut_count_on_conditions(head, site, waferid, fid)
 
-    def getDutIndexDictFromHeadSite(self, heads: list[int], sites: list[int], fileIds: list[int]) -> dict:
+    def getDutIndexDictFromHeadSite(
+        self, heads: list[int], sites: list[int], fileIds: list[int]
+    ) -> dict:
         """Return ``{fid: uint64 ndarray of DUTIndex}`` matching the heads and sites.
 
         Files without a matching DUT are omitted, and an empty heads/sites selection
@@ -377,9 +384,7 @@ class DatabaseFetcherRust:
         the static limit.
         """
         self.checkConnection()
-        return self._fetcher.get_dynamic_limits(
-            int(fileId), int(test_num), test_name, dutList
-        )
+        return self._fetcher.get_dynamic_limits(int(fileId), int(test_num), test_name, dutList)
 
     def getPartialDUTInfoOnCondition(self, heads: list[int], sites: list[int], fileId: int) -> dict:
         """Return ``{DUTIndex: (PartID, PartText, "Head h - Site s", "State - 0xFL")}``.
@@ -454,15 +459,28 @@ class DatabaseFetcherRust:
         File_Info are merged into every entry of the same file.
         """
         self.checkConnection()
-        col = ["Fid", "HEAD_NUM", "WaferIndex", "PART_CNT", "RTST_CNT", "ABRT_CNT",
-               "GOOD_CNT", "FUNC_CNT", "WAFER_ID", "FABWF_ID", "FRAME_ID",
-               "MASK_ID", "USR_DESC", "EXC_DESC"]
+        col = [
+            "Fid",
+            "HEAD_NUM",
+            "WaferIndex",
+            "PART_CNT",
+            "RTST_CNT",
+            "ABRT_CNT",
+            "GOOD_CNT",
+            "FUNC_CNT",
+            "WAFER_ID",
+            "FABWF_ID",
+            "FRAME_ID",
+            "MASK_ID",
+            "USR_DESC",
+            "EXC_DESC",
+        ]
         waferDict = {}
         for row in self._fetcher.get_wafer_info_rows():
             fid = row[0]
             waferIndex = row[2]
             valueList = ["N/A" if ele is None else ele for ele in row]
-            waferDict[(waferIndex, fid)] = dict(zip(col, valueList))
+            waferDict[(waferIndex, fid)] = dict(zip(col, valueList, strict=False))
         # wafer xy direction and die ratio come from File_Info
         for fid in range(self.num_files):
             ext_info = {}

@@ -1,6 +1,6 @@
 #
 # StdfFile.py - STDF Viewer
-# 
+#
 # Author: noonchen - chennoon233@foxmail.com
 # Created Date: November 3rd 2022
 # -----
@@ -12,8 +12,11 @@
 #
 
 
-import os, itertools
+import itertools
+import os
+
 import numpy as np
+
 from deps.DatabaseFetcherRust import DatabaseFetcherRust
 from deps.dut_supersede import (
     ResultMode,
@@ -30,23 +33,29 @@ from deps.dut_supersede import (
     compute_wafer_coords,
     resolve_superseded_flag_text,
 )
+from deps.exporter.wafer_merge import merge_wafer_payloads
+from deps.SharedSrc import (
+    MERGED_LABEL_SUFFIX,
+    MERGED_WAFER_INDEX,
+    REC,
+    WAFER_INFO_FIELDS,
+    buildFileMetaData,
+    calc_cpk,
+    get_file_size,
+    getSetting,
+    hasDisplayValue,
+    isPass,
+    joinFileGroup,
+    parseTestString,
+    wafer_bin_palette,
+)
 from deps.temperature import (  # fork(falbany): issue #30 — one grammar for viewer & exporter
     compile_part_id_pattern,
     distinct_temperature_groups,
     format_temperature_group,
     parse_temperature_text,
-    resolve_dut_temperature,
     temperature_sort_key,
 )
-from deps.SharedSrc import *
-from deps.SharedSrc import (  # noqa: F405 — explicit for the payload builders
-    MERGED_LABEL_SUFFIX,
-    WAFER_INFO_FIELDS,
-    getSetting,
-    hasDisplayValue,
-    wafer_bin_palette,
-)
-from deps.exporter.wafer_merge import merge_wafer_payloads
 
 
 # fork(falbany): re-measure filter — pure numpy mask shared by
@@ -119,13 +128,13 @@ def apply_dut_temperature_mask(siteData: dict, keep: np.ndarray) -> dict | None:
 
 
 class DataInterface:
-    '''
+    """
     `DataInterface` provides APIs for STDF-Viewer UI to retrieve
     data from database or underlying file stream.
-    
+
     The main purpose is to decouple IO code from GUI logic...
-    '''
-    
+    """
+
     def __init__(self):
         # Rust-backed fetcher
         self.DatabaseFetcher = DatabaseFetcherRust()
@@ -136,10 +145,10 @@ class DataInterface:
         self.dbPath = ""
         self.dbConnected = False
         self.containsWafer = False
-        
+
         self.availableSites = []
         self.availableHeads = []
-        self.testRecTypeDict = {}       # used for get test record type
+        self.testRecTypeDict = {}  # used for get test record type
         self.waferInfoDict = {}
         self.failCntDict = {}
         # dict to store H/SBIN info
@@ -172,7 +181,6 @@ class DataInterface:
         self._dutTemperatureMap: dict[int, dict[int, float | None]] | None = None
         self._partIdPatternCache: tuple[str, object] | None = None
 
-        
     def loadDatabase(self):
         if not os.path.isfile(self.dbPath):
             raise ValueError("Invalid database path")
@@ -190,10 +198,10 @@ class DataInterface:
         # get file name and size str for display
         self.file_names = [joinFileGroup(list(map(os.path.basename, fg))) for fg in self.file_paths]
         self.file_sizes = [joinFileGroup(list(map(get_file_size, fg))) for fg in self.file_paths]
-        self.containsWafer = any(map(lambda c: c>0, self.DatabaseFetcher.getWaferCount()))
+        self.containsWafer = any(map(lambda c: c > 0, self.DatabaseFetcher.getWaferCount()))
         # for site/head selection
         self.availableSites = self.DatabaseFetcher.getSiteList()
-        self.availableHeads = self.DatabaseFetcher.getHeadList()        
+        self.availableHeads = self.DatabaseFetcher.getHeadList()
         # get all MPR test numbers
         self.testRecTypeDict = self.DatabaseFetcher.getTestRecordTypeDict()
         # wafer info
@@ -212,7 +220,6 @@ class DataInterface:
         self.noWaferXY = self.DatabaseFetcher.isDutInfoColumnEmpty("XCOORD")
         # issue #30: a new session invalidates every temperature cache
         self.refreshTemperatureResolution()
-
 
     def close(self):
         if self.dbConnected:
@@ -476,7 +483,13 @@ class DataInterface:
         if result_mode == ResultMode.ALL and not exclude_aborted:
             return {}
         fids_key = tuple(sorted(set(selectFiles)))
-        key = ("result", fids_key, bool(include_superseded), str(result_mode), bool(exclude_aborted))
+        key = (
+            "result",
+            fids_key,
+            bool(include_superseded),
+            str(result_mode),
+            bool(exclude_aborted),
+        )
         cached = self._dutExclusionCache.get(key)
         if cached is not None:
             return cached
@@ -549,12 +562,10 @@ class DataInterface:
                 merged.setdefault(fid, set()).update(duts)
         self._dutExclusionCache[key] = merged
         return merged
-        
-        
+
     def getFileNames(self) -> list:
         return self.file_names
-    
-    
+
     def getFileMetaData(
         self,
         dut_exclusion: dict | None = None,
@@ -584,14 +595,16 @@ class DataInterface:
             )
         )
         rows = buildFileMetaData(
-            self.file_names, [fg[0] for fg in self.file_paths], self.file_sizes,
+            self.file_names,
+            [fg[0] for fg in self.file_paths],
+            self.file_sizes,
             dut_counts,
             self.DatabaseFetcher.getFileInfo(),
             self.containsWafer,
-            self.DatabaseFetcher.getWaferCount())
+            self.DatabaseFetcher.getWaferCount(),
+        )
         return rows
-        
-    
+
     def checkTestPassFail(
         self,
         testTuple: tuple,
@@ -599,12 +612,12 @@ class DataInterface:
         dut_exclusion: dict | None = None,
         include_superseded: bool = False,
     ) -> bool:
-        '''
+        """
         For fail marker
         check the failcount of testTuple in all files.
         if failcount == -1, parse flagList and update count dict
         if failcount == 0, returns True
-        '''
+        """
         if dut_exclusion is not None or include_superseded:
             fids = selectFiles if selectFiles is not None else range(self.num_files)
             for fid in fids:
@@ -634,19 +647,16 @@ class DataInterface:
                 # TSR doesn't contains
                 # fail count of this test
                 # parse flagList manually
-                testData = self.getTestDataFromHeadSite(testTuple, 
-                                                        self.availableHeads, 
-                                                        self.availableSites, 
-                                                        fid)
+                testData = self.getTestDataFromHeadSite(
+                    testTuple, self.availableHeads, self.availableSites, fid
+                )
                 flagList = testData.get("flagList", [])
-                fcnt = sum(map(lambda f: 1 if f & 24 == 8 else 0, 
-                               flagList))
+                fcnt = sum(map(lambda f: 1 if f & 24 == 8 else 0, flagList))
                 # update count
                 failCntList[fid] = fcnt
-        
-        return all(map(lambda c: c==0, failCntList))
-    
-    
+
+        return all(map(lambda c: c == 0, failCntList))
+
     def getTestCpkList(
         self,
         testTuple: tuple,
@@ -655,7 +665,7 @@ class DataInterface:
         include_superseded: bool = False,
         select_temps: list | None = None,
     ) -> list:
-        '''
+        """
         For fail marker
         calculate Cpk of given testTuple from all heads/sites/files
 
@@ -663,7 +673,7 @@ class DataInterface:
         covers every (fid, head, site, temperature): the low-Cpk fail
         marker fires when ANY temperature's Cpk is below the threshold,
         instead of the mixed-population Cpk. None keeps the legacy list.
-        '''
+        """
         cpkList = []
         fids = selectFiles if selectFiles is not None else range(self.num_files)
         # issue #30: per-(fid, temp) drop sets; with select_temps the
@@ -680,10 +690,10 @@ class DataInterface:
                     if fid_drops:
                         drops[fid] = fid_drops
                 temp_rows.append((temp, drops or None))
-        for temp, temp_drops in temp_rows:
-            for fid, head, site in itertools.product(fids,
-                                                     self.availableHeads,
-                                                     self.availableSites):
+        for _temp, temp_drops in temp_rows:
+            for fid, head, site in itertools.product(
+                fids, self.availableHeads, self.availableSites
+            ):
                 testData = (
                     self.getTestDataFromHeadSite(
                         testTuple, [head], [site], fid, include_superseded=True
@@ -703,29 +713,30 @@ class DataInterface:
                 else:
                     cpkList.append(testData.get("Cpk", np.nan))
         return cpkList
-    
-    
-    def testDataProcessCore(self, testTuple: tuple, testInfo: dict, testData: dict, FileID: int) -> dict:
-        '''
+
+    def testDataProcessCore(
+        self, testTuple: tuple, testInfo: dict, testData: dict, FileID: int
+    ) -> dict:
+        """
         Merge data and calculate statistic, or index PMR result from complete MPR
-        
+
         `testTuple`: contains test number, pin index (valid for MPR) and name, e.g. (1000, 1, "name")
         `testInfo`: info of `testTuple`, from the fetcher's `getTestInfo`
         `testData`: data of `testTuple`, from the fetcher's `getTestDataFromHeadSite` or `getTestDataFromDutIndex`
         `FileID`: index of loaded files
-        
+
         return a dictionary contains:
-        `TEST_NAME` / `TEST_NUM` / `flagList` / 
-        `LLimit` / `HLimit` / `Unit` / `dataList` / `DUTIndex` / 
+        `TEST_NAME` / `TEST_NUM` / `flagList` /
+        `LLimit` / `HLimit` / `Unit` / `dataList` / `DUTIndex` /
         `LSpec` / `HSpec` / `OPT_Flag` / `VECT_NAM` / `SEQ_NAME`
         `Min` / `Max` / `Median` / `Mean` / `SDev` / `Cpk`
-        '''
+        """
         outData = {}
         if len(testInfo) == 0 or len(testData) == 0:
             # if current file doesn't contain this testID
             # return empty dict
             return outData
-        
+
         test_num, pmr, test_name = testTuple
         outData.update(testInfo)
         recHeader = testInfo["SUB_CODE"]
@@ -733,10 +744,10 @@ class DataInterface:
         outData["TEST_NAME_ORIG"] = test_name
         outData["dutList"] = testData["dutList"]
         outData["flagList"] = testData["flagList"]
-        
+
         if recHeader == REC.MPR:
             # append pmr# to test name
-            if pmr > 0: 
+            if pmr > 0:
                 outData["TEST_NAME"] = f"{test_name} #{pmr}"
             # get MPR complete pin list and names
             cacheKey = (test_num, test_name, "RTN")
@@ -746,7 +757,7 @@ class DataInterface:
                 # read and cache from database if not found
                 pinInfoDict = self.DatabaseFetcher.getPinNames(*cacheKey)
                 self.pinInfoDictCache[cacheKey] = pinInfoDict
-            # if pmr in TestPin_Map is not found in Pin_Map, 
+            # if pmr in TestPin_Map is not found in Pin_Map,
             # the following value in pinInfoDict is empty
             PMR_list = pinInfoDict["PMR"][FileID]
             LOG_NAM_list = pinInfoDict["LOG_NAM"][FileID]
@@ -758,17 +769,17 @@ class DataInterface:
                 dataIndex = PMR_list.index(pmr)
                 # channel name differs from sites, get possible (head, site) first
                 ChanNames = []
-                for (h, s) in testInfo["HeadSite"]:
+                for h, s in testInfo["HeadSite"]:
                     if s == -1:
                         # all sites, match any sites
                         for (_h, _), cnlist in CHAN_NAM_dict.items():
                             if h == _h:
-                                cn, = cnlist[dataIndex:dataIndex+1] or [""]
+                                (cn,) = cnlist[dataIndex : dataIndex + 1] or [""]
                                 ChanNames.append(cn)
                         continue
                     if (h, s) in CHAN_NAM_dict:
                         cnlist = CHAN_NAM_dict[(h, s)]
-                        cn, = cnlist[dataIndex:dataIndex+1] or [""]
+                        (cn,) = cnlist[dataIndex : dataIndex + 1] or [""]
                         ChanNames.append(cn)
 
                 outData["CHAN_NAM"] = ";".join([cn for cn in ChanNames if cn != ""])
@@ -793,7 +804,7 @@ class DataInterface:
         else:
             # FTR doesn't have `data`, use flag instead
             outData["dataList"] = testData["flagList"]
-        
+
         # check Inf values
         infData = np.isinf(outData["dataList"])
         if np.any(infData):
@@ -803,10 +814,14 @@ class DataInterface:
                 outData["dataList"][infData] = np.nan
             else:
                 # replace inf to float max/min for visualization
-                outData["dataList"][np.logical_and(infData, outData["dataList"] > 0)] = np.finfo(np.float32).max
-                outData["dataList"][np.logical_and(infData, outData["dataList"] < 0)] = np.finfo(np.float32).min
+                outData["dataList"][np.logical_and(infData, outData["dataList"] > 0)] = np.finfo(
+                    np.float32
+                ).max
+                outData["dataList"][np.logical_and(infData, outData["dataList"] < 0)] = np.finfo(
+                    np.float32
+                ).min
         del infData
-            
+
         # get statistics
         if outData["dataList"].size > 0 and not np.all(np.isnan(outData["dataList"])):
             outData["Min"] = np.nanmin(outData["dataList"])
@@ -818,13 +833,12 @@ class DataInterface:
             outData["Min"] = np.nan
             outData["Max"] = np.nan
             outData["Median"] = np.nan
-                
-        outData["Mean"], outData["SDev"], outData["Cpk"] = calc_cpk(outData["LLimit"], 
-                                                                    outData["HLimit"], 
-                                                                    outData["dataList"])
+
+        outData["Mean"], outData["SDev"], outData["Cpk"] = calc_cpk(
+            outData["LLimit"], outData["HLimit"], outData["dataList"]
+        )
         return outData
-    
-    
+
     def getTestDataFromHeadSite(
         self,
         testTuple: tuple,
@@ -833,19 +847,19 @@ class DataInterface:
         FileID: int,
         include_superseded: bool = False,
     ) -> dict:
-        '''
+        """
         Get parsed data of the given testTuple, test duts are constrained by heads & sites & fid
-        
+
         `testTuple`: contains test number, pin index (valid for MPR) and name, e.g. (1000, 1, "name")
         `selectHeads`: list of selected STDF heads
         `selectSites`: list of selected STDF sites
         `FileID`: index of loaded files
         `include_superseded`: when True (Keep All / R&R mode), include single-file
             STDF-superseded DUTs via `getDutIndexDictFromHeadSite` + `getTestDataFromDutIndex`.
-        
+
         return a dictionary contains:
         see `testDataProcessCore`
-        '''
+        """
         # testID -> (test_num, test_name)
         testID = (testTuple[0], testTuple[-1])
         testInfo = self.DatabaseFetcher.getTestInfo(testID, FileID)
@@ -854,13 +868,13 @@ class DataInterface:
         # add (head, site) list to testInfo for MPR
         # it will be used for indexing channel name dict
         if testInfo["SUB_CODE"] == REC.MPR:
-            testInfo["HeadSite"] = set(itertools.product(selectHeads, 
-                                                         [-1] if -1 in selectSites else selectSites))
+            testInfo["HeadSite"] = set(
+                itertools.product(selectHeads, [-1] if -1 in selectSites else selectSites)
+            )
         if not include_superseded:
-            testData = self.DatabaseFetcher.getTestDataFromHeadSite(testID, 
-                                                                    selectHeads, 
-                                                                    selectSites, 
-                                                                    FileID)
+            testData = self.DatabaseFetcher.getTestDataFromHeadSite(
+                testID, selectHeads, selectSites, FileID
+            )
         else:
             dut_map = self.DatabaseFetcher.getDutIndexDictFromHeadSite(
                 selectHeads, selectSites, [FileID]
@@ -868,9 +882,7 @@ class DataInterface:
             dut_indices = dut_map.get(FileID)
             if dut_indices is None or len(dut_indices) == 0:
                 return {}
-            testData = self.DatabaseFetcher.getTestDataFromDutIndex(
-                testID, dut_indices, FileID
-            )
+            testData = self.DatabaseFetcher.getTestDataFromDutIndex(testID, dut_indices, FileID)
             if not testData:
                 return {}
             # Keep only DUTs that actually executed this test (flag >= 0),
@@ -885,39 +897,37 @@ class DataInterface:
             if "stateList" in testData:
                 sarr = np.asarray(testData["stateList"])
                 testData["stateList"] = sarr[:, tested] if sarr.ndim == 2 else sarr[tested]
-        
+
         return self.testDataProcessCore(testTuple, testInfo, testData, FileID)
-    
-    
-    def getTestDataFromDutIndex(self, testTuple: tuple, selectedDutIndex: list, FileID: int) -> dict:
-        '''
+
+    def getTestDataFromDutIndex(
+        self, testTuple: tuple, selectedDutIndex: list, FileID: int
+    ) -> dict:
+        """
         Get parsed data of the given testTuple, test duts are constrained by heads & sites & fid
-        
+
         `testTuple`: contains test number, pin index (valid for MPR) and name, e.g. (1000, 1, "name")
         `dutMask`: mask for filtering duts of interest from the complete dutArray
-        
+
         return a dictionary contains:
         see `getTestDataCore`
-        '''
+        """
         # testID -> (test_num, test_name)
         testID = (testTuple[0], testTuple[-1])
         testInfo = self.DatabaseFetcher.getTestInfo(testID, FileID)
         if len(testInfo) == 0:
-            return {}        
+            return {}
         # add (head, site) list to testInfo for MPR
         # it will be used for indexing channel name dict
-        # 
+        #
         # but channel name is only displayed in statistic table
         # this function is used only in `dutSummaryWithTestDataGenerator`
         # we can simply skip this logic
         if testInfo["SUB_CODE"] == REC.MPR:
             testInfo["HeadSite"] = set()
-        testData = self.DatabaseFetcher.getTestDataFromDutIndex(testID, 
-                                                                selectedDutIndex,
-                                                                FileID)
+        testData = self.DatabaseFetcher.getTestDataFromDutIndex(testID, selectedDutIndex, FileID)
         return self.testDataProcessCore(testTuple, testInfo, testData, FileID)
-    
-    
+
     def getTestDataTableContent(
         self,
         testTuples: list[tuple],
@@ -927,14 +937,14 @@ class DataInterface:
         dut_exclusion: dict | None = None,
         include_superseded: bool = False,
     ) -> dict:
-        '''
+        """
         Get all required test data for TestDataTable display
-        
-        `testTuples`: list of selected tests, e.g. [(1000, 1, "name"), ...] 
+
+        `testTuples`: list of selected tests, e.g. [(1000, 1, "name"), ...]
         `selectHeads`: list of selected STDF heads
         `selectSites`: list of selected STDF sites
         `selectFiles`: list of selected file ids
-        
+
         return a dictionary contains:
         `VHeader`: dut index as vertical header
         `TestLists`: testTuples, for ordering
@@ -942,7 +952,7 @@ class DataInterface:
         `TestInfo`: dict, key: testTuple, value: list of info
         `dut2ind`: fid -> map of dutIndex to list index
         `dutInfo`: fid -> map of dutIndex to info tuple
-        '''
+        """
         data = {}
         testInfo = {}
         dutIndexDict = {}
@@ -956,25 +966,27 @@ class DataInterface:
             )
             test_fid = apply_dut_exclusion(test_fid, fid, dut_exclusion)
             if ("TEST_NAME" in test_fid) and (testTup not in testInfo):
-                testInfo[testTup] = [test_fid.pop("TEST_NAME"), 
-                                     test_fid.pop("TEST_NUM"),
-                                     test_fid.pop("HLimit"),
-                                     test_fid.pop("LLimit"),
-                                     test_fid.pop("Unit")]
+                testInfo[testTup] = [
+                    test_fid.pop("TEST_NAME"),
+                    test_fid.pop("TEST_NUM"),
+                    test_fid.pop("HLimit"),
+                    test_fid.pop("LLimit"),
+                    test_fid.pop("Unit"),
+                ]
             if ("dutList" in test_fid) and (fid not in dutIndexDict):
                 dutIndexDict[fid] = test_fid.pop("dutList")
             nest = data.setdefault(testTup, {})
             nest[fid] = test_fid
-        
+
         vheader = []
         dutInfo = {}
         dut2ind = {}
         for fid in selectFiles:
             if fid in dutIndexDict:
                 vheader.extend(map(lambda i: f"File{fid} #{i}", dutIndexDict[fid]))
-                dut2ind[fid] = dict(zip(dutIndexDict[fid], 
-                                        range(len(dutIndexDict[fid]))
-                                        ))
+                dut2ind[fid] = dict(
+                    zip(dutIndexDict[fid], range(len(dutIndexDict[fid])), strict=False)
+                )
                 # add dict of dut index -> (part id, part text, head site, dut flag)
                 partial = self.DatabaseFetcher.getPartialDUTInfoOnCondition(
                     selectHeads, selectSites, fid
@@ -989,28 +1001,29 @@ class DataInterface:
                 # fid doesn't contain any tests in testTuples
                 dut2ind[fid] = {}
                 dutInfo[fid] = {}
-                
-        return {"VHeader": vheader, 
-                "TestLists": testTuples, 
-                "Data": data, 
-                "TestInfo": testInfo, 
-                "dut2ind": dut2ind,
-                "dutInfo": dutInfo}
-    
-    
+
+        return {
+            "VHeader": vheader,
+            "TestLists": testTuples,
+            "Data": data,
+            "TestInfo": testInfo,
+            "dut2ind": dut2ind,
+            "dutInfo": dutInfo,
+        }
+
     def dutSummaryWithTestDataGenerator(self, testTuples: list[tuple], dutIndexDict: dict):
-        '''
+        """
         Generator that yields [0, 1] progress after each test and
         returns the content dict via StopIteration.
-        
+
         It gets all required test data for Dut Data Table or Report generator. Differ
         from `getTestDataTableContent`, `dutInfo` returned by this function is "full version",
-        file id and dut of interest are determined by user's selection on the GUI. 
-        This function will always return dut info even if `testsTuples` is empty. 
-        
-        `testTuples`: list of selected tests, e.g. [(1000, 1, "name"), ...] 
+        file id and dut of interest are determined by user's selection on the GUI.
+        This function will always return dut info even if `testsTuples` is empty.
+
+        `testTuples`: list of selected tests, e.g. [(1000, 1, "name"), ...]
         `dutMaskDict`: dict, key: file id, value: dutIndex list
-        
+
         return a dictionary contains:
         `VHeader`: dut index as vertical header
         `TestLists`: testTuples, for ordering
@@ -1018,25 +1031,27 @@ class DataInterface:
         `TestInfo`: dict, key: testTuple, value: list of info
         `dut2ind`: fid -> map of dutIndex to list index
         `dutInfo`: fid -> map of dutIndex to dut summary
-        '''
+        """
         data = {}
         testInfo = {}
         total = max(len(testTuples) * len(dutIndexDict), 1)
-        done = 0
-        for testTup, fid in itertools.product(testTuples, sorted(dutIndexDict.keys())):
+        for done, (testTup, fid) in enumerate(
+            itertools.product(testTuples, sorted(dutIndexDict.keys())), start=1
+        ):
             dutIndexList = dutIndexDict[fid]
             test_fid = self.getTestDataFromDutIndex(testTup, dutIndexList, fid)
             if ("TEST_NAME" in test_fid) and (testTup not in testInfo):
-                testInfo[testTup] = [test_fid.pop("TEST_NAME"), 
-                                     test_fid.pop("TEST_NUM"),
-                                     test_fid.pop("HLimit"),
-                                     test_fid.pop("LLimit"),
-                                     test_fid.pop("Unit")]
+                testInfo[testTup] = [
+                    test_fid.pop("TEST_NAME"),
+                    test_fid.pop("TEST_NUM"),
+                    test_fid.pop("HLimit"),
+                    test_fid.pop("LLimit"),
+                    test_fid.pop("Unit"),
+                ]
                 # already obtained the dutIndexList
                 test_fid.pop("dutList")
             nest = data.setdefault(testTup, {})
             nest[fid] = test_fid
-            done += 1
             # yield progress after each test
             yield done / total
         vheader = []
@@ -1045,38 +1060,46 @@ class DataInterface:
         for fid in sorted(dutIndexDict.keys()):
             dutIndexList = sorted(dutIndexDict[fid])
             vheader.extend(map(lambda i: f"File{fid} #{i}", dutIndexList))
-            dut2ind[fid] = dict(zip(dutIndexList, range(len(dutIndexList))))
+            dut2ind[fid] = dict(zip(dutIndexList, range(len(dutIndexList)), strict=False))
             # add dict of dut index -> (part id, head site, ..., dut flag)
             dutInfo[fid] = self.DatabaseFetcher.getFullDUTInfoFromDutArray(dutIndexList, fid)
 
         # return the final content dictionary
-        return {"VHeader": vheader, 
-                "TestLists": testTuples, 
-                "Data": data, 
-                "TestInfo": testInfo, 
-                "dut2ind": dut2ind,
-                "dutInfo": dutInfo}
-
+        return {
+            "VHeader": vheader,
+            "TestLists": testTuples,
+            "Data": data,
+            "TestInfo": testInfo,
+            "dut2ind": dut2ind,
+            "dutInfo": dutInfo,
+        }
 
     def dutDataDisplayerContentGenerator(self, selectedDutIndex: list):
-        '''
+        """
         For Dut Data Table display.
         return a dict, see `dutSummaryWithTestDataGenerator`
-        '''
+        """
         testTuples = [parseTestString(t, False) for t in self.completeTestList]
         dutIndexDict = {}
         for fid, dutIndex in selectedDutIndex:
             dutIndexDict.setdefault(fid, []).append(dutIndex)
         return self.dutSummaryWithTestDataGenerator(testTuples, dutIndexDict)
-    
-    
-    def getDutSummaryReportContent(self,  testTuples: list[tuple], selectHeads:list[int], selectSites:list[int], selectFiles: list[int]) -> dict:
-        '''
+
+    def getDutSummaryReportContent(
+        self,
+        testTuples: list[tuple],
+        selectHeads: list[int],
+        selectSites: list[int],
+        selectFiles: list[int],
+    ) -> dict:
+        """
         For Report generation.
         Converts heads and sites to {fid -> [dutIndex]},
         return a dict, see `dutSummaryWithTestDataGenerator`
-        '''
-        dutIndexDict = self.DatabaseFetcher.getDutIndexDictFromHeadSite(selectHeads, selectSites, selectFiles)
+        """
+        dutIndexDict = self.DatabaseFetcher.getDutIndexDictFromHeadSite(
+            selectHeads, selectSites, selectFiles
+        )
         gen = self.dutSummaryWithTestDataGenerator(testTuples, dutIndexDict)
         try:
             while True:
@@ -1084,8 +1107,7 @@ class DataInterface:
         except StopIteration as stop:
             # drain the generator to get the final content
             return stop.value
-    
-    
+
     def getTestStatistics(
         self,
         testTuples: list[tuple],
@@ -1096,7 +1118,7 @@ class DataInterface:
         include_superseded: bool = False,
         select_temps: list | None = None,
     ):
-        '''
+        """
         Generate data of `Test Statistic` table when `Trend`/`Histo`/`Info` tab is activated
 
         `testTuples`: list of selected tests, e.g. [(1000, 1, "name"), ...]
@@ -1112,22 +1134,36 @@ class DataInterface:
         `VHeader`: list, vertial header
         `HHeader`: list, horizontal header
         `Rows`: list[list], statistic data
-        '''
+        """
         ## HHeader
-        hHeaderLabels = ["Test Name", "Unit", "Low Limit", "High Limit", 
-                        "Fail Num", "Cpk", "Average", "Median", 
-                        "St. Dev.", "Min", "Max"]
+        hHeaderLabels = [
+            "Test Name",
+            "Unit",
+            "Low Limit",
+            "High Limit",
+            "Fail Num",
+            "Cpk",
+            "Average",
+            "Median",
+            "St. Dev.",
+            "Min",
+            "Max",
+        ]
         # if MPR or FTR is in selected tests, add columns for them as well
-        testRecTypes = set([self.testRecTypeDict[ (test_num, test_name) ] for test_num, _, test_name in testTuples])
+        testRecTypes = set(
+            [self.testRecTypeDict[(test_num, test_name)] for test_num, _, test_name in testTuples]
+        )
         containsFTR = REC.FTR in testRecTypes
         containsMPR = REC.MPR in testRecTypes
-        if containsFTR: hHeaderLabels[1:1] = ["Pattern Name"]
-        if containsMPR: hHeaderLabels[1:1] = ["PMR Index", "Logical Name", "Physical Name", "Channel Name"]
+        if containsFTR:
+            hHeaderLabels[1:1] = ["Pattern Name"]
+        if containsMPR:
+            hHeaderLabels[1:1] = ["PMR Index", "Logical Name", "Physical Name", "Channel Name"]
         ## VHeader
         vHeaderLabels = []
         ## Rows
         rowList = []
-        
+
         # TODO Configurable order of rows?
         default_order = [testTuples, selectHeads, selectSites, selectFiles]
         floatFormat = getSetting().getFloatFormat()
@@ -1148,9 +1184,7 @@ class DataInterface:
                 temp_drop_sets.append((temp, drops or None))
         for testTup, head, site, fid in itertools.product(*default_order):
             testDataDict = (
-                self.getTestDataFromHeadSite(
-                    testTup, [head], [site], fid, include_superseded=True
-                )
+                self.getTestDataFromHeadSite(testTup, [head], [site], fid, include_superseded=True)
                 if include_superseded
                 else self.getTestDataFromHeadSite(testTup, [head], [site], fid)
             )
@@ -1159,47 +1193,62 @@ class DataInterface:
             testDataDict = apply_dut_exclusion(testDataDict, fid, dut_exclusion)
             # if current file doesn't have testID,
             # `testDataDict` will be emtpy
-            for temp, temp_drops in ((None, None),) if not temp_drop_sets else temp_drop_sets:
+            for temp, temp_drops in temp_drop_sets if temp_drop_sets else ((None, None),):
                 # issue #30: per-temperature stats — drop the OTHER
                 # temperatures' DUTs (the global exclusion is already
                 # applied above); a temp with no DUTs in this file yields
                 # an empty dict and no row
-                rowDict = apply_dut_exclusion(testDataDict, fid, temp_drops) if temp_drops else testDataDict
+                rowDict = (
+                    apply_dut_exclusion(testDataDict, fid, temp_drops)
+                    if temp_drops
+                    else testDataDict
+                )
                 if not rowDict:
                     continue
                 test_num, pmr, test_name = testTup
                 # if there is only one file, hide file index
-                vHeaderLabels.append("{} / Head{} / {}{}{}".format(test_num,
-                                                                 head,
-                                                                 "All Sites" if site == -1 else f"Site{site}",
-                                                                 "" if self.num_files == 1 else f" / File{fid}",
-                                                                 "" if temp is None else f" / {format_temperature_group(temp)}"))
+                vHeaderLabels.append(
+                    "{} / Head{} / {}{}{}".format(
+                        test_num,
+                        head,
+                        "All Sites" if site == -1 else f"Site{site}",
+                        "" if self.num_files == 1 else f" / File{fid}",
+                        "" if temp is None else f" / {format_temperature_group(temp)}",
+                    )
+                )
                 # basic PTR stats
-                CpkString = "%s" % "∞" if rowDict["Cpk"] == np.inf else ("N/A" if np.isnan(rowDict["Cpk"]) else floatFormat % rowDict["Cpk"])
-                row =  [test_name,
-                        rowDict["Unit"],
-                        "N/A" if np.isnan(rowDict["LLimit"]) else floatFormat % rowDict["LLimit"],
-                        "N/A" if np.isnan(rowDict["HLimit"]) else floatFormat % rowDict["HLimit"],
-                        "%d" % list(map(isPass, rowDict["flagList"])).count(False),
-                        CpkString,
-                        floatFormat % rowDict["Mean"],
-                        floatFormat % rowDict["Median"],
-                        floatFormat % rowDict["SDev"],
-                        floatFormat % rowDict["Min"],
-                        floatFormat % rowDict["Max"]]
+                CpkString = (
+                    "∞"
+                    if rowDict["Cpk"] == np.inf
+                    else ("N/A" if np.isnan(rowDict["Cpk"]) else floatFormat % rowDict["Cpk"])
+                )
+                row = [
+                    test_name,
+                    rowDict["Unit"],
+                    "N/A" if np.isnan(rowDict["LLimit"]) else floatFormat % rowDict["LLimit"],
+                    "N/A" if np.isnan(rowDict["HLimit"]) else floatFormat % rowDict["HLimit"],
+                    str(list(map(isPass, rowDict["flagList"])).count(False)),
+                    CpkString,
+                    floatFormat % rowDict["Mean"],
+                    floatFormat % rowDict["Median"],
+                    floatFormat % rowDict["SDev"],
+                    floatFormat % rowDict["Min"],
+                    floatFormat % rowDict["Max"],
+                ]
                 # match the elements of hHeader
                 if containsFTR:
                     row[1:1] = [rowDict["VECT_NAM"]] if rowDict["SUB_CODE"] == REC.FTR else [""]
                 if containsMPR:
-                    row[1:1] = [str(pmr),
-                                rowDict["LOG_NAM"],
-                                rowDict["PHY_NAM"],
-                                rowDict["CHAN_NAM"]] if rowDict["SUB_CODE"] == REC.MPR else ["", "", "", ""]
+                    row[1:1] = (
+                        [str(pmr), rowDict["LOG_NAM"], rowDict["PHY_NAM"], rowDict["CHAN_NAM"]]
+                        if rowDict["SUB_CODE"] == REC.MPR
+                        else ["", "", "", ""]
+                    )
 
                 rowList.append(row)
 
         return {"VHeader": vHeaderLabels, "HHeader": hHeaderLabels, "Rows": rowList}
-    
+
     def getBinStatistics(
         self,
         selectHeads: list[int],
@@ -1211,7 +1260,7 @@ class DataInterface:
         manual_dropped: dict | None = None,
         select_temps: list | None = None,
     ):
-        '''
+        """
         Generate HBIN/SBIN distribution of selected heads and sites
 
         `selectHeads`: list of selected STDF heads
@@ -1226,7 +1275,7 @@ class DataInterface:
         `VHeader`: list, vertial header
         `Rows`: 2D list, element = (data, bin_num, isHBIN)
         `maxLen`: maximum column length
-        '''
+        """
         ## VHeader
         vHeaderLabels = []
         ## Rows
@@ -1278,11 +1327,21 @@ class DataInterface:
                     counts = self.DatabaseFetcher.getDUTCountOnConditions(head, site, -1, fid)
                 else:
                     binSummary = compute_bin_stats(
-                        temp_records, self.num_files, head, site, isHbin, excl,
+                        temp_records,
+                        self.num_files,
+                        head,
+                        site,
+                        isHbin,
+                        excl,
                         include_superseded=include_superseded,
                     )
                     counts = compute_dut_counts_on_conditions(
-                        temp_records, head, site, -1, fid, excl,
+                        temp_records,
+                        head,
+                        site,
+                        -1,
+                        fid,
+                        excl,
                         include_superseded=include_superseded,
                         result_dropped=result_dropped,
                         manual_dropped=manual_dropped,
@@ -1290,10 +1349,16 @@ class DataInterface:
                 totalBinCnt = sum([cntList[fid] for _, cntList in binSummary.items()])
                 row = []
                 # add yield and dut counts in the row
-                pass_rate = 100*counts[0]/(counts[0]+counts[1]) if (counts[0]+counts[1]) > 0 else np.nan
+                pass_rate = (
+                    100 * counts[0] / (counts[0] + counts[1])
+                    if (counts[0] + counts[1]) > 0
+                    else np.nan
+                )
                 row.append((f"Yield: {pass_rate:.2f}%", -1, isHbin))
                 row.append((f"Total: {sum(counts)}", -1, isHbin))
-                for (n, c) in zip(["Pass", "Failed", "Unknown", "Superseded", "Excluded"], counts):
+                for n, c in zip(
+                    ["Pass", "Failed", "Unknown", "Superseded", "Excluded"], counts, strict=False
+                ):
                     row.append((f"{n}: {c}", -1, isHbin))
                 # iter thru binSummary, calculate percentage of each bin
                 for bin_num in sorted(binSummary.keys()):
@@ -1302,16 +1367,17 @@ class DataInterface:
                         continue
                     bin_name = binInfoDict.get(bin_num, {}).get("BIN_NAME", "NO NAME")
                     percent = 100 * bin_cnt / totalBinCnt
-                    item = ("\"{}\"\nBin {}: {:.1f}%".format(bin_name, bin_num, percent),
-                            bin_num,
-                            isHbin)
+                    item = (
+                        f'"{bin_name}"\nBin {bin_num}: {percent:.1f}%',
+                        bin_num,
+                        isHbin,
+                    )
                     row.append(item)
                 rowList.append(row)
                 maxLen = max(maxLen, len(row))
 
         return {"VHeader": vHeaderLabels, "Rows": rowList, "maxLen": maxLen}
-    
-    
+
     def getWaferStatistics(
         self,
         waferTuples: list[tuple],
@@ -1321,17 +1387,17 @@ class DataInterface:
         result_dropped: dict | None = None,
         manual_dropped: dict | None = None,
     ):
-        '''
+        """
         Generate wafer statistics and SBIN distribution
-        
+
         `waferTuples`: (wafer index, file id, wafer name)
         `selectSites`: list of selected STDF sites
-        
+
         return a dictionary contains:
         `VHeader`: list, vertial header
         `Rows`: 2D list, element = (data, bin_num, isHBIN)
         `maxLen`: maximum column length
-        '''
+        """
         ## VHeader
         vHeaderLabels = []
         ## Rows
@@ -1355,20 +1421,33 @@ class DataInterface:
                 # merged wafer entry (issue #20): synthetic tuple carrying no
                 # per-file identity — its stats live on the per-file rows
                 continue
-            
-            vHeaderLabels.append("{}#{} / {}".format("" if self.num_files == 1 else f"File{fid} / ",
-                                                     waferIndex, 
-                                                     "All Sites" if site == -1 else f"Site{site}"))
+
+            vHeaderLabels.append(
+                "{}#{} / {}".format(
+                    "" if self.num_files == 1 else f"File{fid} / ",
+                    waferIndex,
+                    "All Sites" if site == -1 else f"Site{site}",
+                )
+            )
             if not use_records:
                 coordsDict = self.DatabaseFetcher.getWaferCoordsDict(waferIndex, [site], fid)
                 counts = self.DatabaseFetcher.getDUTCountOnConditions(-1, site, waferIndex, fid)
             else:
                 coordsDict = compute_wafer_coords(
-                    records, waferIndex, [site], fid, excl,
+                    records,
+                    waferIndex,
+                    [site],
+                    fid,
+                    excl,
                     include_superseded=include_superseded,
                 )
                 counts = compute_dut_counts_on_conditions(
-                    records, -1, site, waferIndex, fid, excl,
+                    records,
+                    -1,
+                    site,
+                    waferIndex,
+                    fid,
+                    excl,
                     include_superseded=include_superseded,
                     result_dropped=result_dropped,
                     manual_dropped=manual_dropped,
@@ -1376,10 +1455,14 @@ class DataInterface:
             totalDies = sum([len(xyDict["x"]) for xyDict in coordsDict.values()])
             row = []
             # add yield and dut counts in the row
-            pass_rate = 100*counts[0]/(counts[0]+counts[1]) if (counts[0]+counts[1]) > 0 else np.nan
+            pass_rate = (
+                100 * counts[0] / (counts[0] + counts[1]) if (counts[0] + counts[1]) > 0 else np.nan
+            )
             row.append((f"Yield: {pass_rate:.2f}%", -1, False))
             row.append((f"Total: {sum(counts)}", -1, False))
-            for (n, c) in zip(["Pass", "Failed", "Unknown", "Superseded", "Excluded"], counts):
+            for n, c in zip(
+                ["Pass", "Failed", "Unknown", "Superseded", "Excluded"], counts, strict=False
+            ):
                 row.append((f"{n}: {c}", -1, False))
             # add wafer infos
             for k in ["WAFER_ID", "FABWF_ID", "FRAME_ID", "MASK_ID"]:
@@ -1389,20 +1472,19 @@ class DataInterface:
             # soft bin only
             for sbin_num in sorted(coordsDict.keys()):
                 sbin_cnt = len(coordsDict[sbin_num]["x"])
-                if sbin_cnt == 0: 
+                if sbin_cnt == 0:
                     continue
                 sbin_name = self.SBIN_dict.get(sbin_num, {}).get("BIN_NAME", "NO NAME")
-                item = ("{}\nBin{}: {:.1f}%".format(sbin_name, 
-                                                    sbin_num, 
-                                                    100*sbin_cnt/totalDies), 
-                        sbin_num,
-                        False)
+                item = (
+                    f"{sbin_name}\nBin{sbin_num}: {100 * sbin_cnt / totalDies:.1f}%",
+                    sbin_num,
+                    False,
+                )
                 row.append(item)
             rowList.append(row)
             maxLen = max(maxLen, len(row))
-        
-        return {"VHeader": vHeaderLabels, "Rows": rowList, "maxLen": maxLen}    
 
+        return {"VHeader": vHeaderLabels, "Rows": rowList, "maxLen": maxLen}
 
     def getTrendChartData(
         self,
@@ -1414,7 +1496,7 @@ class DataInterface:
         include_superseded: bool = False,
         select_temps: list | None = None,
     ) -> dict:
-        '''
+        """
         Get single-head, multi-site trend chart data of ONE test item
 
         `testTuple`:  selected test, e.g. (1000, 1, "name")
@@ -1442,11 +1524,16 @@ class DataInterface:
                          Site1 -> testDataDict
                          ...}
                 — or, in split mode, (Fid0, 25.0) -> {Site0 -> testDataDict, ...}
-        '''
+        """
         if select_temps is not None:
             return self._getTrendChartDataSplit(
-                testTuple, head, selectSites, selectFiles,
-                dut_exclusion, include_superseded, select_temps,
+                testTuple,
+                head,
+                selectSites,
+                selectFiles,
+                dut_exclusion,
+                include_superseded,
+                select_temps,
             )
         data = {}
         testInfo = {}
@@ -1482,10 +1569,12 @@ class DataInterface:
                 nestSiteData["stateList"] = test_site_fid.pop("stateList")[validMask]
             elif test_site_fid["SUB_CODE"] == REC.PTR:
                 # dynamic limit (defaults are filled by the fetcher itself)
-                dyL, dyH = self.DatabaseFetcher.getDynamicLimits(test_site_fid["TEST_NUM"],
-                                                                 test_site_fid["TEST_NAME"],
-                                                                 nestSiteData["dutList"],
-                                                                 fid)
+                dyL, dyH = self.DatabaseFetcher.getDynamicLimits(
+                    test_site_fid["TEST_NUM"],
+                    test_site_fid["TEST_NAME"],
+                    nestSiteData["dutList"],
+                    fid,
+                )
                 nestSiteData["dyLLimit"] = dyL
                 nestSiteData["dyHLimit"] = dyH
             # info that are same for all sites
@@ -1540,17 +1629,30 @@ class DataInterface:
                     base["stateList"] = test_site_fid["stateList"][validMask]
                 elif test_site_fid["SUB_CODE"] == REC.PTR:
                     dyL, dyH = self.DatabaseFetcher.getDynamicLimits(
-                        test_site_fid["TEST_NUM"], test_site_fid["TEST_NAME"],
-                        base["dutList"], fid,
+                        test_site_fid["TEST_NUM"],
+                        test_site_fid["TEST_NAME"],
+                        base["dutList"],
+                        fid,
                     )
                     base["dyLLimit"] = dyL
                     base["dyHLimit"] = dyH
                 per_site_base[site] = base
                 # info that are same for all sites/temps, stored in testInfo
                 info_fields = {
-                    key: value for key, value in test_site_fid.items()
-                    if key not in ("Min", "Max", "Mean", "Median", "SDev",
-                                   "dataList", "dutList", "flagList", "stateList")
+                    key: value
+                    for key, value in test_site_fid.items()
+                    if key
+                    not in (
+                        "Min",
+                        "Max",
+                        "Mean",
+                        "Median",
+                        "SDev",
+                        "dataList",
+                        "dutList",
+                        "flagList",
+                        "stateList",
+                    )
                 }
                 for temp in select_temps:
                     testInfo.setdefault((fid, temp), {}).update(info_fields)
@@ -1561,9 +1663,7 @@ class DataInterface:
                 kept: dict[int, dict] = {}
                 for site, base in per_site_base.items():
                     dut_list = base["dutList"]
-                    keep = np.asarray(
-                        [temp_map.get(int(d)) == temp for d in dut_list], dtype=bool
-                    )
+                    keep = np.asarray([temp_map.get(int(d)) == temp for d in dut_list], dtype=bool)
                     masked = apply_dut_temperature_mask(base, keep)
                     if masked is None:
                         continue
@@ -1573,21 +1673,19 @@ class DataInterface:
                 # panel-wide re-ranked x: ranks keyed by REAL DUTIndex so
                 # duplicated traces ("All Site" + per-site) share the rank
                 all_duts = np.concatenate([masked["dutList"] for masked in kept.values()])
-                rank_of_dut = {
-                    int(dut): rank for rank, dut in enumerate(np.unique(all_duts))
-                }
+                rank_of_dut = {int(dut): rank for rank, dut in enumerate(np.unique(all_duts))}
                 sitesDict = data.setdefault((fid, temp), {})
                 for site, masked in kept.items():
                     nestSiteData = {
-                        "Min": masked["Min"], "Max": masked["Max"],
-                        "Mean": masked["Mean"], "Median": masked["Median"],
+                        "Min": masked["Min"],
+                        "Max": masked["Max"],
+                        "Mean": masked["Mean"],
+                        "Median": masked["Median"],
                         "SDev": masked["SDev"],
                         "dataList": masked["dataList"],
                         "dutList": masked["dutList"],
                         "flagList": masked["flagList"],
-                        "rankList": np.asarray(
-                            [rank_of_dut[int(d)] for d in masked["dutList"]]
-                        ),
+                        "rankList": np.asarray([rank_of_dut[int(d)] for d in masked["dutList"]]),
                     }
                     if "stateList" in masked:
                         nestSiteData["stateList"] = masked["stateList"]
@@ -1598,7 +1696,6 @@ class DataInterface:
 
         return {"TestInfo": testInfo, "Data": data}
 
-
     def getBinChartData(
         self,
         head: int,
@@ -1607,30 +1704,35 @@ class DataInterface:
         dut_exclusion: dict | None = None,
         include_superseded: bool = False,
     ) -> dict:
-        '''
+        """
         Get single-head, single-site HBIN & SBIN data from selected files
-        
+
         `selectFiles`: list of selected file ids
-        
+
         return a dictionary contains:
         `HS`: (head, site)
         `HBIN`: {fid -> {hbin -> count}}
         `SBIN`: {fid -> {hbin -> count}}
         `HBIN_Ticks`: dict, key: all HBINs in `HBIN`, value: [(i, tick name)]
         `SBIN_Ticks`: dict, key: all SBINs in `SBIN`, value: [(i, tick name)]
-        '''
+        """
         binData = {"HS": (head, site)}
         use_records = dut_exclusion is not None or include_superseded
         records = self._getDutRecords() if use_records else None
         excl = dut_exclusion or {}
         for isHBIN in [True, False]:
-            # convert bin -> [count] 
+            # convert bin -> [count]
             # to fid -> {bin -> count}
             orig = (
                 self.DatabaseFetcher.getBinStats(head, site, isHBIN=isHBIN)
                 if not use_records
                 else compute_bin_stats(
-                    records, self.num_files, head, site, isHBIN, excl,
+                    records,
+                    self.num_files,
+                    head,
+                    site,
+                    isHBIN,
+                    excl,
                     include_superseded=include_superseded,
                 )
             )
@@ -1653,10 +1755,9 @@ class DataInterface:
                 bin_name = binInfo.get(bin_num, {}).get("BIN_NAME", "")
                 tick_name = bin_name if bin_name else f"{keyName} {bin_num}"
                 tickDict[bin_num] = (i, tick_name)
-            binData[keyName+"_Ticks"] = tickDict
+            binData[keyName + "_Ticks"] = tickDict
         return binData
-    
-    
+
     def getWaferMapData(
         self,
         testTuple: tuple,
@@ -1665,24 +1766,24 @@ class DataInterface:
         dut_exclusion: dict | None = None,
         include_superseded: bool = False,
     ) -> dict:
-        '''
+        """
         Get single-head, multi-site trend chart data of ONE test item
-        
+
         `testTuple`:  selected wafer (wafer index, file id, wafer name)
         `selectSites`: list of selected STDF sites
         `selectFiles`: list of selected file ids, only used by the stacked wafer map
-        
+
         return a dictionary contains:
         `Bounds`: a tuple contains wafer boundaries (`xmax`, `xmin`, `ymax`, `ymin`)
         `ID`: (waferInd, fid), waferInd == -1 means stacked wafer fail counts, otherwise it's wafer map of SBIN
         `Info`: a tuple, (`ratio`, `die_size`, `invertX`, `invertY`, `wafer ID`, `sites`)
         `Data`: a dict, key: sbin, value: {"x" -> x_array, "y" -> y_array}
         `Statistic`: for wafermap, a dict of sbin -> (sbinName, sbinCnt, percent)
-        '''
+        """
         waferInd, fid, waferID = testTuple
         bounds = self.DatabaseFetcher.getWaferBounds(waferInd, fid)
-        
-        # bounds should all be int type, 
+
+        # bounds should all be int type,
         # otherwise we cannot creat numpy mesh
         if any(map(lambda i: not isinstance(i, int), bounds)):
             return {}
@@ -1696,11 +1797,14 @@ class DataInterface:
                 self.DatabaseFetcher.getStackedWaferData(selectSites, selectFiles)
                 if not use_records
                 else compute_stacked_wafer(
-                    records, selectSites, selectFiles, excl,
+                    records,
+                    selectSites,
+                    selectFiles,
+                    excl,
                     include_superseded=include_superseded,
                 )
             )
-            for count in data.keys():
+            for count in data:
                 # for bypass validation check only
                 statistic[count] = count
         else:
@@ -1708,7 +1812,11 @@ class DataInterface:
                 self.DatabaseFetcher.getWaferCoordsDict(waferInd, selectSites, fid)
                 if not use_records
                 else compute_wafer_coords(
-                    records, waferInd, selectSites, fid, excl,
+                    records,
+                    waferInd,
+                    selectSites,
+                    fid,
+                    excl,
                     include_superseded=include_superseded,
                 )
             )
@@ -1733,22 +1841,21 @@ class DataInterface:
             ratio = float(wid) / float(ht)
             die_size = f"{wid} {unit} × {ht} {unit}"
             # default positive direction
-            invertX = "R" != self.waferInfoDict[waferInd, fid].get("POS_X", "R")
-            invertY = "U" != self.waferInfoDict[waferInd, fid].get("POS_Y", "U")            
+            invertX = self.waferInfoDict[waferInd, fid].get("POS_X", "R") != "R"
+            invertY = self.waferInfoDict[waferInd, fid].get("POS_Y", "U") != "U"
         except (ValueError, KeyError, ZeroDivisionError):
             ratio = 1
             die_size = ""
             invertX = False
             invertY = False
-        
-        return {"Bounds": bounds,
-                "ID": (waferInd, fid),
-                "Info": (ratio, die_size,
-                         invertX, invertY,
-                         waferID, selectSites),
-                "Data": data,
-                "Statistic": statistic}
 
+        return {
+            "Bounds": bounds,
+            "ID": (waferInd, fid),
+            "Info": (ratio, die_size, invertX, invertY, waferID, selectSites),
+            "Data": data,
+            "Statistic": statistic,
+        }
 
     def getMergedWaferMapData(
         self,
@@ -1758,7 +1865,7 @@ class DataInterface:
         dut_exclusion: dict | None = None,
         include_superseded: bool = False,
     ) -> tuple[dict, set]:
-        '''
+        """
         Die-by-die fused wafer map of ONE real WAFER_ID measured in 2+
         checked files (2026-12-16 design / issue #20): the per-file
         getWaferMapData payloads walk oldest -> newest into the pure
@@ -1773,7 +1880,7 @@ class DataInterface:
         return `(merged map dict in the getWaferMapData shape, superseded
         coordinate set)` — `({}, set())` when the wafer does not span 2+
         checked files.
-        '''
+        """
         waferID = waferID.removesuffix(MERGED_LABEL_SUFFIX)
         fidRanks = compute_latest_fid_ranks(
             self.DatabaseFetcher.getFileDates(), force_merge_order=self._mergeMode
@@ -1785,7 +1892,9 @@ class DataInterface:
         owners: dict[tuple, tuple] = {}
         for t in tuples:
             map_data = self.getWaferMapData(
-                t, selectSites, selectFiles,
+                t,
+                selectSites,
+                selectFiles,
                 dut_exclusion=dut_exclusion,
                 include_superseded=include_superseded,
             )
@@ -1796,7 +1905,7 @@ class DataInterface:
                 continue
             payloads.append({"map": map_data})
             for xyDict in map_data["Data"].values():
-                for x, y in zip(xyDict["x"], xyDict["y"]):
+                for x, y in zip(xyDict["x"], xyDict["y"], strict=False):
                     # per-die owner (issue #20): the latest file measuring a
                     # coordinate owns it, so DUT clicks/exclusions on the
                     # merged map resolve to that file — dies kept from older
@@ -1808,7 +1917,6 @@ class DataInterface:
         merged["Owners"] = owners
         return merged, superseded
 
-
     def getWaferReportPayload(
         self,
         waferTuple: tuple,
@@ -1819,14 +1927,14 @@ class DataInterface:
         result_dropped: dict | None = None,
         manual_dropped: dict | None = None,
     ) -> dict:
-        '''
+        """
         Bundled per-wafer payload for the report exporter's cell-grid bin
         map (issue #2): the info rows (sbin cells dropped) + the
         getWaferMapData dict with the per-sbin palette hexes merged in —
         one round-trip per wafer instead of separate stats/map fetches.
         `result_dropped` / `manual_dropped` (issue #210) keep the per-wafer
         stat cards' "Excluded" bucket honest.
-        '''
+        """
         if waferTuple[0] == -1:
             # issue #5 stacked wafer tuple: cross-wafer fail-count
             # aggregation — no per-wafer stats/palette/BinPF machinery
@@ -1869,7 +1977,7 @@ class DataInterface:
             # under the cards (same labels/format as the File Info sheet)
             wafer_fields = self.waferInfoDict.get((waferTuple[0], waferTuple[1]), {})
             properties = []
-            for label, name, components, unit, combine in WAFER_INFO_FIELDS:
+            for label, name, components, _unit, combine in WAFER_INFO_FIELDS:
                 if name not in ("CENTER_XY", "WF_FLAT", "POS_XY"):
                     continue
                 values = [wafer_fields.get(field) for field in components]
@@ -1881,18 +1989,18 @@ class DataInterface:
 
 
 def wafer_payload_rows(stats: dict) -> list:
-    '''
+    """
     Flagged tab.Wafer info rows for the report exporter's cell-grid bin
     map (issue #2): keep the info cells (bin_num == -1: Yield / Total /
     Pass / Failed / Unknown / Superseded / WAFER_ID / ...), drop the
     trailing per-sbin distribution cells — the exported SW bin table
     carries the bin counts now.
-    '''
+    """
     return [[ele[0] for ele in row if ele[1] == -1] for row in stats.get("Rows", [])]
 
 
 def stacked_report_payload(map_data: dict, selectSites: list, selectFiles: list) -> dict:
-    '''
+    """
     Flagged tab.Wafer payload for the stacked wafer tuple (issue #5):
     getWaferMapData's stacked branch ({count: {"x", "y"}} keyed by COUNT)
     enriched for the stacked block renderer — Info drives the block title
@@ -1903,20 +2011,19 @@ def stacked_report_payload(map_data: dict, selectSites: list, selectFiles: list)
     coordinates only: total = Σ count × coords_at_that_count (the 0
     bucket contributes nothing) and Fail Coordinates excludes it, else a
     normal wafer would report its whole probed-die count.
-    '''
+    """
     data = map_data.get("Data") or {}
     total = sum(count * len(v["x"]) for count, v in data.items())
     coords = sum(len(v["x"]) for count, v in data.items() if count)
-    rows = [[f"Total Failed DUTs: {total}",
-             f"Fail Coordinates: {coords}",
-             f"Files: {len(selectFiles)}"]]
-    map_data.setdefault("Info", (1.0, "", False, False,
-                                 "Stacked Wafer Map", list(selectSites)))
+    rows = [
+        [f"Total Failed DUTs: {total}", f"Fail Coordinates: {coords}", f"Files: {len(selectFiles)}"]
+    ]
+    map_data.setdefault("Info", (1.0, "", False, False, "Stacked Wafer Map", list(selectSites)))
     return {"rows": rows, "map": map_data}
 
 
 def dedupe_wafer_coords(data: dict) -> dict:
-    '''
+    """
     Collapse every die coordinate to ONE sbin — its LAST measurement —
     so the GUI map/legend agree with the exported sheets cell-for-cell
     (2026-12-16 parity ruling). `data` maps sbin -> {"x", "y"} with one
@@ -1926,7 +2033,7 @@ def dedupe_wafer_coords(data: dict) -> dict:
     order wins each coordinate — the same last-write rule the exported
     sheet's build_wafer_grid applies — and the result carries one entry
     per die, grouped in first-appearance order.
-    '''
+    """
     owner: dict[tuple, object] = {}
     for sbin, xy in data.items():
         xs, ys = xy.get("x"), xy.get("y")
@@ -1940,8 +2047,10 @@ def dedupe_wafer_coords(data: dict) -> dict:
     # numpy arrays: the getWaferMapData Data contract (getWaferCoordsDict /
     # compute_wafer_coords both return arrays; consumers call .tolist())
     return {
-        sbin: {"x": np.array([c[0] for c in sorted(coords)]),
-               "y": np.array([c[1] for c in sorted(coords)])}
+        sbin: {
+            "x": np.array([c[0] for c in sorted(coords)]),
+            "y": np.array([c[1] for c in sorted(coords)]),
+        }
         for sbin, coords in grouped.items()
     }
 
@@ -1952,12 +2061,12 @@ def merged_wafer_tuples(
     selectFiles: list[int],
     fidRanks: dict[int, int],
 ) -> list[tuple]:
-    '''
+    """
     `(waferIndex, fid, waferID)` tuples of ONE real WAFER_ID among
     `selectFiles`, ascending by supersede rank (oldest first, list order
     kept within equal rank) — the payload order `merge_wafer_payloads`
     consumes. The stacked tuple (`waferIndex == -1`) never participates.
-    '''
+    """
     tuples = []
     for item in completeWaferList or []:
         waferIndex, fid, name = parseTestString(item, True)
@@ -1968,4 +2077,3 @@ def merged_wafer_tuples(
         tuples.append((waferIndex, fid, name))
     tuples.sort(key=lambda t: fidRanks.get(t[1], t[1]))
     return tuples
-

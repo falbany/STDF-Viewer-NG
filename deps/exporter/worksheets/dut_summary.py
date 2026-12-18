@@ -200,7 +200,14 @@ def _test_column(
             cached = 0
         cache_entries.append(((row, col1), "" if cached is None else cached))
 
-    return die_cells, mirror_cells, static, formulas, cache_entries, ("0" if test["is_ftr"] else SCIENTIFIC_FORMAT)
+    return (
+        die_cells,
+        mirror_cells,
+        static,
+        formulas,
+        cache_entries,
+        ("0" if test["is_ftr"] else SCIENTIFIC_FORMAT),
+    )
 
 
 def build_dut_summary_spec(
@@ -237,7 +244,9 @@ def build_dut_summary_spec(
     # Metadata columns once (DUTs never chunk): the per-DUT precompute
     # resolves the dutInfo chain + Temperature ONCE per ordered DUT, every
     # field column reads the cached pairs; the mask rules apply PER COLUMN.
-    per_dut = [_dut_meta_info(summaryTable, fid, dut_index, file_temperatures) for fid, dut_index in order]
+    per_dut = [
+        _dut_meta_info(summaryTable, fid, dut_index, file_temperatures) for fid, dut_index in order
+    ]
     meta_columns = [
         [_metadata_value(meta, info, temperature) for info, temperature in per_dut]
         for meta in METADATA_ROWS
@@ -425,11 +434,13 @@ def _total_row_cells(meta_columns, dut_count, last_data_row, tr):
     hide their cell (the Test Time mean lives under the always-masked
     column — visible only if the user unhides it)."""
     label, unit = tr("Total"), tr("DUTs")
-    cells = [[
-        f'="{label} ("&SUBTOTAL(102,A{DATA_START}:A{last_data_row})&" {unit})"',
-        f"{label} ({dut_count} {unit})",
-        None,
-    ]]
+    cells = [
+        [
+            f'="{label} ("&SUBTOTAL(102,A{DATA_START}:A{last_data_row})&" {unit})"',
+            f"{label} ({dut_count} {unit})",
+            None,
+        ]
+    ]
     for i, meta in enumerate(METADATA_ROWS):
         name = meta["name"]
         col = _metadata_col(i)
@@ -438,19 +449,25 @@ def _total_row_cells(meta_columns, dut_count, last_data_row, tr):
         if name == "DUT Flag":
             anchor = f"{col}${DATA_START}"
             visible = f"SUBTOTAL(103,OFFSET({anchor},ROW({rng})-ROW({anchor}),0))"
-            cells.append([
-                f'=IFERROR(SUMPRODUCT(ISNUMBER(SEARCH("Fail",{rng}))*{visible}),"")',
-                sum(1 for v in meta_columns[i] if isinstance(v, str) and "fail" in v.lower()),
-                "0",
-            ])
+            cells.append(
+                [
+                    f'=IFERROR(SUMPRODUCT(ISNUMBER(SEARCH("Fail",{rng}))*{visible}),"")',
+                    sum(1 for v in meta_columns[i] if isinstance(v, str) and "fail" in v.lower()),
+                    "0",
+                ]
+            )
         elif name == "Tests Executed":
             cells.append([f'=IFERROR(SUBTOTAL(109,{rng}),"")', sum(numeric), "0"])
         elif name == "Test Time":
             cached = stat_cached("AVERAGE", meta_columns[i])
-            cells.append([f'=IFERROR(SUBTOTAL(101,{rng}),"")', "" if cached is None else cached, None])
+            cells.append(
+                [f'=IFERROR(SUBTOTAL(101,{rng}),"")', "" if cached is None else cached, None]
+            )
         elif name in _TOTAL_MINMAX_NAMES:
             lo, hi = (min(numeric), max(numeric)) if numeric else (0, 0)
-            cells.append([f'=IFERROR(SUBTOTAL(105,{rng})&"–"&SUBTOTAL(104,{rng}),"")', f"{lo}–{hi}", None])
+            cells.append(
+                [f'=IFERROR(SUBTOTAL(105,{rng})&"–"&SUBTOTAL(104,{rng}),"")', f"{lo}–{hi}", None]
+            )
         else:  # File ID, Part ID, Part TXT, Wafer — non-numeric identity fields
             cells.append(["", None, None])
     return cells

@@ -1,6 +1,6 @@
 #
 # uic_stdMerge.py - STDF Viewer
-# 
+#
 # Author: noonchen - chennoon233@foxmail.com
 # Created Date: December 3rd 2022
 # -----
@@ -12,29 +12,38 @@
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, either version 3 of the License, or
 # (at your option) any later version.
-# 
+#
 # This program is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 # GNU General Public License for more details.
-# 
+#
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #
 
 
-
-from .ui.stdfViewer_mergeUI import Ui_mergeDialog
-from .customizedQtClass import *
-from .SharedSrc import *
-from .theme import (style_merge_dialog, style_neutral_button,
-                    style_primary_button)  # fork(falbany): issue #22
 import rust_stdf_helper
+from PyQt5.QtCore import QItemSelectionModel, Qt, QTranslator
+from PyQt5.QtWidgets import (
+    QAbstractItemView,
+    QDialog,
+    QFileDialog,
+    QHeaderView,
+    QMessageBox,
+    QTableView,
+    QVBoxLayout,
+    QWidget,
+)
 
-from PyQt5.QtWidgets import (QFileDialog, QMessageBox, QHeaderView, 
-                             QAbstractItemView, QTableView, QDialog,
-                             QWidget, QVBoxLayout)
-from PyQt5.QtCore import QTranslator, Qt, QItemSelectionModel
+from .customizedQtClass import MergeTableModel, StyleDelegateForTable_List
+from .SharedSrc import FILE_FILTER, deleteWidget, getSetting, updateRecentFolder
+from .theme import (
+    style_merge_dialog,
+    style_neutral_button,
+    style_primary_button,
+)  # fork(falbany): issue #22
+from .ui.stdfViewer_mergeUI import Ui_mergeDialog
 
 
 def setTableStyle(view: QTableView, model: MergeTableModel):
@@ -57,7 +66,9 @@ def autoHideResize(view: QTableView, model: MergeTableModel):
             view.hideColumn(col)
         else:
             view.showColumn(col)
-            view.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+            view.horizontalHeader().setSectionResizeMode(
+                col, QHeaderView.ResizeMode.ResizeToContents
+            )
 
 
 class MergePanel(QDialog):
@@ -71,9 +82,14 @@ class MergePanel(QDialog):
         # fork(falbany): issue #22 — modern confirm/cancel and action buttons
         style_primary_button(self.mergeUI.confirm)
         style_neutral_button(self.mergeUI.cancel)
-        for btn in (self.mergeUI.addf, self.mergeUI.removef,
-                    self.mergeUI.addg, self.mergeUI.removeg,
-                    self.mergeUI.moveUp, self.mergeUI.moveDown):
+        for btn in (
+            self.mergeUI.addf,
+            self.mergeUI.removef,
+            self.mergeUI.addg,
+            self.mergeUI.removeg,
+            self.mergeUI.moveUp,
+            self.mergeUI.moveDown,
+        ):
             style_neutral_button(btn)
         self.mainUI = parent
         self.box = self.mergeUI.toolBox
@@ -90,24 +106,26 @@ class MergePanel(QDialog):
         self.mergeUI.cancel.clicked.connect(self.close)
         # used for naming new merge group
         self.newGroupIndex = 0
-        self.selectMode = QItemSelectionModel.SelectionFlag.Rows | QItemSelectionModel.SelectionFlag.Select
+        self.selectMode = (
+            QItemSelectionModel.SelectionFlag.Rows | QItemSelectionModel.SelectionFlag.Select
+        )
         # add model for default page
         defaultModel = MergeTableModel()
         setTableStyle(self.mergeUI.defaultTable, defaultModel)
-        
-        
+
     def showUI(self):
         self.show()
 
-
     def onAddFiles(self):
-        files, _ = QFileDialog.getOpenFileNames(self, 
-                                                caption=self.tr("Select STDF Files To Open"), 
-                                                directory=getSetting().gen.recent_dir, 
-                                                filter=self.tr(FILE_FILTER),)
+        files, _ = QFileDialog.getOpenFileNames(
+            self,
+            caption=self.tr("Select STDF Files To Open"),
+            directory=getSetting().gen.recent_dir,
+            filter=self.tr(FILE_FILTER),
+        )
         if len(files) == 0:
             return
-        
+
         d = []
         for f in files:
             try:
@@ -118,17 +136,16 @@ class MergePanel(QDialog):
                 QMessageBox.warning(None, self.tr("Warning"), str(e))
             except LookupError as e:
                 QMessageBox.warning(None, self.tr("Warning"), str(e))
-        
+
         updateRecentFolder(files[-1])
         # get active table view and model
         view, model = self.getCurrentViewModel()
-        
+
         model.addFiles(d)
         model.layoutChanged.emit()
         # hide columns that contains no data
         autoHideResize(view, model)
-    
-    
+
     def onRemoveFiles(self):
         view, model = self.getCurrentViewModel()
         index2Removes = view.selectionModel().selectedRows()
@@ -140,17 +157,16 @@ class MergePanel(QDialog):
                 model.removeFile(r)
             model.layoutChanged.emit()
             autoHideResize(view, model)
-    
-    
+
     def onMoveUp(self):
         view, model = self.getCurrentViewModel()
         rows = [ind.row() for ind in view.selectionModel().selectedRows()]
         if rows:
-            # clear previous selection and 
+            # clear previous selection and
             # select moved rows
             selectionModel = view.selectionModel()
             selectionModel.clearSelection()
-            
+
             for row in rows:
                 # move if it's not 1st row
                 if row > 0:
@@ -160,15 +176,14 @@ class MergePanel(QDialog):
                     row_new = row
                 selectionModel.select(model.index(row_new, 0), self.selectMode)
             model.layoutChanged.emit()
-    
-    
+
     def onMoveDown(self):
         view, model = self.getCurrentViewModel()
         rows = [ind.row() for ind in view.selectionModel().selectedRows()]
         if rows:
             selectionModel = view.selectionModel()
             selectionModel.clearSelection()
-            
+
             for row in sorted(rows):
                 # move if it's not last row
                 if row != model.rowCount() - 1:
@@ -178,8 +193,7 @@ class MergePanel(QDialog):
                     row_new = row
                 selectionModel.select(model.index(row_new, 0), self.selectMode)
             model.layoutChanged.emit()
-    
-    
+
     def onAddGroup(self):
         self.newGroupIndex += 1
         # new page
@@ -191,49 +205,51 @@ class MergePanel(QDialog):
         # new model
         model = MergeTableModel()
         setTableStyle(tableview, model)
-    
-    
+
     def onRemoveGroup(self):
         activeIndex = self.box.currentIndex()
         if activeIndex > 0:
-            msg = QMessageBox.information(None, "", 
-                                    self.tr("Are you sure to remove this group?"), 
-                                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                                    QMessageBox.StandardButton.No)
+            msg = QMessageBox.information(
+                None,
+                "",
+                self.tr("Are you sure to remove this group?"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
             if msg == QMessageBox.StandardButton.Yes:
                 activePage = self.box.widget(activeIndex)
                 deleteWidget(activePage)
         else:
             QMessageBox.information(None, "", self.tr("Default merge group cannot be removed"))
-    
-    
+
     def onConfirm(self):
         paths = []
         allGroupValid = True
-        
+
         for gid in range(self.box.count()):
             _, model = self.getViewModelFromPage(gid)
             groupList = model.getFilePaths()
             allGroupValid = allGroupValid and (len(groupList) > 0)
             paths.append(groupList)
-            
+
         if paths and allGroupValid:
             # clear all data
             self.hide()
             self.mainUI.callFileLoader(paths, is_merged=True)
             self.close()
         else:
-            QMessageBox.information(None, self.tr("Empty group detected"), 
-                                    self.tr("Add at lease one STDF file into each group to continue..."))
-    
-    
+            QMessageBox.information(
+                None,
+                self.tr("Empty group detected"),
+                self.tr("Add at lease one STDF file into each group to continue..."),
+            )
+
     def getViewModelFromPage(self, groupId: int) -> tuple:
         page = self.box.widget(groupId)
         tableview = page.layout().itemAt(0).widget()
         model = tableview.model()
-        
-        return tableview, model
 
+        return tableview, model
 
     def getCurrentViewModel(self) -> tuple:
         gid = self.box.currentIndex()

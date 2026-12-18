@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-
 #
 # Created by: PyQt5 UI code generator 5.15.4
 #
@@ -10,26 +8,28 @@
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 
-class Ui_mergeDialog(object):
+class Ui_mergeDialog:
     def setupUi(self, mergeDialog):
         mergeDialog.setObjectName("mergeDialog")
         mergeDialog.resize(577, 296)
-        mergeDialog.setStyleSheet("QToolBox::tab {\n"
-"    background: #BEBDBF;\n"
-"    border-radius: 3px;\n"
-"    color: black;\n"
-"}\n"
-"QToolBox::tab:selected {\n"
-"    color: white;\n"
-"    background: #009DEB}\n"
-"QPushButton {\n"
-"color: black;\n"
-"background-color: #BEBDBF; \n"
-"height: 25;\n"
-"border-radius: 5px;}\n"
-"QPushButton:pressed {\n"
-"background-color: #009DEB; \n"
-"border: 1px solid #009DEB;}")
+        mergeDialog.setStyleSheet(
+            "QToolBox::tab {\n"
+            "    background: #BEBDBF;\n"
+            "    border-radius: 3px;\n"
+            "    color: black;\n"
+            "}\n"
+            "QToolBox::tab:selected {\n"
+            "    color: white;\n"
+            "    background: #009DEB}\n"
+            "QPushButton {\n"
+            "color: black;\n"
+            "background-color: #BEBDBF; \n"
+            "height: 25;\n"
+            "border-radius: 5px;}\n"
+            "QPushButton:pressed {\n"
+            "background-color: #009DEB; \n"
+            "border: 1px solid #009DEB;}"
+        )
         self.horizontalLayout = QtWidgets.QHBoxLayout(mergeDialog)
         self.horizontalLayout.setContentsMargins(-1, -1, -1, 9)
         self.horizontalLayout.setSpacing(20)
@@ -74,7 +74,9 @@ class Ui_mergeDialog(object):
         self.removeg.setObjectName("removeg")
         self.verticalLayout_2.addWidget(self.removeg)
         self.verticalLayout_4.addLayout(self.verticalLayout_2)
-        spacerItem = QtWidgets.QSpacerItem(20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        spacerItem = QtWidgets.QSpacerItem(
+            20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         self.verticalLayout_4.addItem(spacerItem)
         self.verticalLayout_3 = QtWidgets.QVBoxLayout()
         self.verticalLayout_3.setContentsMargins(-1, -1, -1, 9)
@@ -86,15 +88,17 @@ class Ui_mergeDialog(object):
         font.setBold(True)
         font.setWeight(75)
         self.confirm.setFont(font)
-        self.confirm.setStyleSheet("QPushButton {\n"
-"color: white;\n"
-"background-color: rgb(0, 120, 0); \n"
-"border: 1px solid rgb(0, 120, 0); \n"
-"border-radius: 5px;}\n"
-"\n"
-"QPushButton:pressed {\n"
-"background-color: rgb(0, 50, 0); \n"
-"border: 1px solid rgb(0, 50, 0);}")
+        self.confirm.setStyleSheet(
+            "QPushButton {\n"
+            "color: white;\n"
+            "background-color: rgb(0, 120, 0); \n"
+            "border: 1px solid rgb(0, 120, 0); \n"
+            "border-radius: 5px;}\n"
+            "\n"
+            "QPushButton:pressed {\n"
+            "background-color: rgb(0, 50, 0); \n"
+            "border: 1px solid rgb(0, 50, 0);}"
+        )
         self.confirm.setObjectName("confirm")
         self.verticalLayout_3.addWidget(self.confirm)
         self.cancel = QtWidgets.QPushButton(mergeDialog)
@@ -103,15 +107,17 @@ class Ui_mergeDialog(object):
         font.setBold(True)
         font.setWeight(75)
         self.cancel.setFont(font)
-        self.cancel.setStyleSheet("QPushButton {\n"
-"color: white;\n"
-"background-color: rgb(120, 120, 120); \n"
-"border: 1px solid rgb(120, 120, 120); \n"
-"border-radius: 5px;}\n"
-"\n"
-"QPushButton:pressed {\n"
-"background-color: rgb(50, 50, 50); \n"
-"border: 1px solid rgb(50, 50, 50);}")
+        self.cancel.setStyleSheet(
+            "QPushButton {\n"
+            "color: white;\n"
+            "background-color: rgb(120, 120, 120); \n"
+            "border: 1px solid rgb(120, 120, 120); \n"
+            "border-radius: 5px;}\n"
+            "\n"
+            "QPushButton:pressed {\n"
+            "background-color: rgb(50, 50, 50); \n"
+            "border: 1px solid rgb(50, 50, 50);}"
+        )
         self.cancel.setObjectName("cancel")
         self.verticalLayout_3.addWidget(self.cancel)
         self.verticalLayout_4.addLayout(self.verticalLayout_3)
@@ -124,16 +130,26 @@ class Ui_mergeDialog(object):
     def retranslateUi(self, mergeDialog):
         _translate = QtCore.QCoreApplication.translate
         mergeDialog.setWindowTitle(_translate("mergeDialog", "Merge Panel"))
-        self.toolBox.setItemText(self.toolBox.indexOf(self.page), _translate("mergeDialog", "Default Merge Group"))
+        self.toolBox.setItemText(
+            self.toolBox.indexOf(self.page), _translate("mergeDialog", "Default Merge Group")
+        )
         self.addf.setToolTip(_translate("mergeDialog", "Add STDF files into selected merge group"))
         self.addf.setText(_translate("mergeDialog", "   Add Files   "))
-        self.removef.setToolTip(_translate("mergeDialog", "Remove selected STDF files from current merge group"))
+        self.removef.setToolTip(
+            _translate("mergeDialog", "Remove selected STDF files from current merge group")
+        )
         self.removef.setText(_translate("mergeDialog", "   Remove Files   "))
-        self.moveUp.setToolTip(_translate("mergeDialog", "Change file order in current merge group"))
+        self.moveUp.setToolTip(
+            _translate("mergeDialog", "Change file order in current merge group")
+        )
         self.moveUp.setText(_translate("mergeDialog", "   Move Files Up   "))
-        self.moveDown.setToolTip(_translate("mergeDialog", "Change file order in current merge group"))
+        self.moveDown.setToolTip(
+            _translate("mergeDialog", "Change file order in current merge group")
+        )
         self.moveDown.setText(_translate("mergeDialog", "   Move Files Down   "))
-        self.addg.setToolTip(_translate("mergeDialog", "Add another merge group for data comparing"))
+        self.addg.setToolTip(
+            _translate("mergeDialog", "Add another merge group for data comparing")
+        )
         self.addg.setText(_translate("mergeDialog", "   Add Merge Group   "))
         self.removeg.setToolTip(_translate("mergeDialog", "Remove selected merge group"))
         self.removeg.setText(_translate("mergeDialog", "   Remove Merge Group   "))

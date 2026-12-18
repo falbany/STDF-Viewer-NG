@@ -410,9 +410,7 @@ class WaferHeatMapMixin(ReportHost):
             return
         # gate 2 — presence (doc-review call): no stacked tuple in the
         # database → no sheet, no fetch, no tick
-        stacked_index = next(
-            (i for i, w in enumerate(self.waferTuples) if w[0] == -1), None
-        )
+        stacked_index = next((i for i, w in enumerate(self.waferTuples) if w[0] == -1), None)
         if stacked_index is None:
             return
         # report_core binds workbook and theme before any write* runs
@@ -453,9 +451,7 @@ class WaferHeatMapMixin(ReportHost):
         # per-wafer roster: every payload is now in hand — no new fetch
         # round-trip for the names-only roster, and the Total DUTs Tested
         # card sums the per-wafer DUT totals
-        wafer_ids, total_duts = stacked_wafer_ids(
-            [(w[2], p) for _i, w, p in pairs_all]
-        )
+        wafer_ids, total_duts = stacked_wafer_ids([(w[2], p) for _i, w, p in pairs_all])
         taken = {ws.get_name() for ws in wb.worksheets_objs}
         name = wafer_sheet_name(stacked_index, "Heat Map", taken)
         HeatSheet = wb.add_worksheet(name)

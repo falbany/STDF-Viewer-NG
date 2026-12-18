@@ -929,8 +929,10 @@ def _build_chunk(
     # the TABLE's order (pos's domain), not merely the order argument — a
     # temperature split's sub_order is a strict subset of it, so its
     # single chunk recomputes too (Task 10; _is_table_order refuses).
-    whole_order = chunk_start == 0 and die_count == len(order) and (
-        shared_stats is None or _is_table_order(order, shared_stats["pos"])
+    whole_order = (
+        chunk_start == 0
+        and die_count == len(order)
+        and (shared_stats is None or _is_table_order(order, shared_stats["pos"]))
     )
 
     first_die = die_col(0)
@@ -1155,8 +1157,7 @@ def _build_shared_stats(summaryTable, testTuples, order):
 
 class TestStatisticsMixin(ReportHost):
     """Test Statistics worksheet writer — the die-part matrix under its
-2026-11-23 takeover name (moved verbatim from generator.py)."""
-
+    2026-11-23 takeover name (moved verbatim from generator.py)."""
 
     def _order_and_ids(self, summaryTable, order_filter=None):
         """The classic `(fid, dutIndex)` display order and its per-column
@@ -1263,9 +1264,7 @@ class TestStatisticsMixin(ReportHost):
                 include_superseded=keep_all,
             )
             if gen_settings.export_manual_exclusions:
-                manual_drops = pairs_from_map(
-                    self.waitForManualExclusions(self.selectedFiles)
-                )
+                manual_drops = pairs_from_map(self.waitForManualExclusions(self.selectedFiles))
                 self._dut210_manual_count = len(manual_drops)
                 dut210_drops |= manual_drops
             # fork(falbany) issue #30: filter-only parity — the export

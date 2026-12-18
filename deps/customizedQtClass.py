@@ -1,6 +1,6 @@
 #
 # customQtClass.py - STDF Viewer
-# 
+#
 # Author: noonchen - chennoon233@foxmail.com
 # Created Date: May 26th 2021
 # -----
@@ -12,34 +12,51 @@
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, either version 3 of the License, or
 # (at your option) any later version.
-# 
+#
 # This program is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 # GNU General Public License for more details.
-# 
+#
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #
 
 
+import contextlib
+from enum import IntEnum
 
-from PyQt5 import QtCore, QtWidgets, QtGui, QtSql
+import numpy as np
+from PyQt5 import QtCore, QtGui, QtSql, QtWidgets
+from PyQt5.QtCore import QAbstractProxyModel, QModelIndex, QSortFilterProxyModel, Qt
 from PyQt5.QtWidgets import QStyledItemDelegate
-from PyQt5.QtCore import Qt, QModelIndex, QSortFilterProxyModel, QAbstractProxyModel
-from deps.SharedSrc import *
+
+from deps.dut_supersede import resolve_superseded_flag_text
+from deps.SharedSrc import (
+    FAIL_DUT_COLOR,
+    OVRD_DUT_COLOR,
+    REC,
+    UNKN_DUT_COLOR,
+    WHITE_COLOR,
+    dut_flag_parser,
+    getProperFontColor,
+    isPass,
+    mirDict,
+    mirFieldNames,
+    return_state_parser,
+    test_flag_parser,
+)
 from deps.temperature import format_temperature_label  # fork(falbany) issue #30
 from deps.theme import SELECTION_TINT  # fork(falbany): issue #52 — themed selection highlight
-from enum import IntEnum
-import numpy as np
 
+_EMPTY_INDEX = QModelIndex()
 
 
 class StyleDelegateForTable_List(QStyledItemDelegate):
     """
     Customize highlight style for ListView & TableView
     """
-    
+
     def __init__(self, parent):
         super().__init__()
         self.parentWidget = parent
@@ -48,54 +65,57 @@ class StyleDelegateForTable_List(QStyledItemDelegate):
     def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
         # this line causes text color flicking
         # self.initStyleOption(option, index)
-        if (option.state & QtWidgets.QStyle.StateFlag.State_Selected and 
-            option.state & QtWidgets.QStyle.StateFlag.State_Active):
+        if (
+            option.state & QtWidgets.QStyle.StateFlag.State_Selected
+            and option.state & QtWidgets.QStyle.StateFlag.State_Active
+        ):
             # get foreground color
-            fg = self.getColor(index, isBG = False)
+            fg = self.getColor(index, isBG=False)
             # get background color
-            bg = self.getColor(index, isBG = True)
+            bg = self.getColor(index, isBG=True)
             # set highlight color
             if fg:
                 # if fg is None, do not set color
-                option.palette.setColor(QtGui.QPalette.ColorRole.HighlightedText, 
-                                        self.mixColors(fg))
-            option.palette.setColor(QtGui.QPalette.ColorRole.Highlight, 
-                                    self.mixColors(bg))
+                option.palette.setColor(
+                    QtGui.QPalette.ColorRole.HighlightedText, self.mixColors(fg)
+                )
+            option.palette.setColor(QtGui.QPalette.ColorRole.Highlight, self.mixColors(bg))
         QStyledItemDelegate.paint(self, painter, option, index)
 
-    def getColor(self, index: QModelIndex, isBG = True):
+    def getColor(self, index: QModelIndex, isBG=True):
         model = self.parentWidget.model()
         dataRole = Qt.ItemDataRole.BackgroundRole if isBG else Qt.ItemDataRole.ForegroundRole
-        
+
         # TableView
         if isinstance(self.parentWidget, QtWidgets.QTableView):
-            if (isinstance(model, QSortFilterProxyModel) or     # dut summary
-                isinstance(model, FlippedProxyModel) or         # dut data table
-                isinstance(model, NormalProxyModel)):           # dut data table
+            if isinstance(
+                model, (QSortFilterProxyModel, FlippedProxyModel, NormalProxyModel)
+            ):  # dut data table
                 # proxy model
                 sourceIndex = model.mapToSource(index)
                 return model.sourceModel().data(sourceIndex, dataRole)
-            
-            elif (isinstance(model, TestDataTableModel) or      # test data table
-                  isinstance(model, TestStatisticTableModel) or # test stat table
-                  isinstance(model, BinWaferTableModel)):       # bin/wafer table
+
+            elif isinstance(
+                model, (TestDataTableModel, TestStatisticTableModel, BinWaferTableModel)
+            ):  # bin/wafer table
                 # abstract table model
                 return model.data(index, dataRole)
 
         # ListView
-        if isinstance(self.parentWidget, QtWidgets.QListView):
-            if isinstance(model, QSortFilterProxyModel):
-                # all of listView uses proxyModel
-                sourceIndex = model.mapToSource(index)
-                return model.sourceModel().data(sourceIndex, dataRole)
-        
+        if isinstance(self.parentWidget, QtWidgets.QListView) and isinstance(
+            model, QSortFilterProxyModel
+        ):
+            # all of listView uses proxyModel
+            sourceIndex = model.mapToSource(index)
+            return model.sourceModel().data(sourceIndex, dataRole)
+
         return None
-        
+
     def mixColors(self, src) -> QtGui.QColor:
         if isinstance(src, QtGui.QColor):
-            r = int(src.red()*0.7   + self.highlightColor.red()*0.3)
-            g = int(src.green()*0.7 + self.highlightColor.green()*0.3)
-            b = int(src.blue()*0.7  + self.highlightColor.blue()*0.3)
+            r = int(src.red() * 0.7 + self.highlightColor.red() * 0.3)
+            g = int(src.green() * 0.7 + self.highlightColor.green() * 0.3)
+            b = int(src.blue() * 0.7 + self.highlightColor.blue() * 0.3)
             return QtGui.QColor(r, g, b)
         else:
             return self.highlightColor
@@ -124,43 +144,41 @@ class DutTableColIndex(IntEnum):
 
 
 class FileFilterProxyModel(QSortFilterProxyModel):
-    '''
+    """
     Filter the rows of a model by the file id stored in one of its columns.
-    '''
+    """
+
     def __init__(self, parent=None, fileIdColumn: int = 0):
         super().__init__(parent)
         self.fileIdColumn = fileIdColumn
         # None means no file filter, an empty set matches nothing
         self.fileFilterSet: set | None = None
-    
-    
+
     def setSelectedFiles(self, selFiles: list | None):
-        '''
+        """
         set file filter.
         ``None`` means no file filter, show all rows;
         empty set means no rows will match.
-        '''
+        """
         self.fileFilterSet = None if selFiles is None else set(selFiles)
         self.invalidateFilter()
-    
-    
+
     def filterAcceptsRow(self, source_row: int, source_parent: QtCore.QModelIndex) -> bool:
         if self.fileFilterSet is not None:
             fidIndex = self.sourceModel().index(source_row, self.fileIdColumn, source_parent)
             fid = int(self.sourceModel().data(fidIndex, Qt.ItemDataRole.DisplayRole))
             if fid not in self.fileFilterSet:
                 return False
-        
+
         return True
-    
-    
+
+
 class DutSortFilter(FileFilterProxyModel):
     def __init__(self, parent=None):
         super().__init__(parent, fileIdColumn=DutTableColIndex.FileID)
         self.hsFilterString = QtCore.QRegularExpression(r".*")
         self.excludedDuts: dict[int, set[int]] | None = None
-        
-    
+
     def lessThan(self, left: QModelIndex, right: QModelIndex) -> bool:
         if left.column() == right.column():
             # get text in the cell
@@ -171,11 +189,11 @@ class DutSortFilter(FileFilterProxyModel):
                     case DutTableColIndex.FileID | DutTableColIndex.PartID:
                         # sort file id || part id
                         return int(textLeft) < int(textRight)
-                    
+
                     case DutTableColIndex.HeadSite:
                         # sort head - site
                         return getHS(textLeft) < getHS(textRight)
-                    
+
                     case DutTableColIndex.TestCount:
                         # sort test count
                         return int(textLeft) < int(textRight)
@@ -183,7 +201,7 @@ class DutSortFilter(FileFilterProxyModel):
                     case DutTableColIndex.TestTime:
                         # sort test time
                         return int(textLeft.strip("ms")) < int(textRight.strip("ms"))
-                    
+
                     case DutTableColIndex.HBIN | DutTableColIndex.SBIN:
                         # sort hbin / sbin
                         return int(textLeft.split(" ")[-1]) < int(textRight.split(" ")[-1])
@@ -199,58 +217,64 @@ class DutSortFilter(FileFilterProxyModel):
                 pass
 
         return super().lessThan(left, right)
-    
-    
+
     def updateHeadsSites(self, selHeads: list, selSites: list):
         if len(selHeads) != 0 and len(selSites) != 0:
             headNums = "|".join([str(i) for i in selHeads])
-            
+
             if -1 in selSites:
-                self.hsFilterString.setPattern(fr"\b[A-Za-z]+\s({headNums})\s-\s[A-Za-z]+\s[0-9]+\b")
+                self.hsFilterString.setPattern(
+                    rf"\b[A-Za-z]+\s({headNums})\s-\s[A-Za-z]+\s[0-9]+\b"
+                )
             else:
                 siteNums = "|".join([str(i) for i in selSites])
-                self.hsFilterString.setPattern(fr"\b[A-Za-z]+\s({headNums})\s-\s[A-Za-z]+\s({siteNums})\b")
+                self.hsFilterString.setPattern(
+                    rf"\b[A-Za-z]+\s({headNums})\s-\s[A-Za-z]+\s({siteNums})\b"
+                )
         else:
             # https://stackoverflow.com/a/56074681/10490375
             # do not match anything
             self.hsFilterString.setPattern("$-")
-        
+
         self.invalidateFilter()
 
-    
     def setExcludedDuts(self, excluded_duts: dict[int, set[int]] | None):
-        '''
+        """
         Hide superseded `(fid, dutIndex)` rows when Latest Only is enabled;
         ``None`` disables the exclusion filter.
-        '''
+        """
         self.excludedDuts = excluded_duts
         self.invalidateFilter()
 
-    
     def filterAcceptsRow(self, source_row: int, source_parent: QtCore.QModelIndex) -> bool:
         hsIndex = self.sourceModel().index(source_row, DutTableColIndex.HeadSite, source_parent)
-        
-        hsMatched = self.hsFilterString.match(self.sourceModel().data(hsIndex, Qt.ItemDataRole.DisplayRole)).hasMatch()
-        
+
+        hsMatched = self.hsFilterString.match(
+            self.sourceModel().data(hsIndex, Qt.ItemDataRole.DisplayRole)
+        ).hasMatch()
+
         if not hsMatched:
             return False
 
         if self.excludedDuts:
             fidIndex = self.sourceModel().index(source_row, DutTableColIndex.FileID, source_parent)
-            dutIndex = self.sourceModel().index(source_row, DutTableColIndex.DutIndex, source_parent)
+            dutIndex = self.sourceModel().index(
+                source_row, DutTableColIndex.DutIndex, source_parent
+            )
             fid = int(self.sourceModel().data(fidIndex, Qt.ItemDataRole.DisplayRole))
             dut = int(self.sourceModel().data(dutIndex, Qt.ItemDataRole.DisplayRole))
             if dut in self.excludedDuts.get(fid, ()):
                 return False
-        
+
         return super().filterAcceptsRow(source_row, source_parent)
-    
-    
+
+
 class FlippedProxyModel(QAbstractProxyModel):
-    '''
+    """
     For transposing tableView display, modified from:
     https://www.howtobuildsoftware.com/index.php/how-do/bgJv/pyqt-pyside-qsqltablemodel-qsqldatabase-qsqlrelationaltablemodel-with-qsqlrelationaldelegate-not-working-behind-qabstractproxymodel
-    '''
+    """
+
     def __init__(self, parent=None):
         super().__init__(parent)
 
@@ -260,13 +284,13 @@ class FlippedProxyModel(QAbstractProxyModel):
     def mapToSource(self, index):
         return self.sourceModel().index(index.column(), index.row(), QModelIndex())
 
-    def columnCount(self, parent = QModelIndex()):
+    def columnCount(self, parent=_EMPTY_INDEX):
         return self.sourceModel().rowCount(parent)
 
-    def rowCount(self, parent = QModelIndex()):
+    def rowCount(self, parent=_EMPTY_INDEX):
         return self.sourceModel().columnCount(parent)
 
-    def index(self, row, column, parent = QModelIndex()):
+    def index(self, row, column, parent=_EMPTY_INDEX):
         return self.createIndex(row, column)
 
     def parent(self, index):
@@ -277,7 +301,7 @@ class FlippedProxyModel(QAbstractProxyModel):
 
     def item(self, row, column) -> QtGui.QStandardItem:
         return self.sourceModel().item(column, row)
-    
+
     def headerData(self, section, orientation, role):
         if orientation == Qt.Horizontal:
             return self.sourceModel().headerData(section, Qt.Vertical, role)
@@ -296,17 +320,14 @@ class NormalProxyModel(FlippedProxyModel):
     def mapToSource(self, index):
         return self.sourceModel().index(index.row(), index.column(), QModelIndex())
 
-    def columnCount(self, parent = QModelIndex()):
+    def columnCount(self, parent=_EMPTY_INDEX):
         return self.sourceModel().columnCount(parent)
 
-    def rowCount(self, parent = QModelIndex()):
+    def rowCount(self, parent=_EMPTY_INDEX):
         return self.sourceModel().rowCount(parent)
-    
+
     def headerData(self, section, orientation, role):
         return self.sourceModel().headerData(section, orientation, role)
-
-    
-from deps.dut_supersede import resolve_superseded_flag_text
 
 
 class ColorSqlQueryModel(QtSql.QSqlQueryModel):
@@ -352,7 +373,12 @@ class ColorSqlQueryModel(QtSql.QSqlQueryModel):
             # append the virtual Temperature column after every reset
             self.insertColumn(int(DutTableColIndex.Temperature))
 
-    def headerData(self, section: int, orientation: QtCore.Qt.Orientation, role: int = QtCore.Qt.ItemDataRole.DisplayRole):
+    def headerData(
+        self,
+        section: int,
+        orientation: QtCore.Qt.Orientation,
+        role: int = QtCore.Qt.ItemDataRole.DisplayRole,
+    ):
         if (
             self.temperatureEnabled
             and orientation == QtCore.Qt.Orientation.Horizontal
@@ -389,10 +415,7 @@ class ColorSqlQueryModel(QtSql.QSqlQueryModel):
 
         # fork(falbany) issue #30: the virtual Temperature column resolves
         # its own display and never carries the flag coloring below
-        if (
-            self.temperatureEnabled
-            and index.column() == int(DutTableColIndex.Temperature)
-        ):
+        if self.temperatureEnabled and index.column() == int(DutTableColIndex.Temperature):
             if role == QtCore.Qt.ItemDataRole.DisplayRole:
                 return self._temperatureDisplay(index)
             return None
@@ -405,9 +428,11 @@ class ColorSqlQueryModel(QtSql.QSqlQueryModel):
             raw = super().data(index, role)
             return resolve_superseded_flag_text(raw)
 
-        if (role == QtCore.Qt.ItemDataRole.ForegroundRole or
-            role == QtCore.Qt.ItemDataRole.BackgroundColorRole or
-            role == QtCore.Qt.ItemDataRole.ToolTipRole):
+        if (
+            role == QtCore.Qt.ItemDataRole.ForegroundRole
+            or role == QtCore.Qt.ItemDataRole.BackgroundColorRole
+            or role == QtCore.Qt.ItemDataRole.ToolTipRole
+        ):
             # set row background, font color and tooltips according to flag status
 
             # get dut flag string from the (explicit) DUT Flag column —
@@ -422,24 +447,27 @@ class ColorSqlQueryModel(QtSql.QSqlQueryModel):
                     if dutFlag.startswith("Fail") or dutFlag.startswith("Supersede"):
                         # set to font color to white
                         return QtGui.QColor(WHITE_COLOR)
-                
+
                 elif role == QtCore.Qt.ItemDataRole.BackgroundColorRole:
                     # mark fail row as red
-                    if dutFlag.startswith("Fail"): return QtGui.QColor(FAIL_DUT_COLOR)
+                    if dutFlag.startswith("Fail"):
+                        return QtGui.QColor(FAIL_DUT_COLOR)
                     # mark superseded row as gray
-                    elif dutFlag.startswith("Supersede"): return QtGui.QColor(OVRD_DUT_COLOR)
+                    elif dutFlag.startswith("Supersede"):
+                        return QtGui.QColor(OVRD_DUT_COLOR)
                     # mark unknown as orange
-                    elif dutFlag.startswith("Unknown"): return QtGui.QColor(UNKN_DUT_COLOR)
-                
+                    elif dutFlag.startswith("Unknown"):
+                        return QtGui.QColor(UNKN_DUT_COLOR)
+
                 elif role == QtCore.Qt.ItemDataRole.ToolTipRole:
-                    if not dutFlag.startswith("Pass"): 
+                    if not dutFlag.startswith("Pass"):
                         # get flag number
                         flag_str = dutFlag.split("-")[-1]
                         tip = dut_flag_parser(flag_str)
                         if dutFlag.startswith("Supersede"):
                             tip = "This dut is replaced by other dut\n" + tip
                         return tip
-                
+
                 else:
                     pass
         # return original data otherwise
@@ -451,8 +479,8 @@ class DatalogSqlQueryModel(QtSql.QSqlQueryModel):
         super().__init__(parent)
         self.defaultFont = QtGui.QFont()
         self.defaultFont.setPointSize(fontsize)
-        
-    def data(self, index: QtCore.QModelIndex, role: int):        
+
+    def data(self, index: QtCore.QModelIndex, role: int):
         if role == QtCore.Qt.ItemDataRole.TextAlignmentRole:
             if index.column() == 2:
                 # left align `Value` column for better display
@@ -460,19 +488,20 @@ class DatalogSqlQueryModel(QtSql.QSqlQueryModel):
             else:
                 # change default aligment to center
                 return QtCore.Qt.AlignmentFlag.AlignCenter
-        
+
         if role == QtCore.Qt.ItemDataRole.FontRole:
             # set default font and size
             return self.defaultFont
-        
+
         # return original data otherwise
         return super().data(index, role)
-    
-    
+
+
 class TestDataTableModel(QtCore.QAbstractTableModel):
-    '''
+    """
     Model for TestDataTable and DutDataTable
-    '''
+    """
+
     def __init__(self):
         super().__init__()
         self.testData = {}
@@ -485,48 +514,48 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
         self.vheader_ext = []
         self.font = QtGui.QFont()
         self.floatFormat = "%f"
-        
+
     def setTestData(self, testData: dict):
         self.testData = testData
-        
+
     def setTestInfo(self, testInfo: dict):
         self.testInfo = testInfo
-        
+
     def setDutIndexMap(self, dutIndMap: dict):
         self.dutIndMap = dutIndMap
-        
+
     def setDutInfoMap(self, dutInfo: dict):
         self.dutInfoMap = dutInfo
-        
+
     def setHHeaderBase(self, hheaderBase: list):
         self.hheader_base = hheaderBase
-        
+
     def setVHeaderBase(self, vheaderBase: list):
         self.vheader_base = vheaderBase
-        
+
     def setTestLists(self, testLists: list):
         self.testLists = testLists
-        
+
     def setVHeaderExt(self, vheader_ext: list):
         self.vheader_ext = vheader_ext
-        
+
     def setFont(self, font: QtGui.QFont):
         self.font = font
-        
+
     def setFloatFormat(self, floatFormat: str):
         self.floatFormat = floatFormat
-        
+
     def data(self, index: QModelIndex, role: int):
-        '''
+        """
         divide table into 4 sections
         blank    | test info (limit/unit)
         ------------------------------
         dut info | test data
-        '''
+        """
         blankW = len(self.hheader_base)
         blankH = len(self.vheader_base)
         row, col = index.row(), index.column()
-        
+
         try:
             if row < blankH:
                 if col < blankW:
@@ -542,22 +571,22 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
                 else:
                     # lower right contains test data
                     return self.dataOfTestData(index, role)
-        
+
         except (IndexError, KeyError):
             pass
-            
+
         return None
-    
+
     def dataOfTestInfo(self, index: QModelIndex, role: int):
         match role:
             case Qt.ItemDataRole.DisplayRole:
                 testIndex = index.column() - len(self.hheader_base)
                 infoTuple = self.testInfo[self.testLists[testIndex]]
-                
+
                 match index.row():
                     case 0:
                         # test number
-                        return "%d" % infoTuple[1]
+                        return f"{infoTuple[1]:d}"
                     case 1:
                         # high limit
                         hl = infoTuple[2]
@@ -569,15 +598,15 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
                     case 3:
                         # unit
                         return infoTuple[4]
-                
+
             case Qt.ItemDataRole.BackgroundRole:
                 return QtGui.QColor("#0F80FF7F")
-            
+
             case Qt.ItemDataRole.TextAlignmentRole:
                 return Qt.AlignmentFlag.AlignCenter
-            
+
         return None
-    
+
     def dataOfDutInfo(self, index: QModelIndex, role: int):
         fileStr, dutIndStr = self.vheader_ext[index.row() - len(self.vheader_base)].split(" ")
         fid = int(fileStr.strip("File"))
@@ -590,7 +619,7 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
         isDutFail = flagStr.startswith("Fail")
         isDutRplc = flagStr.startswith("Supersede")
         isDutUnkn = flagStr.startswith("Unknown")
-        
+
         match role:
             case Qt.ItemDataRole.DisplayRole:
                 return dutInfoTup[index.column()]
@@ -610,15 +639,15 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
                 elif isDutUnkn:
                     # mark unknown as orange
                     return QtGui.QColor(UNKN_DUT_COLOR)
-        
+
             case Qt.ItemDataRole.FontRole:
                 return self.font
-            
+
             case Qt.ItemDataRole.TextAlignmentRole:
                 return Qt.AlignmentFlag.AlignCenter
-            
+
             case Qt.ItemDataRole.ToolTipRole:
-                if isDutFail or isDutRplc or isDutUnkn: 
+                if isDutFail or isDutRplc or isDutUnkn:
                     # get flag number
                     numStr = flagStr.split("-")[-1]
                     tip = dut_flag_parser(numStr)
@@ -626,7 +655,7 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
                         tip = "This dut is replaced by other dut\n" + tip
                     return tip
         return None
-    
+
     def dataOfTestData(self, index: QModelIndex, role: int):
         # get test data indexes
         test_index = index.column() - len(self.hheader_base)
@@ -637,23 +666,27 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
         data_test_file: dict = self.testData[self.testLists[test_index]][fid]
         data_ind = self.dutIndMap[fid].get(dutIndex, -1)
         emptyTest = len(data_test_file) == 0
-        
+
         match role:
             case Qt.ItemDataRole.DisplayRole:
                 if data_ind == -1 or emptyTest:
                     # test not exist in current file
                     return "Not Tested"
-                
+
                 dataList = data_test_file["dataList"]
                 flagList = data_test_file["flagList"]
                 data = dataList[data_ind] if data_ind < len(dataList) else np.nan
                 match data_test_file["SUB_CODE"]:
                     case REC.FTR:
-                        return "Not Tested" if np.isnan(data) or data < 0 else f"Test Flag: {int(data)}"
-                    
+                        return (
+                            "Not Tested"
+                            if np.isnan(data) or data < 0
+                            else f"Test Flag: {int(data)}"
+                        )
+
                     case REC.PTR:
                         return "Not Tested" if np.isnan(data) else self.floatFormat % data
-                    
+
                     case REC.MPR:
                         # MPR
                         if dataList.size == 0:
@@ -662,31 +695,35 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
                             return "Not Tested" if flag < 0 else f"Test Flag: {flag}"
                         else:
                             return "Not Tested" if np.isnan(data) else self.floatFormat % data
-        
+
             case Qt.ItemDataRole.ForegroundRole:
                 # only if failed
-                if (data_ind != -1 and 
-                    not emptyTest and 
-                    not isPass(data_test_file["flagList"][data_ind])):
+                if (
+                    data_ind != -1
+                    and not emptyTest
+                    and not isPass(data_test_file["flagList"][data_ind])
+                ):
                     return QtGui.QColor(WHITE_COLOR)
-        
+
             case Qt.ItemDataRole.BackgroundRole:
                 # only if failed
-                if (data_ind != -1 and 
-                    not emptyTest and 
-                    not isPass(data_test_file["flagList"][data_ind])):
+                if (
+                    data_ind != -1
+                    and not emptyTest
+                    and not isPass(data_test_file["flagList"][data_ind])
+                ):
                     return QtGui.QColor(FAIL_DUT_COLOR)
-        
+
             case Qt.ItemDataRole.TextAlignmentRole:
                 return Qt.AlignmentFlag.AlignCenter
-            
+
             case Qt.ItemDataRole.ToolTipRole:
                 if data_ind == -1 or emptyTest:
                     return None
-                
+
                 flag = data_test_file["flagList"][data_ind]
                 flagTip = test_flag_parser(flag)
-                
+
                 if data_test_file["SUB_CODE"] == REC.MPR:
                     RTNStat = data_test_file["stateList"][data_ind]
                     statTip = return_state_parser(RTNStat)
@@ -694,7 +731,7 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
                 else:
                     return flagTip
         return None
-        
+
     def flags(self, index: QModelIndex) -> Qt.ItemFlags:
         if index.row() >= len(self.vheader_base):
             # dut info + data section
@@ -704,20 +741,23 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
             return Qt.ItemFlag.ItemIsEnabled
         else:
             return Qt.ItemFlag.NoItemFlags
-        
+
     def rowCount(self, parent=None) -> int:
         return len(self.vheader_base) + len(self.vheader_ext)
-    
+
     def columnCount(self, parent=None) -> int:
         # test names use as column header
         return len(self.hheader_base) + len(self.testLists)
-    
+
     def headerData(self, section: int, orientation: Qt.Orientation, role: int = ...):
         if role != Qt.ItemDataRole.DisplayRole:
             return None
-        
+
         try:
-            addPadding = lambda s: f"  {s}  "
+
+            def addPadding(s):
+                return f"  {s}  "
+
             if orientation == Qt.Orientation.Horizontal:
                 if section < len(self.hheader_base):
                     return addPadding(self.hheader_base[section])
@@ -726,22 +766,23 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
                     test_index = section - len(self.hheader_base)
                     test_name = self.testInfo[self.testLists[test_index]][0]
                     return addPadding(test_name)
-                    
+
             if orientation == Qt.Orientation.Vertical:
                 if section < len(self.vheader_base):
                     return self.vheader_base[section]
                 else:
                     ext_index = section - len(self.vheader_base)
                     return self.vheader_ext[ext_index]
-            
+
         except (IndexError, KeyError):
             return ""
 
 
 class TestStatisticTableModel(QtCore.QAbstractTableModel):
-    '''
+    """
     content: 2D list of strings, contains data like test num, cpk, etc.
-    '''
+    """
+
     def __init__(self):
         super().__init__()
         self.content = []
@@ -751,75 +792,80 @@ class TestStatisticTableModel(QtCore.QAbstractTableModel):
         self.indexOfFail = 0
         self.indexOfCpk = 0
         self.cpkThreshold = 0.0
-        
+
     def setContent(self, content: list):
         self.content = content
-        
+
     def setFailCpkIndex(self, failInd: int, CpkInd: int):
         self.indexOfFail = failInd
         self.indexOfCpk = CpkInd
-        
+
     def setCpkThreshold(self, threshold: float):
         self.cpkThreshold = threshold
-        
+
     def setColumnCount(self, colLen: int):
         self.colLen = colLen
-        
+
     def setHHeader(self, hheader: list):
         self.hheader = hheader
-        
+
     def setVHeader(self, vheader: list):
         self.vheader = vheader
-        
+
     def data(self, index: QModelIndex, role: int):
         dataString = ""
         try:
             dataString: str = self.content[index.row()][index.column()]
         except IndexError:
             return None
-        
+
         if role == Qt.ItemDataRole.DisplayRole:
             return dataString
-        
+
         if role == Qt.ItemDataRole.TextAlignmentRole:
             return Qt.AlignmentFlag.AlignCenter
-        
+
         if role == Qt.ItemDataRole.BackgroundRole:
-            if index.column() == self.indexOfFail and dataString != "0": 
+            if index.column() == self.indexOfFail and dataString != "0":
                 return QtGui.QColor(FAIL_DUT_COLOR)
-            if index.column() == self.indexOfCpk and (dataString not in ["N/A", "∞"]) and float(dataString) < self.cpkThreshold:
+            if (
+                index.column() == self.indexOfCpk
+                and (dataString not in ["N/A", "∞"])
+                and float(dataString) < self.cpkThreshold
+            ):
                 return QtGui.QColor(UNKN_DUT_COLOR)
-        
+
         if role == Qt.ItemDataRole.ForegroundRole:
-            if index.column() == self.indexOfFail and dataString != "0": 
+            if index.column() == self.indexOfFail and dataString != "0":
                 return QtGui.QColor(WHITE_COLOR)
-            if index.column() == self.indexOfCpk and (dataString not in ["N/A", "∞"]) and float(dataString) < self.cpkThreshold:
+            if (
+                index.column() == self.indexOfCpk
+                and (dataString not in ["N/A", "∞"])
+                and float(dataString) < self.cpkThreshold
+            ):
                 return QtGui.QColor(WHITE_COLOR)
-        
+
         return None
-    
+
     def flags(self, index: QModelIndex) -> Qt.ItemFlags:
         try:
             _ = self.content[index.row()][index.column()]
             return Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
         except IndexError:
             return Qt.ItemFlag.NoItemFlags
-        
+
     def rowCount(self, parent=None) -> int:
         return len(self.content)
-    
+
     def columnCount(self, parent=None) -> int:
         return self.colLen
-    
+
     def headerData(self, section: int, orientation: Qt.Orientation, role: int = ...):
         if role != Qt.ItemDataRole.DisplayRole:
             return None
-        
-        if orientation == Qt.Orientation.Horizontal:
-            header = self.hheader
-        else:
-            header = self.vheader
-            
+
+        header = self.hheader if orientation == Qt.Orientation.Horizontal else self.vheader
+
         try:
             return header[section]
         except IndexError:
@@ -827,21 +873,22 @@ class TestStatisticTableModel(QtCore.QAbstractTableModel):
 
 
 class BinWaferTableModel(TestStatisticTableModel):
-    '''
-    content: 2D list of tuple ("Display String", bin_number, isHBIN), 
-            if bin_num is -1, indicating it's not related to HBIN or SBIN, 
-            use default background color, 
+    """
+    content: 2D list of tuple ("Display String", bin_number, isHBIN),
+            if bin_num is -1, indicating it's not related to HBIN or SBIN,
+            use default background color,
             otherwise use HBIN or SBIN color stored in color_dict.
-    '''
+    """
+
     def __init__(self):
         super().__init__()
         self.hbin_color = {}
         self.sbin_color = {}
-        
+
     def setColorDict(self, hbin_color: dict, sbin_color: dict):
         self.hbin_color = hbin_color
         self.sbin_color = sbin_color
-    
+
     def data(self, index: QModelIndex, role: int):
         try:
             item: tuple = self.content[index.row()][index.column()]
@@ -849,36 +896,35 @@ class BinWaferTableModel(TestStatisticTableModel):
             return None
         # unpack
         dataString, bin_num, isHbin = item
-        
+
         if role == Qt.ItemDataRole.DisplayRole:
             return dataString
-        
+
         if role == Qt.ItemDataRole.TextAlignmentRole:
             return Qt.AlignmentFlag.AlignCenter
-        
-        if role == Qt.ItemDataRole.BackgroundRole:
-            if bin_num != -1:
-                color_dict = self.hbin_color if isHbin else self.sbin_color
-                return QtGui.QColor(color_dict[bin_num])
-        
-        if role == Qt.ItemDataRole.ForegroundRole:
-            if bin_num != -1:
-                color_dict = self.hbin_color if isHbin else self.sbin_color
-                background = QtGui.QColor(color_dict[bin_num])
-                return getProperFontColor(background)
-        
+
+        if role == Qt.ItemDataRole.BackgroundRole and bin_num != -1:
+            color_dict = self.hbin_color if isHbin else self.sbin_color
+            return QtGui.QColor(color_dict[bin_num])
+
+        if role == Qt.ItemDataRole.ForegroundRole and bin_num != -1:
+            color_dict = self.hbin_color if isHbin else self.sbin_color
+            background = QtGui.QColor(color_dict[bin_num])
+            return getProperFontColor(background)
+
         return None
 
 
 class MergeTableModel(QtCore.QAbstractTableModel):
-    '''
+    """
     For displaying STDF MIR records in merge panel
     Contents: dict of MIR records
-    '''
+    """
+
     def __init__(self):
         super().__init__()
         self.contents = []
-        
+
     def addFiles(self, data):
         if isinstance(data, dict):
             self.contents.append(data)
@@ -886,13 +932,11 @@ class MergeTableModel(QtCore.QAbstractTableModel):
             self.contents.extend(data)
         else:
             raise TypeError("expect dict or list")
-        
+
     def removeFile(self, index: int):
-        try:
+        with contextlib.suppress(IndexError):
             self.contents.pop(index)
-        except IndexError:
-            pass
-        
+
     def moveFile(self, srcIndex: int, up: bool):
         if srcIndex == 0 and up:
             return
@@ -904,13 +948,13 @@ class MergeTableModel(QtCore.QAbstractTableModel):
         # switch
         self.contents[srcIndex] = des
         self.contents[desIndex] = src
-    
+
     def getFilePaths(self) -> list:
         paths = []
         for row in range(self.rowCount()):
             paths.append(self.data(self.index(row, 0), Qt.ItemDataRole.DisplayRole))
         return paths
-        
+
     def data(self, index: QModelIndex, role: int = ...):
         if role == Qt.ItemDataRole.DisplayRole:
             row = index.row()
@@ -924,41 +968,42 @@ class MergeTableModel(QtCore.QAbstractTableModel):
             except IndexError:
                 data = None
             return data
-        
+
         if role == Qt.ItemDataRole.TextAlignmentRole:
             return Qt.AlignmentFlag.AlignCenter
-        
+
         return None
 
     def rowCount(self, parent=None) -> int:
         return len(self.contents)
-    
+
     def columnCount(self, parent=None) -> int:
         return len(mirFieldNames)
-    
+
     def headerData(self, section: int, orientation: Qt.Orientation, role: int = ...):
         if role != Qt.ItemDataRole.DisplayRole or self.rowCount() == 0:
             return None
-        
+
         if orientation == Qt.Orientation.Horizontal:
-            if section == 0:
-                # change first element to file path
-                header = "File Path"
-            else:
-                header = mirDict[mirFieldNames[section]]
+            # change first element to file path
+            header = "File Path" if section == 0 else mirDict[mirFieldNames[section]]
         else:
             header = section
-            
+
         return header
 
 
-
-__all__ = ["StyleDelegateForTable_List", "DutSortFilter", 
-           "FileFilterProxyModel", 
-           "FlippedProxyModel", "NormalProxyModel", 
-           "ColorSqlQueryModel", "DatalogSqlQueryModel", 
-           "TestDataTableModel", "TestStatisticTableModel", 
-           "BinWaferTableModel", "MergeTableModel", 
-           "DutTableColIndex"
-           ]
-
+__all__ = [
+    "StyleDelegateForTable_List",
+    "DutSortFilter",
+    "FileFilterProxyModel",
+    "FlippedProxyModel",
+    "NormalProxyModel",
+    "ColorSqlQueryModel",
+    "DatalogSqlQueryModel",
+    "TestDataTableModel",
+    "TestStatisticTableModel",
+    "BinWaferTableModel",
+    "MergeTableModel",
+    "DutTableColIndex",
+]
