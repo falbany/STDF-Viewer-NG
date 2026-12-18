@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Light/Dark theme selection** (#22): the Settings panel offers Light, Dark
   or Auto (follow the system theme); the choice applies immediately to the
   whole application. Charts keep their light background in every theme.
+- **Bar Graph Orientation and Infinite Values settings** (#48): the Histo Plot
+  page of the Settings panel now exposes the existing bar orientation
+  preference — Horizontal or Vertical bars for Histogram and Bin charts — and
+  the General page exposes Infinite Values (Hide or Clamp to range for ±Inf
+  test values). Both apply live to the open view and the statistics table.
+  The Settings dialog also opens sized to fit its standard pages within the
+  screen, so they start without scrollbars and refit as files or fonts change.
 - **Native installers, built with Briefcase** (issue #4): a `.dmg` for macOS (Apple
   silicon only), an `.msi` for Windows and a `.deb` for Linux. They are the only
   installers a release ships. `make briefcase-dev` runs the app as Briefcase packages

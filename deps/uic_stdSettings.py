@@ -27,7 +27,7 @@
 from deps.SharedSrc import *
 from rust_stdf_helper import TestIDType
 # pyqt5
-from PyQt5 import QtWidgets, QtGui
+from PyQt5 import QtWidgets, QtGui, QtCore
 from PyQt5.QtCore import QTranslator
 from .ui.stdfViewer_settingsUI import Ui_Setting
 from .theme import (apply_saved_theme, style_neutral_button,
@@ -76,6 +76,23 @@ indexDic_theme = {0: "Light",
                   1: "Dark",
                   2: "Auto"}  # fork(falbany): issue #22
 indexDic_theme_reverse = {v:k for k, v in indexDic_theme.items()}
+
+indexDic_vertBar = {0: "Horizontal",
+                    1: "Vertical"}  # fork(falbany): issue #48
+indexDic_hideInf = {0: "Hide",
+                    1: "Clamp to range"}  # fork(falbany): issue #48
+
+
+def refreshLayoutHints(widget: QtWidgets.QWidget):
+    '''
+    Make every layout below widget recompute its size hints. A widget that is
+    not on screen keeps stale layout caches at each nesting level after its
+    children or fonts change.
+    '''
+    for child in widget.findChildren(QtWidgets.QWidget):
+        child.updateGeometry()
+    for layout in widget.findChildren(QtWidgets.QLayout):
+        layout.invalidate()
 
 
 class colorBtn(QtWidgets.QWidget):
@@ -228,6 +245,38 @@ class stdfSettings(QtWidgets.QDialog):
         )
         self.settingsUI.gridLayout.addWidget(self.settingsUI.label_theme, 7, 0, 1, 1)
         self.settingsUI.gridLayout.addWidget(self.settingsUI.themeComboBox, 7, 1, 1, 1)
+        # fork(falbany): issue #48 — Infinite Values on the General page,
+        # created here (not in the generated UI file) in the next free row (8)
+        self.settingsUI.label_hideInf = QtWidgets.QLabel(self.settingsUI.scrollAreaWidgetContents_3)
+        self.settingsUI.label_hideInf.setObjectName("label_hideInf")
+        self.settingsUI.label_hideInf.setText("Infinite Values")
+        self.settingsUI.hideInfComboBox = QtWidgets.QComboBox(self.settingsUI.scrollAreaWidgetContents_3)
+        self.settingsUI.hideInfComboBox.setObjectName("hideInfComboBox")
+        self.settingsUI.hideInfComboBox.addItems(list(indexDic_hideInf.values()))
+        self.settingsUI.hideInfComboBox.setToolTip(
+            "How ±Infinite test values are displayed.\n"
+            "Hide omits them; Clamp to range plots them at the\n"
+            "float32 maximum/minimum."
+        )
+        self.settingsUI.gridLayout.addWidget(self.settingsUI.label_hideInf, 8, 0, 1, 1)
+        self.settingsUI.gridLayout.addWidget(self.settingsUI.hideInfComboBox, 8, 1, 1, 1)
+        # fork(falbany): issue #48 — Bar Graph Orientation lives on the
+        # Histo Plot page (near Show Histo Bars), created here (not in the
+        # generated UI file) in an empty grid row between the boxplot and
+        # histogram-bar rows
+        self.settingsUI.label_vertBar = QtWidgets.QLabel(self.settingsUI.scrollAreaWidgetContents_2)
+        self.settingsUI.label_vertBar.setObjectName("label_vertBar")
+        self.settingsUI.label_vertBar.setText("Bar Graph Orientation")
+        self.settingsUI.vertBarComboBox = QtWidgets.QComboBox(self.settingsUI.scrollAreaWidgetContents_2)
+        self.settingsUI.vertBarComboBox.setObjectName("vertBarComboBox")
+        self.settingsUI.vertBarComboBox.addItems(list(indexDic_vertBar.values()))
+        self.settingsUI.vertBarComboBox.setToolTip(
+            "Bar orientation for Histogram and Bin charts.\n"
+            "Horizontal keeps the value axis on the left;\n"
+            "Vertical rotates the bars with the value axis on the bottom."
+        )
+        self.settingsUI.gridLayout_3.addWidget(self.settingsUI.label_vertBar, 10, 0, 1, 1)
+        self.settingsUI.gridLayout_3.addWidget(self.settingsUI.vertBarComboBox, 10, 1, 1, 1)
         # fork(falbany): issue #22 — palette-aware nav buttons. The generated
         # UI hardcodes a light-gray (#BEBDBF) background that would glare in
         # dark mode; the normal state now follows the active palette and the
@@ -250,6 +299,57 @@ class stdfSettings(QtWidgets.QDialog):
             " QSlider::handle:horizontal { background: palette(button);"
             " border: 1px solid palette(dark); width: 18px; margin: -2px 0;"
             " border-radius: 3px; }")
+        # fork(falbany): keep the dialog on screen and open it large enough
+        # that the standard settings pages need no scrollbars
+        self.applyScreenBounds()
+        self.fitToContent()
+
+
+    def applyScreenBounds(self):
+        '''
+        Cap the dialog to the available screen geometry so it never opens
+        taller/wider than the screen. Pages that cannot fit then scroll
+        inside their own scroll areas.
+        '''
+        screen = self.screen()
+        if screen is None:
+            screen = QtWidgets.QApplication.primaryScreen()
+        if screen is not None:
+            avail = screen.availableGeometry()
+            self.setMaximumSize(max(avail.width() - 40, self.minimumWidth()),
+                                max(avail.height() - 40, self.minimumHeight()))
+
+
+    def fitToContent(self):
+        '''
+        Resize the dialog to fit its standard pages (General, Trend, Histo
+        Plot and P-P/Q-Q) without scrollbars, bounded by the screen cap from
+        applyScreenBounds(). The Color page is an unbounded palette list and
+        keeps its scroll area. Where the content cannot fit the screen, the
+        affected page scrolls instead of clipping controls.
+        '''
+        refreshLayoutHints(self)
+        ui = self.settingsUI
+        # the room around the pages: dialog margins, sidebar and button row
+        chrome = self.sizeHint() - ui.stackedWidget.sizeHint()
+        pages = (
+            (ui.General, ui.scrollAreaWidgetContents_3),
+            (ui.Trend, ui.scrollAreaWidgetContents),
+            (ui.Histo, ui.scrollAreaWidgetContents_2),
+            (ui.PPQQ, ui.scrollAreaWidgetContents_5),
+        )
+        need = QtCore.QSize(0, 0)
+        for page, contents in pages:
+            margins = page.layout().contentsMargins()
+            hint = contents.minimumSizeHint()
+            need = need.expandedTo(QtCore.QSize(
+                hint.width() + margins.left() + margins.right(),
+                hint.height() + margins.top() + margins.bottom(),
+            ))
+        need += chrome
+        size = need.boundedTo(self.maximumSize())
+        size = size.expandedTo(self.minimumSize())
+        self.resize(size)
 
 
     def initWithParentParams(self):
@@ -289,6 +389,9 @@ class stdfSettings(QtWidgets.QDialog):
         self.settingsUI.lineEdit_partIdTempRegex.setText(settings.gen.part_id_temp_regex)
         # fork(falbany): issue #22 — theme selection
         self.settingsUI.themeComboBox.setCurrentIndex(indexDic_theme_reverse.get(settings.gen.theme, 0))
+        # fork(falbany): issue #48 — display preferences
+        self.settingsUI.vertBarComboBox.setCurrentIndex(1 if settings.gen.vert_bar else 0)
+        self.settingsUI.hideInfComboBox.setCurrentIndex(0 if settings.gen.hide_inf else 1)
         # file symbol
         fsLayout = self.settingsUI.gridLayout_file_symbol
         for i in range(fsLayout.count()):
@@ -344,6 +447,9 @@ class stdfSettings(QtWidgets.QDialog):
         userSettings.gen.part_id_temp_regex = self.settingsUI.lineEdit_partIdTempRegex.text().strip()
         # fork(falbany): issue #22 — theme selection
         userSettings.gen.theme = indexDic_theme[self.settingsUI.themeComboBox.currentIndex()]
+        # fork(falbany): issue #48 — display preferences
+        userSettings.gen.vert_bar = (self.settingsUI.vertBarComboBox.currentIndex() == 1)
+        userSettings.gen.hide_inf = (self.settingsUI.hideInfComboBox.currentIndex() == 0)
         # file symbol
         fsLayout = self.settingsUI.gridLayout_file_symbol
         for i in range(fsLayout.count()):
@@ -397,6 +503,14 @@ class stdfSettings(QtWidgets.QDialog):
             # fork(falbany): issue #22 — the theme applies LIVE, app-wide
             if origSettings.gen.theme != userSettings.gen.theme:
                 themeChanged = True
+            # fork(falbany): issue #48 — orientation redraws the bar charts,
+            # Inf-value handling changes every test-data view
+            if (origSettings.gen.vert_bar != userSettings.gen.vert_bar
+                    and currentTab in (tab.Trend, tab.Histo, tab.Bin)):
+                refreshTab = True
+            if (origSettings.gen.hide_inf != userSettings.gen.hide_inf
+                    and currentTab in (tab.Info, tab.Trend, tab.Histo, tab.PPQQ, tab.Correlate)):
+                refreshTab = True
             if currentTab != tab.Bin:
                 refreshTable = True
                 # if cpk threshold changed, clear listView backgrounds
@@ -513,6 +627,11 @@ class stdfSettings(QtWidgets.QDialog):
             else: 
                 self.settingsUI.colorBtn.click()
 
+        # fork(falbany): refit on each open so loaded files (Point Style) and
+        # a changed language/font never open the dialog with a scrollbar when
+        # the content fits the screen
+        self.applyScreenBounds()
+        self.fitToContent()
         self.exec_()
            
            
