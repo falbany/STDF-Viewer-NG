@@ -1,6 +1,6 @@
 #
 # STDF Viewer.py - STDF Viewer
-# 
+#
 # Author: noonchen - chennoon233@foxmail.com
 # Created Date: December 13th 2020
 # -----
@@ -12,56 +12,116 @@
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, either version 3 of the License, or
 # (at your option) any later version.
-# 
+#
 # This program is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 # GNU General Public License for more details.
-# 
+#
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #
 
 
-
-import os, sys, gc, traceback, atexit, time
-import json, logging, urllib.request as rq
+import atexit
+import contextlib
+import gc
+import logging
+import os
 import shutil
-import numpy as np
+import sys
+import time
+import traceback
 from itertools import product
-from deps.SharedSrc import *
-from deps.ui.transSrc import transDict
+
+import numpy as np
+import rust_stdf_helper
+from PyQt5 import QtCore, QtGui, QtSql, QtWidgets
+from PyQt5.QtCore import Qt, QTranslator
+from PyQt5.QtCore import pyqtSignal as Signal
+from PyQt5.QtCore import pyqtSlot as Slot
+from PyQt5.QtWidgets import QAbstractItemView, QApplication, QFileDialog, QHeaderView, QMessageBox
+
+from deps.app_version import (
+    currentVersion,
+    isNewer,
+    latestRelease,
+)  # fork(falbany): NG#3 — the git tag is the version's only source
+from deps.ChartWidgets import (
+    BinChartGenerator,
+    HistoChart,
+    TrendChart,
+    WaferMap,
+)
+from deps.customizedQtClass import (
+    BinWaferTableModel,
+    ColorSqlQueryModel,
+    DatalogSqlQueryModel,
+    DutSortFilter,
+    DutTableColIndex,
+    FileFilterProxyModel,
+    StyleDelegateForTable_List,
+    TestDataTableModel,
+    TestStatisticTableModel,
+)
 from deps.DataInterface import DataInterface
 from deps.dut_supersede import ResultMode, SupersedeMode
+from deps.SharedSrc import (
+    DATALOG_QUERY,
+    DUT_SUMMARY_QUERY,
+    FILE_FILTER,
+    LOG_NAME,
+    MERGED_LABEL_SUFFIX,
+    MERGED_WAFER_INDEX,
+    SIMPLE_PROBE,
+    buildFileMetaData,
+    deleteWidget,
+    dumpConfigFile,
+    getIcon,
+    getSetting,
+    init_logger,
+    isMac,
+    joinFileGroup,
+    loadConfigFile,
+    loadFonts,
+    parseTestString,
+    pyqtGraphPlot2Bytes,
+    runInQThread,
+    setSettingDefaultColor,
+    setSettingDefaultSymbol,
+    tab,
+    translate_const_dicts,
+    updateRecentFolder,
+    waferListWithMerged,
+)
+from deps.StdLoader import StdfLoader
 from deps.temperature import (  # fork(falbany): issue #30 — shared grammar
     format_temperature_group,
     format_temperature_label,
     resolve_dut_temperature,
     temperature_sort_key,
 )
-from deps.app_version import currentVersion, isNewer, latestRelease  # fork(falbany): NG#3 — the git tag is the version's only source
-from deps.theme import (apply_saved_theme, style_main_window, style_toolbox)  # fork(falbany): issue #22 — light/dark theme selection
-from deps.workspace import install_workspace  # fork(falbany): NG#1 — dockable sidebar and Test Statistics
-from deps.customizedQtClass import *
-from deps.ChartWidgets import *
-from deps.StdLoader import StdfLoader
-from deps.ViewerInstance import ViewerInstance
-from deps.uic_stdMerge import MergePanel
-from deps.uic_stdFailMarker import FailMarker
-from deps.uic_stdExporter import stdfExporter
-from deps.uic_stdSettings import stdfSettings
-from deps.uic_stdDutData import DutDataDisplayer
-from deps.uic_stdDebug import stdDebugPanel
-from deps.uic_stdConverter import StdfConverter
-import rust_stdf_helper
+from deps.theme import (
+    apply_saved_theme,
+    style_main_window,
+    style_toolbox,
+)  # fork(falbany): issue #22 — light/dark theme selection
+
 # pyqt5
 from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
-from PyQt5 import QtCore, QtWidgets, QtGui, QtSql
-from PyQt5.QtWidgets import (QApplication, QFileDialog, 
-                             QAbstractItemView, QMessageBox, QHeaderView)
-from PyQt5.QtCore import (Qt, QTranslator, 
-                          pyqtSignal as Signal, 
-                          pyqtSlot as Slot)
+from deps.ui.transSrc import transDict
+from deps.uic_stdConverter import StdfConverter
+from deps.uic_stdDebug import stdDebugPanel
+from deps.uic_stdDutData import DutDataDisplayer
+from deps.uic_stdExporter import stdfExporter
+from deps.uic_stdFailMarker import FailMarker
+from deps.uic_stdMerge import MergePanel
+from deps.uic_stdSettings import stdfSettings
+from deps.ViewerInstance import ViewerInstance
+from deps.workspace import (
+    install_workspace,
+)  # fork(falbany): NG#1 — dockable sidebar and Test Statistics
+
 # pyside2
 # from deps.ui.stdfViewer_MainWindows_side2 import Ui_MainWindow
 # from PySide2 import QtCore, QtWidgets, QtGui
@@ -74,7 +134,9 @@ from PyQt5.QtCore import (Qt, QTranslator,
 # from PySide6.QtCore import Qt, QTranslator, Signal, Slot
 
 # high dpi support
-QApplication.setHighDpiScaleFactorRoundingPolicy(QtCore.Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+QApplication.setHighDpiScaleFactorRoundingPolicy(
+    QtCore.Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
+)
 
 # application name is required to use
 # `StandardLocation.AppDataLocation`
@@ -90,7 +152,8 @@ if getattr(sys, "frozen", False):
     # - Databases
     # - User-added fonts
     appDataFolder = QtCore.QStandardPaths.writableLocation(
-        QtCore.QStandardPaths.StandardLocation.AppDataLocation)
+        QtCore.QStandardPaths.StandardLocation.AppDataLocation
+    )
 else:
     # dev env, use .py source folder to load/save everything
     resourceFolder = os.path.dirname(os.path.abspath(__file__))
@@ -100,11 +163,12 @@ else:
         appDataFolder = resourceFolder
     else:
         appDataFolder = QtCore.QStandardPaths.writableLocation(
-            QtCore.QStandardPaths.StandardLocation.AppDataLocation)
+            QtCore.QStandardPaths.StandardLocation.AppDataLocation
+        )
 
-setattr(sys, "resourceFolder", resourceFolder)
-setattr(sys, "appDataFolder", appDataFolder)
-setattr(sys, "CONFIG_PATH", os.path.join(appDataFolder, "STDF-Viewer.config"))
+sys.resourceFolder = resourceFolder
+sys.appDataFolder = appDataFolder
+sys.CONFIG_PATH = os.path.join(appDataFolder, "STDF-Viewer.config")
 
 # logger
 init_logger(appDataFolder)
@@ -113,22 +177,21 @@ logger = logging.getLogger(LOG_NAME)
 
 class signals4MainUI(QtCore.QObject):
     dataInterfaceSignal = Signal(object)  # get `DataInterface` from loader
-    statusSignal = Signal(str, bool, bool, bool)   # status bar
-    loadStatusSignal = Signal(str, int)            # status bar, loader messages with a timeout
-    showDutDataSignal_TrendHisto = Signal(list)     # trend & histo
-    showDutDataSignal_Bin = Signal(list)            # bin chart
-    showDutDataSignal_Wafer = Signal(list)          # wafer
+    statusSignal = Signal(str, bool, bool, bool)  # status bar
+    loadStatusSignal = Signal(str, int)  # status bar, loader messages with a timeout
+    showDutDataSignal_TrendHisto = Signal(list)  # trend & histo
+    showDutDataSignal_Bin = Signal(list)  # bin chart
+    showDutDataSignal_Wafer = Signal(list)  # wafer
     excludeDutDataSignal_TrendHisto = Signal(list)  # manual exclusion, trend & histo
-    excludeDutDataSignal_Wafer = Signal(list)       # manual exclusion, wafer
-    metadataSignal = Signal(object)                 # File Info read before the database
-
+    excludeDutDataSignal_Wafer = Signal(list)  # manual exclusion, wafer
+    metadataSignal = Signal(object)  # File Info read before the database
 
 
 class StdfApplication(QApplication):
-    '''
+    """
     QApplication subclass for handling
     stdf file open requests and drag-and-drop events.
-    '''
+    """
 
     filesOpenSignal = Signal(list)
 
@@ -144,16 +207,14 @@ class StdfApplication(QApplication):
         # updated by `MyWindow`.
         self.canAcceptDrop = lambda: True
 
-
     def acceptDropsOn(self, *widgets):
-        '''
+        """
         Handle the files dropped on the given widgets.
-        '''
+        """
         for widget in widgets:
             widget.setAcceptDrops(True)
             widget.installEventFilter(self)
         self._dropTargets.extend(widgets)
-
 
     def event(self, e):
         if e.type() == QtCore.QEvent.Type.FileOpen:
@@ -171,12 +232,10 @@ class StdfApplication(QApplication):
             return True
         return super().event(e)
 
-
     def _openRequestedFiles(self):
         if self._openRequests:
             paths, self._openRequests = self._openRequests, []
             self.filesOpenSignal.emit(paths)
-
 
     def eventFilter(self, widget, event):
         # modified from https://stackoverflow.com/questions/18001944/pyqt-drop-event-without-subclassing
@@ -197,12 +256,10 @@ class StdfApplication(QApplication):
                 event.ignore()
             else:
                 event.accept()
-                self.filesOpenSignal.emit([url.toLocalFile()
-                                           for url in event.mimeData().urls()])
+                self.filesOpenSignal.emit([url.toLocalFile() for url in event.mimeData().urls()])
             return True
 
         return False
-
 
 
 class MyWindow(QtWidgets.QMainWindow):
@@ -213,9 +270,9 @@ class MyWindow(QtWidgets.QMainWindow):
     MAX_VISIBLE_FILE_ROWS = 4
     # fork(falbany) issue #46: time budget of one chart-build timer slice
     CHART_BUILD_SLICE_MS = 40
-    
+
     def __init__(self):
-        super(MyWindow, self).__init__()
+        super().__init__()
         self.ui = Ui_MainWindow()
         self.ui.setupUi(self)
         # fork(falbany): issue #22 — the generated infoBox tabs hardcode a
@@ -239,14 +296,15 @@ class MyWindow(QtWidgets.QMainWindow):
         # load fonts and config file
         loadFonts()
         loadConfigFile()
-        self.workspace = install_workspace(self)  # fork(falbany): NG#1 — docks must exist before changeLanguage
-        # data_interface for processing requests by GUI 
+        # fork(falbany): NG#1 — docks must exist before changeLanguage
+        self.workspace = install_workspace(self)
+        # data_interface for processing requests by GUI
         # and reading data from database
         self.data_interface = None
         # database for dut summary and GDR/DTR table
         self.db_dut = QtSql.QSqlDatabase.addDatabase("QSQLITE")
         # used for detecting tab changes
-        self.preTab = None             
+        self.preTab = None
         # used for detecting selection changes
         self.selectionTracker = {}
         # fork(falbany) issue #46: chunked chart build state (see updateTabContent)
@@ -323,28 +381,39 @@ class MyWindow(QtWidgets.QMainWindow):
         self.ui.actionExcludeDut_DS.triggered.connect(self.onExcludeDut_DS)
         self.ui.actionReadDutData_TS.triggered.connect(self.onReadDutData_TS)
         self.ui.actionFetchDuts.triggered.connect(lambda: self.onFetchAllRows(self.ui.dutInfoTable))
-        self.ui.actionFetchDatalog.triggered.connect(lambda: self.onFetchAllRows(self.ui.datalogTable))
+        self.ui.actionFetchDatalog.triggered.connect(
+            lambda: self.onFetchAllRows(self.ui.datalogTable)
+        )
         self.ui.actionAddFont.triggered.connect(self.onAddFont)
         self.ui.actionToXLSX.triggered.connect(self.onToXLSX)
         # init search-related UI
         self.ui.SearchBox.textChanged.connect(self.proxyModel_list.setFilterWildcard)
         self.ui.ClearButton.clicked.connect(self.clearSearchBox)
         # manage tab layout
-        self.tab_dict = {tab.Trend: {"scroll": self.ui.scrollArea_trend, "layout": self.ui.verticalLayout_trend},
-                         tab.Histo: {"scroll": self.ui.scrollArea_histo, "layout": self.ui.verticalLayout_histo},
-                         tab.PPQQ: {"scroll": self.ui.scrollArea_ppqq, "layout": self.ui.verticalLayout_ppqq},
-                         tab.Bin: {"scroll": self.ui.scrollArea_bin, "layout": self.ui.verticalLayout_bin},
-                         tab.Wafer: {"scroll": self.ui.scrollArea_wafer, "layout": self.ui.verticalLayout_wafer},
-                         tab.Correlate: {"scroll": self.ui.scrollArea_correlation, "layout": self.ui.verticalLayout_correlation}}
+        self.tab_dict = {
+            tab.Trend: {"scroll": self.ui.scrollArea_trend, "layout": self.ui.verticalLayout_trend},
+            tab.Histo: {"scroll": self.ui.scrollArea_histo, "layout": self.ui.verticalLayout_histo},
+            tab.PPQQ: {"scroll": self.ui.scrollArea_ppqq, "layout": self.ui.verticalLayout_ppqq},
+            tab.Bin: {"scroll": self.ui.scrollArea_bin, "layout": self.ui.verticalLayout_bin},
+            tab.Wafer: {"scroll": self.ui.scrollArea_wafer, "layout": self.ui.verticalLayout_wafer},
+            tab.Correlate: {
+                "scroll": self.ui.scrollArea_correlation,
+                "layout": self.ui.verticalLayout_correlation,
+            },
+        }
         # init callback for UI component
         self.ui.tabControl.currentChanged.connect(self.onSelect)
         self.ui.infoBox.currentChanged.connect(self.updateTestDataTable)
         # set drop down menu for session action
         self.utilityMenu = QtWidgets.QMenu()
-        self.utilityMenu.addActions([self.ui.actionLoad_Session, 
-                                     self.ui.actionSave_Session,
-                                     self.ui.actionAddFont,
-                                     self.ui.actionToXLSX])
+        self.utilityMenu.addActions(
+            [
+                self.ui.actionLoad_Session,
+                self.ui.actionSave_Session,
+                self.ui.actionAddFont,
+                self.ui.actionToXLSX,
+            ]
+        )
         self.utilityBtn = QtWidgets.QToolButton()
         self.utilityBtn.setText(self.tr("Utility"))
         self.utilityBtn.setMenu(self.utilityMenu)
@@ -355,8 +424,11 @@ class MyWindow(QtWidgets.QMainWindow):
         self.ui.toolBar.addWidget(self.utilityBtn)
         # add a toolbar action at the right side
         self.spaceWidgetTB = QtWidgets.QWidget()
-        self.spaceWidgetTB.setSizePolicy(QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding,
-                                                               QtWidgets.QSizePolicy.Policy.Expanding))
+        self.spaceWidgetTB.setSizePolicy(
+            QtWidgets.QSizePolicy(
+                QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Expanding
+            )
+        )
         self.ui.toolBar.addWidget(self.spaceWidgetTB)
         self.ui.toolBar.addAction(self.ui.actionAbout)
         # the dialog stays hidden, so the progress bar uses its configuration
@@ -373,8 +445,7 @@ class MyWindow(QtWidgets.QMainWindow):
         # hide unfinished feature
         self.ui.tabControl.setTabVisible(tab.PPQQ, False)
         self.ui.tabControl.setTabVisible(tab.Correlate, False)
-        
-        
+
     def checkNewVersion(self):
         try:
             # fork(falbany): NG#3 — asks NG; None while no release is published
@@ -390,15 +461,15 @@ class MyWindow(QtWidgets.QMainWindow):
             msgBox = QMessageBox(self)
             msgBox.setWindowFlag(Qt.WindowType.FramelessWindowHint)
             msgBox.setTextFormat(Qt.TextFormat.RichText)
-            msgBox.setText("<span style='font-size:15px'>{0}&nbsp;&nbsp;\
-                            <a href='{2}'>{1}</a></span>".format(
-                                self.tr("{0} is available!").format(latest.tag),
-                                self.tr("→Go to download page←"),
-                                latest.url))
+            msgBox.setText(
+                f"<span style='font-size:15px'>"
+                f"{self.tr('{0} is available!').format(latest.tag)}&nbsp;&nbsp;"
+                f"<a href='{latest.url}'>{self.tr('→Go to download page←')}</a></span>"
+            )
             msgBox.setInformativeText(self.tr("Change List:") + "\n\n" + latest.notes)
             msgBox.addButton(self.tr("Maybe later"), QMessageBox.ButtonRole.NoRole)
             msgBox.exec_()
-            
+
         except Exception as e:
             # tell user cannot connect to the internet
             msgBox = QMessageBox(self)
@@ -406,12 +477,10 @@ class MyWindow(QtWidgets.QMainWindow):
             msgBox.setText(self.tr("Cannot connect to Github"))
             msgBox.setInformativeText(repr(e))
             msgBox.exec_()
-        
-    
+
     def showDebugPanel(self):
         self.debugPanel.showUI()
-    
-    
+
     def changeLanguage(self):
         _app = QApplication.instance()
         # load language files based on the setting
@@ -429,7 +498,7 @@ class MyWindow(QtWidgets.QMainWindow):
             self.dutDataDisplayer.translator.loadFromData(transDict["English"])
             self.debugPanel.translator.loadFromData(transDict["English"])
             self.debugPanel.translator_code.loadFromData(transDict["English"])
-            
+
         elif curLang == "简体中文":
             self.translatorUI.loadFromData(transDict["MainUI_zh_CN"])
             self.translatorCode.loadFromData(transDict["MainCode_zh_CN"])
@@ -441,10 +510,13 @@ class MyWindow(QtWidgets.QMainWindow):
             self.dutDataDisplayer.translator.loadFromData(transDict["dutDataUI_zh_CN"])
             self.debugPanel.translator.loadFromData(transDict["debugUI_zh_CN"])
             self.debugPanel.translator_code.loadFromData(transDict["debugCode_zh_CN"])
-            
+
         newfont = QtGui.QFont(font)
         _app.setFont(newfont)
-        _ = [w.setFont(newfont) if not isinstance(w, QtWidgets.QListView) else None for w in QApplication.allWidgets()]
+        _ = [
+            w.setFont(newfont) if not isinstance(w, QtWidgets.QListView) else None
+            for w in QApplication.allWidgets()
+        ]
         # actions is not listed in qapp all widgets, iterate separately
         _ = [w.setFont(newfont) for w in self.ui.toolBar.actions()]
         # retranslate UIs
@@ -477,44 +549,49 @@ class MyWindow(QtWidgets.QMainWindow):
         # update flag dictionarys
         translate_const_dicts(self.tr)
         # need to rewrite file info table after changing language
-        self.updateFileHeader()        
-    
+        self.updateFileHeader()
 
     def openNewFile(self, files: list[str]):
-        '''
+        """
         Open input STDF files in compare mode,
         prompting the user to select files if none are provided.
-        '''
+        """
         if not files:
-            files, _ = QFileDialog.getOpenFileNames(self, caption=self.tr("Select STDF Files To Open"), 
-                                                    directory=getSetting().gen.recent_dir, 
-                                                    filter=self.tr(FILE_FILTER),)
+            files, _ = QFileDialog.getOpenFileNames(
+                self,
+                caption=self.tr("Select STDF Files To Open"),
+                directory=getSetting().gen.recent_dir,
+                filter=self.tr(FILE_FILTER),
+            )
         else:
             files = [f for f in map(os.path.normpath, files) if os.path.isfile(f)]
-            
+
         if files:
             # store folder path
             updateRecentFolder(files[0])
             self.callFileLoader([[f] for f in files])
-              
-    
+
     def onMerge(self):
         self.mergePanel.showUI()
-    
-    
+
     def onLoadSession(self):
-        p, _ = QFileDialog.getOpenFileName(self, caption=self.tr("Select a STDF-Viewer session"), 
-                                           directory=getSetting().gen.recent_dir, 
-                                           filter=self.tr("Database (*.db)"))
+        p, _ = QFileDialog.getOpenFileName(
+            self,
+            caption=self.tr("Select a STDF-Viewer session"),
+            directory=getSetting().gen.recent_dir,
+            filter=self.tr("Database (*.db)"),
+        )
         if p:
             isvalid, msg = rust_stdf_helper.validate_session(p)
             if isvalid:
                 self.loadDatabase(p)
             else:
-                QMessageBox.warning(self, self.tr("Warning"), 
-                                    self.tr("This session cannot be loaded: \n{}\n\n{}").format(p, msg))
-    
-    
+                QMessageBox.warning(
+                    self,
+                    self.tr("Warning"),
+                    self.tr("This session cannot be loaded: \n{}\n\n{}").format(p, msg),
+                )
+
     def onSaveSession(self):
         if self.data_interface is not None:
             dbPath = self.data_interface.dbPath
@@ -526,37 +603,43 @@ class MyWindow(QtWidgets.QMainWindow):
             dbSize /= 2**20
             # show confirm message if size is > 50M
             if dbSize >= 50:
-                msg = QMessageBox.information(None, self.tr("Notice"), 
-                                              self.tr("Current session size is {}, proceed?").format("%.2f MB"%dbSize),
-                                              QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                                              QMessageBox.StandardButton.No)
+                msg = QMessageBox.information(
+                    None,
+                    self.tr("Notice"),
+                    self.tr("Current session size is {}, proceed?").format(f"{dbSize:.2f} MB"),
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
                 if msg == QMessageBox.StandardButton.No:
                     return
-            outPath, _ = QFileDialog.getSaveFileName(None, caption=self.tr("Save Session As"), 
-                                                     filter=self.tr("Database (*.db)"))
+            outPath, _ = QFileDialog.getSaveFileName(
+                None, caption=self.tr("Save Session As"), filter=self.tr("Database (*.db)")
+            )
             if outPath:
+
                 def saveSessionTask(pIn: str, pOut: str):
                     # SQLite online backup: consistent even while the database
                     # is open and background indexing is still running
                     rust_stdf_helper.save_session(pIn, pOut)
+
                 # tmp is only used for preventing thread being deleted before finished
-                self.tmp = runInQThread(saveSessionTask, 
-                                        (dbPath, outPath), 
-                                        self.tr("Saving session"), 
-                                        self.signals.statusSignal)
+                self.tmp = runInQThread(
+                    saveSessionTask,
+                    (dbPath, outPath),
+                    self.tr("Saving session"),
+                    self.signals.statusSignal,
+                )
         else:
             # no data is found, show a warning dialog
             QMessageBox.warning(self, self.tr("Warning"), self.tr("No file is loaded."))
-    
-    
+
     def onFailMarker(self):
         if self.data_interface is not None:
             self.failmarker.start()
         else:
             # no data is found, show a warning dialog
             QMessageBox.warning(self, self.tr("Warning"), self.tr("No file is loaded."))
-                
-    
+
     def onExportReport(self):
         if self.data_interface is not None:
             self.exporter.showUI()
@@ -566,51 +649,39 @@ class MyWindow(QtWidgets.QMainWindow):
         else:
             # no data is found, show a warning dialog
             QMessageBox.warning(self, self.tr("Warning"), self.tr("No file is loaded."))
-    
-    
+
     def onSettings(self):
         self.settingUI.showUI()
-    
-    
+
     def onAbout(self):
         msgBox = QMessageBox(self)
         msgBox.setWindowTitle(self.tr("About"))
         msgBox.setTextFormat(Qt.TextFormat.RichText)
         msgBox.setText(
             "<span style='color:#930DF2;font-size:20px'>STDF Viewer NG</span>"
-            "<br>{0}: {1}"
-            "<br>{2}: Florent Albany (falbany)"
-            "<br>{3}: florent.albany@gmail.com"
-            "<br>{4}: Noon Chen (noonchen)<br>".format(
-                self.tr("Version"),
-                Version,
-                self.tr("Maintainer"),
-                self.tr("Email"),
-                self.tr("Original author"),
-            )
+            f"<br>{self.tr('Version')}: {Version}"
+            f"<br>{self.tr('Maintainer')}: Florent Albany (falbany)"
+            f"<br>{self.tr('Email')}: florent.albany@gmail.com"
+            f"<br>{self.tr('Original author')}: Noon Chen (noonchen)<br>"
         )
 
         msgBox.setInformativeText(
-            "{0}:"
+            f"{self.tr('For instructions, please refer to the ReadMe in the repo')}:"
             "<br><a href='https://github.com/falbany/STDF-Viewer-NG'>STDF-Viewer-NG</a>"
-            "<br><br>{1}:"
+            f"<br><br>{self.tr('Original project')}:"
             "<br><a href='https://github.com/noonchen/STDF-Viewer'>noonchen/STDF-Viewer</a>"
-            "<br><br><span style='font-size:10px'>{2}</span>".format(
-                self.tr("For instructions, please refer to the ReadMe in the repo"),
-                self.tr("Original project"),
-                self.tr(
-                    "Disclaimer: This free app is licensed under GPL 3.0, "
-                    "you may use it free of charge but WITHOUT ANY WARRANTY, "
-                    "it might contians bugs so use it at your own risk."
-                ),
-            )
+            "<br><br><span style='font-size:10px'>"
+            f"{self.tr('Disclaimer: This free app is licensed under GPL 3.0, you may use it free of charge but WITHOUT ANY WARRANTY, it might contians bugs so use it at your own risk.')}"
+            "</span>"
         )
         appIcon = getIcon("App").pixmap(250, 250)
         appIcon.setDevicePixelRatio(2.0)
         msgBox.setIconPixmap(appIcon)
-        dbgBtn = msgBox.addButton(self.tr("Debug"), QMessageBox.ButtonRole.ResetRole)   # leftmost
-        ckupdateBtn = msgBox.addButton(self.tr("Check For Updates"), QMessageBox.ButtonRole.ApplyRole)   # middle
-        msgBox.addButton(self.tr("OK"), QMessageBox.ButtonRole.NoRole)   # rightmost
+        dbgBtn = msgBox.addButton(self.tr("Debug"), QMessageBox.ButtonRole.ResetRole)  # leftmost
+        ckupdateBtn = msgBox.addButton(
+            self.tr("Check For Updates"), QMessageBox.ButtonRole.ApplyRole
+        )  # middle
+        msgBox.addButton(self.tr("OK"), QMessageBox.ButtonRole.NoRole)  # rightmost
         msgBox.exec_()
         if msgBox.clickedButton() == dbgBtn:
             self.showDebugPanel()
@@ -618,17 +689,21 @@ class MyWindow(QtWidgets.QMainWindow):
             self.checkNewVersion()
         else:
             msgBox.close()
-        
-        
+
     def onAddFont(self):
-        p, _ = QFileDialog.getOpenFileName(self, caption=self.tr("Select a .ttf font file"), 
-                                           directory=getSetting().gen.recent_dir, 
-                                           filter=self.tr("TTF Font (*.ttf)"))
+        p, _ = QFileDialog.getOpenFileName(
+            self,
+            caption=self.tr("Select a .ttf font file"),
+            directory=getSetting().gen.recent_dir,
+            filter=self.tr("TTF Font (*.ttf)"),
+        )
         if not p:
             return
-        
+
         if QtGui.QFontDatabase.addApplicationFont(p) < 0:
-            QMessageBox.warning(self, self.tr("Warning"), self.tr("This font cannot be loaded:\n{}").format(p))
+            QMessageBox.warning(
+                self, self.tr("Warning"), self.tr("This font cannot be loaded:\n{}").format(p)
+            )
         else:
             # a user font belongs to the writable data folder, not to the bundle
             fontFolder = os.path.join(sys.appDataFolder, "fonts")
@@ -637,22 +712,26 @@ class MyWindow(QtWidgets.QMainWindow):
             # manually refresh font list
             loadFonts()
             self.settingUI.refreshFontList()
-            QMessageBox.information(self, self.tr("Completed"), self.tr("Load successfully, change font in settings to take effect"))
-    
-    
+            QMessageBox.information(
+                self,
+                self.tr("Completed"),
+                self.tr("Load successfully, change font in settings to take effect"),
+            )
+
     def onToXLSX(self):
         cv = StdfConverter(self)
-        cv.setupConverter(self.tr("STDF to XLSX Converter"), 
-                          self.tr("XLSX Path Selection"), 
-                          ".xlsx", 
-                          rust_stdf_helper.stdf_to_xlsx)
+        cv.setupConverter(
+            self.tr("STDF to XLSX Converter"),
+            self.tr("XLSX Path Selection"),
+            ".xlsx",
+            rust_stdf_helper.stdf_to_xlsx,
+        )
         cv.showUI()
-    
-    
+
     def onExit(self):
-        '''
+        """
         Clean up before closing app
-        '''
+        """
         # Close the Rust fetcher before QtSql.
         if self.data_interface:
             currentDB = self.data_interface.dbPath
@@ -680,28 +759,24 @@ class MyWindow(QtWidgets.QMainWindow):
                 continue
             # an interrupted run can leave -journal/-wal/-shm behind, collect them too
             if f.endswith((".db", ".db-journal", ".db-wal", ".db-shm")):
-                try:
+                with contextlib.suppress(OSError):
                     os.remove(os.path.join(dbFolder, f))
-                except OSError:
-                    pass
-    
-    
+
     def getDataInterface(self) -> DataInterface:
         return self.data_interface
-    
-    
+
     def bringGuiToFront(self):
-        '''
+        """
         Show and raise the window, for a later launch that handed files over.
-        '''
+        """
         self.show()
         if self.isMinimized():
-            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized
-                                | Qt.WindowState.WindowActive)
+            self.setWindowState(
+                self.windowState() & ~Qt.WindowState.WindowMinimized | Qt.WindowState.WindowActive
+            )
         self.raise_()
         self.activateWindow()
-    
-    
+
     def showDutDataTable(self, selectedDutIndexes: list):
         # always update style in case user changed them in the setting
         settings = getSetting()
@@ -711,8 +786,7 @@ class MyWindow(QtWidgets.QMainWindow):
         self.dutDataDisplayer.showWithLoader(
             self.data_interface.dutDataDisplayerContentGenerator(selectedDutIndexes)
         )
-        
-    
+
     def _selectedDutSummaryPairs(self) -> list:
         """`(fid, dutIndex)` of the selected DUT Summary rows, proxy → source resolved."""
         # the DUT summary uses a proxy model, the selectedRows must be
@@ -722,18 +796,20 @@ class MyWindow(QtWidgets.QMainWindow):
         if selectedRows:
             for r in selectedRows:
                 srcRow = self.proxyModel_tmodel_dut.mapToSource(r).row()
-                dutIndex = self.tmodel_dut.data( self.tmodel_dut.index(srcRow, 0), Qt.ItemDataRole.DisplayRole )
-                fid = self.tmodel_dut.data( self.tmodel_dut.index(srcRow, 1), Qt.ItemDataRole.DisplayRole )
-                selectedDutIndex.append( (fid, dutIndex) )
+                dutIndex = self.tmodel_dut.data(
+                    self.tmodel_dut.index(srcRow, 0), Qt.ItemDataRole.DisplayRole
+                )
+                fid = self.tmodel_dut.data(
+                    self.tmodel_dut.index(srcRow, 1), Qt.ItemDataRole.DisplayRole
+                )
+                selectedDutIndex.append((fid, dutIndex))
         return selectedDutIndex
-
 
     def onReadDutData_DS(self):
         # context menu callback for DUT summary
         selectedDutIndex = self._selectedDutSummaryPairs()
         if selectedDutIndex:
             self.showDutDataTable(selectedDutIndex)
-
 
     def onExcludeDut_DS(self):
         """Context menu callback for DUT summary — manual DUT exclusion (issue #210)."""
@@ -743,7 +819,6 @@ class MyWindow(QtWidgets.QMainWindow):
         if selectedDutIndex:
             self.addManualDutExclusions(selectedDutIndex)
 
-
     def addManualDutExclusions(self, pairs: list):
         """Manually exclude `(fid, dutIndex)` pairs from every view (issue #210)."""
         if self.data_interface is None or not pairs:
@@ -751,37 +826,37 @@ class MyWindow(QtWidgets.QMainWindow):
         added = self.data_interface.addManualDutExclusions(pairs)
         if added:
             self.signals.statusSignal.emit(
-                self.tr("Excluded %d DUT(s) from every view — Reset in the DUT Selection tab") % added,
-                False, False, False,
+                self.tr("Excluded %d DUT(s) from every view — Reset in the DUT Selection tab")
+                % added,
+                False,
+                False,
+                False,
             )
             # the tracker compares the manual-exclusion stamp, so onSelect
             # refreshes File Info, the stat table and the current tab
             self.onSelect()
 
-
     @Slot(list)
     def onExcludeDuts_TrendHisto(self, selectedDutIndex: list):
-        '''
+        """
         context menu callback for Trend & Histogram charts (issue #210)
 
         selectedDutIndex: a list of (fid, dutIndex) picked in Data Pick Mode
-        '''
+        """
         if selectedDutIndex:
             self.addManualDutExclusions(selectedDutIndex)
 
-
     @Slot(list)
     def onExcludeDuts_Wafer(self, selectedDie: list):
-        '''
+        """
         context menu callback for Wafer Map charts (issue #210)
 
         selectedDie: a list of (waferInd, fid, (x, y))
-        '''
+        """
         if selectedDie:
             selectedDutIndex = self.data_interface.DatabaseFetcher.getDUTIndexFromXY(selectedDie)
             if selectedDutIndex:
                 self.addManualDutExclusions(selectedDutIndex)
-
 
     def onResetExcludedDuts(self):
         """Reset button on the DUT Selection tab — restore every manually excluded DUT."""
@@ -791,10 +866,11 @@ class MyWindow(QtWidgets.QMainWindow):
         if removed:
             self.signals.statusSignal.emit(
                 self.tr("Manual DUT exclusion cleared — %d DUT(s) restored") % removed,
-                False, False, False,
+                False,
+                False,
+                False,
             )
         self.onSelect()
-
 
     def onReadDutData_TS(self):
         # context menu callback for Test summary
@@ -805,18 +881,24 @@ class MyWindow(QtWidgets.QMainWindow):
             selectedDutIndex = []
             for r in selectedRows:
                 hRow = r.row()
-                label: str = vhmodel.headerData(hRow, Qt.Orientation.Vertical, Qt.ItemDataRole.DisplayRole)
+                label: str = vhmodel.headerData(
+                    hRow, Qt.Orientation.Vertical, Qt.ItemDataRole.DisplayRole
+                )
                 fStr, dutStr = label.split(" ")
                 dutIndex = (int(fStr.strip("File")), int(dutStr.strip("#")))
                 if dutIndex not in selectedDutIndex:
                     selectedDutIndex.append(dutIndex)
-            
+
             if selectedDutIndex:
                 self.showDutDataTable(selectedDutIndex)
             else:
-                QMessageBox.information(None, self.tr("No DUTs selected"), self.tr("You need to select DUT row(s) first"), buttons=QMessageBox.Ok)
-      
-    
+                QMessageBox.information(
+                    None,
+                    self.tr("No DUTs selected"),
+                    self.tr("You need to select DUT row(s) first"),
+                    buttons=QMessageBox.Ok,
+                )
+
     def onFetchAllRows(self, activeTable: QtWidgets.QTableView):
         model = activeTable.model()
         if isinstance(model, FileFilterProxyModel):
@@ -829,22 +911,20 @@ class MyWindow(QtWidgets.QMainWindow):
             # row heights are not preserved across lazy fetch/filter changes
             activeTable.resizeRowsToContents()
             self.signals.statusSignal.emit(self.tr("Fetch Done!"), False, False, False)
-    
-    
+
     @Slot(list)
     def onReadDutData_TrendHisto(self, selectedDutIndex: list):
-        '''
+        """
         selectedDutIndex: a list of (fid, dutIndex)
-        '''
+        """
         if selectedDutIndex:
             self.showDutDataTable(selectedDutIndex)
-    
-        
+
     @Slot(list)
     def onReadDutData_Bin(self, selectedBin: list):
-        '''
+        """
         selectedBin: a list of (fid, isHBIN, [bin_num])
-        '''
+        """
         selectedDutIndex = self.data_interface.DatabaseFetcher.getDUTIndexFromBin(selectedBin)
         excl = self._activeDutExclusion()
         if excl:
@@ -853,13 +933,12 @@ class MyWindow(QtWidgets.QMainWindow):
             ]
         if selectedDutIndex:
             self.showDutDataTable(selectedDutIndex)
-    
-    
+
     @Slot(list)
     def onReadDutData_Wafer(self, selectedDie: list):
-        '''
+        """
         selectedDie: a list of (waferInd, fid, (x, y))
-        '''
+        """
         selectedDutIndex = self.data_interface.DatabaseFetcher.getDUTIndexFromXY(selectedDie)
         excl = self._activeDutExclusion()
         if excl is not None:
@@ -871,16 +950,14 @@ class MyWindow(QtWidgets.QMainWindow):
             ]
         if selectedDutIndex:
             self.showDutDataTable(selectedDutIndex)
-    
-    
+
     def enableDragDrop(self):
         # dropped files are handled by the application, like the ones the OS opens
         _app = QApplication.instance()
         if isinstance(_app, StdfApplication):
             _app.canAcceptDrop = lambda: not self._fileLoading
             _app.acceptDropsOn(self.ui.TestList, self.ui.tabControl, self.ui.dataTable)
-    
-    
+
     def updateIcons(self):
         self.ui.actionOpen.setIcon(getIcon("Open"))
         self.ui.actionMerge.setIcon(getIcon("Merge"))
@@ -895,7 +972,7 @@ class MyWindow(QtWidgets.QMainWindow):
         self.ui.toolBar.setIconSize(QtCore.QSize(20, 20))
         stopIcon = self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_MediaStop)
         self.ui.stopLoadButton.setIcon(stopIcon)
-        
+
         self.ui.tabControl.setTabIcon(tab.Info, getIcon("tab_info"))
         self.ui.tabControl.setTabIcon(tab.Trend, getIcon("tab_trend"))
         self.ui.tabControl.setTabIcon(tab.Histo, getIcon("tab_hist"))
@@ -903,8 +980,7 @@ class MyWindow(QtWidgets.QMainWindow):
         self.ui.tabControl.setTabIcon(tab.Bin, getIcon("tab_bin"))
         self.ui.tabControl.setTabIcon(tab.Wafer, getIcon("tab_wafer"))
         self.ui.tabControl.setTabIcon(tab.Correlate, getIcon("tab_correlation"))
-    
-    
+
     def init_TestList(self):
         # init model for ListView
         self.sim_list = QtGui.QStandardItemModel()
@@ -913,27 +989,26 @@ class MyWindow(QtWidgets.QMainWindow):
         self.proxyModel_list.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self.ui.TestList.setModel(self.proxyModel_list)
         self.ui.TestList.setItemDelegate(StyleDelegateForTable_List(self.ui.TestList))
-        
+
         self.sim_list_wafer = QtGui.QStandardItemModel()
         self.proxyModel_list_wafer = QtCore.QSortFilterProxyModel()
         self.proxyModel_list_wafer.setSourceModel(self.sim_list_wafer)
         self.proxyModel_list_wafer.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        self.ui.WaferList.setModel(self.proxyModel_list_wafer)        
+        self.ui.WaferList.setModel(self.proxyModel_list_wafer)
         self.ui.WaferList.setItemDelegate(StyleDelegateForTable_List(self.ui.WaferList))
         # enable multi selection
         self.ui.TestList.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.ui.TestList.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        
+
         self.ui.WaferList.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.ui.WaferList.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         # get select model and connect func to change event
         self.selModel = self.ui.TestList.selectionModel()
         self.selModel.selectionChanged.connect(self.onSelect)
-        
+
         self.selModel_wafer = self.ui.WaferList.selectionModel()
         self.selModel_wafer.selectionChanged.connect(self.onSelect)
-        
-        
+
     def init_DataTable(self):
         # statistic table
         self.tmodel = TestStatisticTableModel()
@@ -945,24 +1020,34 @@ class MyWindow(QtWidgets.QMainWindow):
         self.proxyModel_tmodel_datalog = FileFilterProxyModel()
         self.proxyModel_tmodel_datalog.setSourceModel(self.tmodel_datalog)
         self.ui.datalogTable.setModel(self.proxyModel_tmodel_datalog)
-        self.ui.datalogTable.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)     # select row only
+        self.ui.datalogTable.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )  # select row only
         self.ui.datalogTable.setItemDelegate(StyleDelegateForTable_List(self.ui.datalogTable))
         self.ui.datalogTable.addAction(self.ui.actionFetchDatalog)
         # test data table
         self.tmodel_data = TestDataTableModel()
         self.ui.rawDataTable.setModel(self.tmodel_data)
         self.ui.rawDataTable.setItemDelegate(StyleDelegateForTable_List(self.ui.rawDataTable))
-        self.ui.rawDataTable.addAction(self.ui.actionReadDutData_TS)   # add context menu for reading dut data
+        self.ui.rawDataTable.addAction(
+            self.ui.actionReadDutData_TS
+        )  # add context menu for reading dut data
         # dut summary table
         self.tmodel_dut = ColorSqlQueryModel(self)
         self.proxyModel_tmodel_dut = DutSortFilter()
         self.proxyModel_tmodel_dut.setSourceModel(self.tmodel_dut)
         self.ui.dutInfoTable.setSortingEnabled(True)
         self.ui.dutInfoTable.setModel(self.proxyModel_tmodel_dut)
-        self.ui.dutInfoTable.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)     # select row only
+        self.ui.dutInfoTable.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )  # select row only
         self.ui.dutInfoTable.setItemDelegate(StyleDelegateForTable_List(self.ui.dutInfoTable))
-        self.ui.dutInfoTable.addAction(self.ui.actionReadDutData_DS)   # add context menu for reading dut data
-        self.ui.dutInfoTable.addAction(self.ui.actionExcludeDut_DS)    # add context menu for manual DUT exclusion
+        self.ui.dutInfoTable.addAction(
+            self.ui.actionReadDutData_DS
+        )  # add context menu for reading dut data
+        self.ui.dutInfoTable.addAction(
+            self.ui.actionExcludeDut_DS
+        )  # add context menu for manual DUT exclusion
         self.ui.dutInfoTable.addAction(self.ui.actionFetchDuts)
         # file header table
         self.tmodel_info = QtGui.QStandardItemModel()
@@ -981,8 +1066,7 @@ class MyWindow(QtWidgets.QMainWindow):
         self.ui.dutInfoTable.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.ui.fileInfoTable.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.ui.fileInfoTable.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        
-        
+
     def connectCheckbox(self):
         # bind functions to all file/head/site/dut checkboxes, but only once per widget
         if id(self.ui.All) not in self._connectedCbs:
@@ -1010,7 +1094,7 @@ class MyWindow(QtWidgets.QMainWindow):
                 if id(cb) not in self._connectedCbs:
                     cb.clicked.connect(self.onSelect)
                     self._connectedCbs.add(id(cb))
-            
+
         # bind functions to check/uncheck all buttons, also only once
         if id(self.ui.checkAll) not in self._connectedCbs:
             self.ui.checkAll.clicked.connect(lambda: self.toggleSite(True))
@@ -1018,8 +1102,7 @@ class MyWindow(QtWidgets.QMainWindow):
         if id(self.ui.cancelAll) not in self._connectedCbs:
             self.ui.cancelAll.clicked.connect(lambda: self.toggleSite(False))
             self._connectedCbs.add(id(self.ui.cancelAll))
-    
-    
+
     def _buildFileSelectionScrollUI(self):
         """fork(falbany): put the File Selection checkbox grid inside a
         non-widget-resizable QScrollArea (same mechanics as the report
@@ -1043,24 +1126,24 @@ class MyWindow(QtWidgets.QMainWindow):
         ui.verticalLayout_19.addWidget(self.file_scroll_area)
 
     def refreshFileCheckbox(self):
-        '''
+        """
         Rebuild the File {fid} checkboxes of compare mode.
-        
+
         The whole group box is hidden unless more than one file (fid) exists,
         every file is checked by default.
-        '''
+        """
         # drop the old checkboxes
         for cb in self.file_cb_dict.values():
             self._connectedCbs.discard(id(cb))
             self.ui.gridLayout_file_select.removeWidget(cb)
             cb.deleteLater()
         self.file_cb_dict = {}
-        
+
         num_files = self.data_interface.num_files if self.data_interface else 0
         if num_files <= 1:
             self.ui.file_selection.hide()
             return
-        
+
         fileNames = self.data_interface.getFileNames()
         nrow = (num_files - 1) // self.CHECKBOX_PER_ROW + 1
         cbHeight = 0
@@ -1084,8 +1167,7 @@ class MyWindow(QtWidgets.QMainWindow):
         spacing = grid.spacing()
         fullHeight = nrow * cbHeight + max(0, nrow - 1) * spacing
         visibleRows = min(nrow, self.MAX_VISIBLE_FILE_ROWS)
-        visibleHeight = (visibleRows * cbHeight
-                         + max(0, visibleRows - 1) * spacing)
+        visibleHeight = visibleRows * cbHeight + max(0, visibleRows - 1) * spacing
         fs = self.ui.file_selection
         sa = self.file_scroll_area
         # reset any previous range, then measure the group box chrome (title,
@@ -1100,15 +1182,13 @@ class MyWindow(QtWidgets.QMainWindow):
         chromeHeight = fs.sizeHint().height() - visibleHeight
         # allow the splitter to resize File Selection from one row up to the
         # full checkbox grid; the scroll area fills the extra height
-        sa.setSizePolicy(QtWidgets.QSizePolicy.Expanding,
-                         QtWidgets.QSizePolicy.Expanding)
+        sa.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
         sa.setMinimumHeight(cbHeight)
         sa.setMaximumHeight(fullHeight)
         self.ui.verticalLayout_19.invalidate()
         fs.setMinimumHeight(chromeHeight + cbHeight)
         fs.setMaximumHeight(chromeHeight + fullHeight)
-        fs.setSizePolicy(QtWidgets.QSizePolicy.Preferred,
-                         QtWidgets.QSizePolicy.Preferred)
+        fs.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
         # extra vertical space belongs to the test selection pane above, not
         # to File Selection; default it to the capped number of visible rows
         sp = self.ui.Selection_splitter
@@ -1128,8 +1208,7 @@ class MyWindow(QtWidgets.QMainWindow):
                 sizes[idx] = preferredHeight
                 sizes[flexIndex] = max(0, sizes[flexIndex] - delta)
                 sp.setSizes(sizes)
-    
-    
+
     def _buildTemperatureSelectionUI(self):
         """fork(falbany) issue #30: build the Temperature Selection group
         box dynamically under the File Selection box — same group-box /
@@ -1141,8 +1220,7 @@ class MyWindow(QtWidgets.QMainWindow):
         self.verticalLayout_temp = QtWidgets.QVBoxLayout(self.temperature_selection)
         # match the File Selection group box inner padding so the checkboxes
         # do not sit flush against the group box border
-        self.verticalLayout_temp.setContentsMargins(
-            *ui.verticalLayout_19.getContentsMargins())
+        self.verticalLayout_temp.setContentsMargins(*ui.verticalLayout_19.getContentsMargins())
         self.verticalLayout_temp.setSpacing(ui.verticalLayout_19.spacing())
         self.verticalLayout_temp.setObjectName("verticalLayout_temp")
         self.gridLayout_temp_select = QtWidgets.QGridLayout()
@@ -1158,14 +1236,14 @@ class MyWindow(QtWidgets.QMainWindow):
         )
 
     def refreshTemperatureCheckbox(self):
-        '''
+        """
         fork(falbany) issue #30: rebuild the temperature checkboxes from the
         loaded database's resolved groups (Part-ID tags + MIR TST_TEMP).
 
         Every group is checked by default, groups sort ascending with the
         unresolved `T?` group last, and the whole group box hides unless
         >= 2 groups resolve — single-temperature sessions stay untouched.
-        '''
+        """
         # drop the old checkboxes
         for cb in self.temp_cb_dict.values():
             self._connectedCbs.discard(id(cb))
@@ -1179,7 +1257,6 @@ class MyWindow(QtWidgets.QMainWindow):
             return
 
         dut_counts = self.data_interface.getTemperatureGroupCounts()
-        nrow = (len(groups) - 1) // self.CHECKBOX_PER_ROW + 1
         for index, temp in enumerate(groups):
             cb = QtWidgets.QCheckBox(self.temperature_selection)
             cb.setText(format_temperature_group(temp))
@@ -1224,11 +1301,13 @@ class MyWindow(QtWidgets.QMainWindow):
         return len(checked) < len(self.temp_cb_dict)
 
     def refreshSiteCheckbox(self):
-        '''
+        """
         Rebuild the Site checkboxes to match the sites of the loaded database.
-        '''
+        """
         # remove checkboxes of sites that no longer exist
-        for site in list(self.site_cb_dict.keys()):     # avoid RuntimeError: dictionary changed size during iteration
+        for site in list(
+            self.site_cb_dict.keys()
+        ):  # avoid RuntimeError: dictionary changed size during iteration
             if site in self.availableSites:
                 continue
             self.site_cb_dict.pop(site)
@@ -1240,13 +1319,13 @@ class MyWindow(QtWidgets.QMainWindow):
                 self._connectedCbs.discard(id(cb))
                 cb.deleteLater()
                 self.ui.gridLayout_site_select.removeItem(cb_layout)
-        
+
         # add & enable checkboxes for each site
         for siteNum in self.availableSites:
-            if siteNum in self.site_cb_dict: 
+            if siteNum in self.site_cb_dict:
                 # skip if already have a checkbox for this site
                 continue
-            siteName = "Site %d" % siteNum
+            siteName = f"Site {siteNum:d}"
             cb = QtWidgets.QCheckBox(self.ui.site_selection_contents)
             cb.setObjectName(siteName)
             cb.setText(siteName)
@@ -1254,21 +1333,24 @@ class MyWindow(QtWidgets.QMainWindow):
             col = siteNum % self.CHECKBOX_PER_ROW
             self.ui.gridLayout_site_select.addWidget(cb, row, col)
             self.site_cb_dict[siteNum] = cb
-        
+
         # set max height in order to resize site/head/dut selection tab control
         # +2: row 0 holds All/checkAll/cancelAll and sites start at row 1
         # (min 3 rows for DUT Selection: supersede row, XY/badge row, result row)
         nrow_sites = max(3, max(self.site_cb_dict, default=-1) // self.CHECKBOX_PER_ROW + 2)
-        selectionHeight = 50 + (self.ui.gridLayout_site_select.cellRect(0, 0).height() + 7) * nrow_sites
+        selectionHeight = (
+            50 + (self.ui.gridLayout_site_select.cellRect(0, 0).height() + 7) * nrow_sites
+        )
         self.ui.site_head_selection.setMaximumHeight(selectionHeight)
-    
-    
+
     def refreshHeadCheckbox(self):
-        '''
+        """
         Rebuild the Test Head checkboxes to match the heads of the loaded database.
-        '''
+        """
         # remove checkboxes of heads that no longer exist
-        for headnum in list(self.head_cb_dict.keys()):  # avoid RuntimeError: dictionary changed size during iteration
+        for headnum in list(
+            self.head_cb_dict.keys()
+        ):  # avoid RuntimeError: dictionary changed size during iteration
             if headnum in self.availableHeads:
                 continue
             self.head_cb_dict.pop(headnum)
@@ -1280,12 +1362,12 @@ class MyWindow(QtWidgets.QMainWindow):
                 self._connectedCbs.discard(id(cb))
                 cb.deleteLater()
                 self.ui.gridLayout_head_select.removeItem(cb_layout)
-        
+
         # add & enable checkboxes for each head
         for headnum in self.availableHeads:
             if headnum in self.head_cb_dict:
                 continue
-            headName = "Head %d" % headnum
+            headName = f"Head {headnum:d}"
             cb = QtWidgets.QCheckBox(self.ui.head_selection_tab)
             cb.setObjectName(headName)
             cb.setText(headName)
@@ -1294,27 +1376,25 @@ class MyWindow(QtWidgets.QMainWindow):
             col = headnum % self.CHECKBOX_PER_ROW
             self.ui.gridLayout_head_select.addWidget(cb, row, col)
             self.head_cb_dict[headnum] = cb
-    
-    
+
     def getCheckedFiles(self) -> list:
-        '''
+        """
         Return the checked file ids. An empty list means the user unchecked
         every file, `None` is never returned so that "no selection yet" is
         not mistaken for "read all files".
-        '''
+        """
         if not self.file_cb_dict:
             # no compare mode, the only file (if any) is selected
             return list(range(self.data_interface.num_files)) if self.data_interface else []
         return sorted(fid for fid, cb in self.file_cb_dict.items() if cb.isChecked())
-    
-    
+
     def refreshWaferList(self):
-        '''
+        """
         Keep only the wafers belonging to the checked files in the wafer
         selection list, the stacked wafer map entry is always kept.
-        
+
         The previously selected wafers are restored when they are still listed.
-        '''
+        """
         if self.data_interface is None:
             return
         selectedBefore = set()
@@ -1337,19 +1417,20 @@ class MyWindow(QtWidgets.QMainWindow):
                 for row in range(self.sim_list_wafer.rowCount()):
                     item = self.sim_list_wafer.item(row)
                     if item is not None and item.text() in selectedBefore:
-                        proxyIndex = self.proxyModel_list_wafer.mapFromSource(self.sim_list_wafer.index(row, 0))
+                        proxyIndex = self.proxyModel_list_wafer.mapFromSource(
+                            self.sim_list_wafer.index(row, 0)
+                        )
                         if proxyIndex.isValid():
-                            self.selModel_wafer.select(proxyIndex,
-                                                       QtCore.QItemSelectionModel.SelectionFlag.Select)
-    
-    
+                            self.selModel_wafer.select(
+                                proxyIndex, QtCore.QItemSelectionModel.SelectionFlag.Select
+                            )
+
     def updateModelContent(self, model, newList):
         # clear first
         model.clear()
-        
+
         for data in newList:
             model.appendRow(QtGui.QStandardItem(data))
-
 
     def getSupersedeMode(self) -> SupersedeMode:
         if self.ui.supersedeLatest_rb.isChecked():
@@ -1489,50 +1570,56 @@ class MyWindow(QtWidgets.QMainWindow):
                 )
             )
             self.applyFileInfoRows(rows, selectFiles=selFiles)
-    
-    
+
     def showEarlyFileInfo(self, payload: dict):
-        '''
+        """
         Display incomplete File Info during loading,
         showing loading text for entries that are not available yet.
-        '''
+        """
         groups = payload.get("groups") or []
         if not groups:
             return
         # replace absent info with loading text
         loadText = self.tr("Loading...")
         loading = (loadText,)
-        counters = {key: loading for key in
-                    ("Total", "Pass", "Failed", "Superseded", "Unknown", "Excluded")}
+        counters = {
+            key: loading for key in ("Total", "Pass", "Failed", "Superseded", "Unknown", "Excluded")
+        }
         rows = buildFileMetaData(
             [joinFileGroup(g["names"]) for g in groups],
             [g["path"] for g in groups],
             [joinFileGroup(g["sizes"]) for g in groups],
-            counters, payload.get("meta") or {}, plainValues=True)
-        self.applyFileInfoRows(rows, pending = loadText)
-    
-    
+            counters,
+            payload.get("meta") or {},
+            plainValues=True,
+        )
+        self.applyFileInfoRows(rows, pending=loadText)
+
     def applyFileInfoRows(self, rows: list, pending: str = None, selectFiles: list = None):
         # clear old info
         self.tmodel_info.removeRows(0, self.tmodel_info.rowCount())
-        
+
         if selectFiles is not None:
             # the first element of a row is the field name, the rest is one
             # value per file, keep the field name and the checked files only
-            rows = [[row[0]] + [row[fid + 1] for fid in selectFiles if fid + 1 < len(row)]
-                    for row in rows]
+            rows = [
+                [row[0]] + [row[fid + 1] for fid in selectFiles if fid + 1 < len(row)]
+                for row in rows
+            ]
         # QStandardItemModel keeps the widest column count it ever had, set it
         # explicitly so the table shrinks when fewer files are checked
         self.tmodel_info.setColumnCount(max((len(row) for row in rows), default=0))
-        
+
         horizontalHeader = self.ui.fileInfoTable.horizontalHeader()
         verticalHeader = self.ui.fileInfoTable.verticalHeader()
         horizontalHeader.setVisible(False)
         verticalHeader.setVisible(False)
-            
+
         for tmpRow in rows:
             # translate the first element, which is the field names
-            qitemRow = [QtGui.QStandardItem(self.tr(ele) if i == 0 else ele) for i, ele in enumerate(tmpRow)]
+            qitemRow = [
+                QtGui.QStandardItem(self.tr(ele) if i == 0 else ele) for i, ele in enumerate(tmpRow)
+            ]
             if pending is not None:
                 pendingFont = QtGui.QFont(getSetting().gen.font)
                 pendingFont.setItalic(True)
@@ -1545,13 +1632,13 @@ class MyWindow(QtWidgets.QMainWindow):
                 qfont = QtGui.QFont(getSetting().gen.font)
                 _ = [qele.setData(qfont, Qt.ItemDataRole.FontRole) for qele in qitemRow]
             self.tmodel_info.appendRow(qitemRow)
-        
+
         # horizontalHeader.resizeSection(0, 250)
-        
+
         for column in range(0, horizontalHeader.count()):
             horizontalHeader.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
             # horizontalHeader.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
-        
+
         # resize to content to show all texts, then lock each row at that
         # natural height. fork(falbany): issue #22 — the old code padded every
         # row by +20px on top of its content height, making the File Info list
@@ -1562,8 +1649,7 @@ class MyWindow(QtWidgets.QMainWindow):
             newHeight = verticalHeader.sectionSize(row)
             verticalHeader.setSectionResizeMode(row, QHeaderView.ResizeMode.Fixed)
             verticalHeader.resizeSection(row, newHeight)
-    
-    
+
     def updateDutSummaryTable(self):
         header = self.ui.dutInfoTable.horizontalHeader()
         header.setVisible(True)
@@ -1581,10 +1667,12 @@ class MyWindow(QtWidgets.QMainWindow):
         self.tmodel_dut.setQuery(QtSql.QSqlQuery(DUT_SUMMARY_QUERY, self.db_dut))
 
         for column in range(0, header.count()):
-            if column in [DutTableColIndex.PartID,
-                          DutTableColIndex.HeadSite,
-                          DutTableColIndex.DutFlag,
-                          DutTableColIndex.Temperature]:
+            if column in [
+                DutTableColIndex.PartID,
+                DutTableColIndex.HeadSite,
+                DutTableColIndex.DutFlag,
+                DutTableColIndex.Temperature,
+            ]:
                 # PartID, Head-Site, DUT Flag and Temperature
                 # column may be too long to display
                 mode = QHeaderView.ResizeMode.ResizeToContents
@@ -1595,15 +1683,17 @@ class MyWindow(QtWidgets.QMainWindow):
         # always hide dut index column
         self.ui.dutInfoTable.hideColumn(DutTableColIndex.DutIndex)
         # hide other columns under specific condition
-        for hideCond, col in [(self.data_interface.num_files <= 1, DutTableColIndex.FileID),
-                              (self.data_interface.noPartTXT, DutTableColIndex.PartText),
-                              (self.data_interface.noWaferID, DutTableColIndex.WaferID),
-                              (self.data_interface.noWaferXY, DutTableColIndex.XYCOORD),
-                              # issue #30: the Temperature column exists only
-                              # under the split — hide/show it explicitly in
-                              # BOTH directions so a previous session's
-                              # hidden-state cannot stick to the section
-                              (not self.data_interface.hasTemperatureSplit(), DutTableColIndex.Temperature)]:
+        for hideCond, col in [
+            (self.data_interface.num_files <= 1, DutTableColIndex.FileID),
+            (self.data_interface.noPartTXT, DutTableColIndex.PartText),
+            (self.data_interface.noWaferID, DutTableColIndex.WaferID),
+            (self.data_interface.noWaferXY, DutTableColIndex.XYCOORD),
+            # issue #30: the Temperature column exists only
+            # under the split — hide/show it explicitly in
+            # BOTH directions so a previous session's
+            # hidden-state cannot stick to the section
+            (not self.data_interface.hasTemperatureSplit(), DutTableColIndex.Temperature),
+        ]:
             if hideCond:
                 self.ui.dutInfoTable.hideColumn(col)
             else:
@@ -1637,18 +1727,17 @@ class MyWindow(QtWidgets.QMainWindow):
         self.refreshTestList()
         self.updateStatTableContent()
         self.updateTabContent()
-        
-        
+
     def updateGDR_DTR_Table(self):
         header = self.ui.datalogTable.horizontalHeader()
         header.setVisible(True)
-        
+
         self.tmodel_datalog.setQuery(QtSql.QSqlQuery(DATALOG_QUERY, self.db_dut))
-                    
+
         for column in [2, 3]:
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
         self.ui.datalogTable.resizeRowsToContents()
-        
+
         # hide file id column if 1 file is opened
         if self.data_interface.num_files <= 1:
             self.ui.datalogTable.hideColumn(0)
@@ -1657,75 +1746,69 @@ class MyWindow(QtWidgets.QMainWindow):
         # # show all rows
         # while self.tmodel_datalog.canFetchMore():
         #     self.tmodel_datalog.fetchMore()
-        
-        
+
     def clearSearchBox(self):
         self.ui.SearchBox.clear()
-
 
     def toggleSite(self, on=True):
         self.ui.All.setChecked(on)
         for _, cb in self.site_cb_dict.items():
             cb.setChecked(on)
         self.onSelect()
-                
-                
+
     def getCheckedHeads(self) -> list:
         checkedHeads = []
-        
+
         for head_num, cb in self.head_cb_dict.items():
             if cb.isChecked():
                 checkedHeads.append(head_num)
-                
+
         return sorted(checkedHeads)
-    
-    
+
     def getCheckedSites(self) -> list:
         checkedSites = []
-        
+
         if self.ui.All.isChecked():
             # site number of All == -1
             checkedSites.append(-1)
-        
+
         for site_num, cb in self.site_cb_dict.items():
             if cb.isChecked():
                 checkedSites.append(site_num)
-                
+
         return sorted(checkedSites)
-    
-    
+
     def getSelectedTests(self) -> list:
         """return list of tuple(test number, pmr, test name), for non-MPR, pmr is set to 0"""
         selectedIndex = None
         testList = []
-        
+
         if self.ui.tabControl.currentIndex() == tab.Wafer:
             inWaferTab = True
             selectedIndex = self.selModel_wafer.selection().indexes()
         else:
             inWaferTab = False
             selectedIndex = self.selModel.selection().indexes()
-        
+
         if selectedIndex:
             for ind in selectedIndex:
                 tnTuple = parseTestString(ind.data(), inWaferTab)
                 testList.append(tnTuple)
             testList.sort()
-        
+
         return testList
-    
-    
+
     def onSelect(self):
-        '''
-        This func is called when events occurred in tab, file/site/head selection, test selection and wafer selection 
-        '''
+        """
+        This func is called when events occurred in tab, file/site/head selection, test selection and wafer selection
+        """
         currentTab = self.ui.tabControl.currentIndex()
         # switch test/wafer selection panel when tab changed
         if currentTab == tab.Wafer:
             self.ui.Selection_stackedWidget.setCurrentIndex(1)
         else:
             self.ui.Selection_stackedWidget.setCurrentIndex(0)
-        
+
         if currentTab in [tab.Bin, tab.Correlate]:
             self.ui.TestList.setDisabled(True)
             self.ui.SearchBox.setDisabled(True)
@@ -1734,7 +1817,7 @@ class MyWindow(QtWidgets.QMainWindow):
             self.ui.TestList.setDisabled(False)
             self.ui.SearchBox.setDisabled(False)
             self.ui.ClearButton.setDisabled(False)
-        
+
         self._syncDutSelectionWidgets()
         if self.data_interface:
             selHeads = set(self.getCheckedHeads())
@@ -1793,34 +1876,41 @@ class MyWindow(QtWidgets.QMainWindow):
                 self.ui.datalogTable.resizeRowsToContents()
             selTests = set(self.getSelectedTests())
 
-            if (preHeads != selHeads or
-                preSites != selSites or
-                preTests != selTests or
-                preFiles != selFiles or
-                dutModeChanged):
+            if (
+                preHeads != selHeads
+                or preSites != selSites
+                or preTests != selTests
+                or preFiles != selFiles
+                or dutModeChanged
+            ):
                 # if any changes, update current tab
                 updateTab = True
                 updateStat = True
             else:
                 updateTab = False
                 updateStat = False
-            
-            # if tab changed, must update 
+
+            # if tab changed, must update
             # statistic table
             updateStat = updateStat or tabChanged
-                    
+
             if updateStat:
-                self.updateStatTableContent()   # update statistic table
+                self.updateStatTableContent()  # update statistic table
             if updateTab:
-                self.updateTabContent()         # update tab
-            
+                self.updateTabContent()  # update tab
+
             self.preTab = currentTab
             # always update pre selection at last
             self.selectionTracker[currentTab] = (
-                selHeads, selSites, selTests, selFiles, supersedeMode, matchWaferXY, dutFilterKey
+                selHeads,
+                selSites,
+                selTests,
+                selFiles,
+                supersedeMode,
+                matchWaferXY,
+                dutFilterKey,
             )
-    
-    
+
     def isTestFail(self, selected_string: str) -> str:
         testTuple = parseTestString(selected_string, False)
         selFiles = self.getCheckedFiles()
@@ -1830,75 +1920,84 @@ class MyWindow(QtWidgets.QMainWindow):
             testTuple, selectFiles=selFiles, dut_exclusion=excl, include_superseded=keepAll
         )
         settings = getSetting()
-        
+
         if testPass:
             # if user do not need to check Cpk, return to caller
             if not settings.gen.check_cpk:
                 return "Pass"
         else:
             return "Fail"
-        
+
         # check if cpk is lower than the threshold
         # issue #30: when the temperature split is active the list covers
         # every (fid, head, site, temperature) — the marker fires when ANY
         # temperature's Cpk is low, never because of a mixed distribution
         cpkList = self.data_interface.getTestCpkList(
-            testTuple, selectFiles=selFiles, dut_exclusion=excl, include_superseded=keepAll,
+            testTuple,
+            selectFiles=selFiles,
+            dut_exclusion=excl,
+            include_superseded=keepAll,
             select_temps=self.getCheckedTemperatures(),
         )
         for cpk in cpkList:
-            if not np.isnan(cpk):
-                # check cpk only if it's valid
-                if cpk < settings.gen.cpk_thrsh:
-                    return "cpkFail"
-            
+            # check cpk only if it's valid
+            if not np.isnan(cpk) and cpk < settings.gen.cpk_thrsh:
+                return "cpkFail"
+
         return "Pass"
-        
-        
+
     def clearTestItemBG(self):
         # reset test item background color when cpk threshold is reset
         for i in range(self.sim_list.rowCount()):
             qitem = self.sim_list.item(i)
             qitem.setData(None, Qt.ItemDataRole.ForegroundRole)
             qitem.setData(None, Qt.ItemDataRole.BackgroundRole)
-                        
-                       
+
     def refreshTestList(self):
         if self.data_interface is None:
             return
-        
+
         testSortMethod = getSetting().gen.sort_tlist
         if testSortMethod == "Number":
-            self.updateModelContent(self.sim_list, sorted(self.completeTestList, key=lambda x: parseTestString(x)[0]))
+            self.updateModelContent(
+                self.sim_list, sorted(self.completeTestList, key=lambda x: parseTestString(x)[0])
+            )
         elif testSortMethod == "Name":
-            self.updateModelContent(self.sim_list, sorted(self.completeTestList, key=lambda x: x.split("\t")[-1]))
+            self.updateModelContent(
+                self.sim_list, sorted(self.completeTestList, key=lambda x: x.split("\t")[-1])
+            )
         else:
             self.updateModelContent(self.sim_list, self.completeTestList)
-    
-    
+
     def updateTestDataTable(self):
         if self.data_interface is None:
             return
-        
+
         if self.ui.infoBox.currentIndex() != 2:
             # do nothing if test data table is not selected
             return
 
         settings = getSetting()
         selFiles = self.getCheckedFiles()
-        d = self.data_interface.getTestDataTableContent(self.getSelectedTests(), 
-                                                        self.getCheckedHeads(), 
-                                                        self.getCheckedSites(),
-                                                        selFiles,
-                                                        dut_exclusion=self._activeDutExclusion(selFiles),
-                                                        include_superseded=self.isKeepAllRuns())
+        d = self.data_interface.getTestDataTableContent(
+            self.getSelectedTests(),
+            self.getCheckedHeads(),
+            self.getCheckedSites(),
+            selFiles,
+            dut_exclusion=self._activeDutExclusion(selFiles),
+            include_superseded=self.isKeepAllRuns(),
+        )
         self.tmodel_data.setTestData(d["Data"])
         self.tmodel_data.setTestInfo(d["TestInfo"])
         self.tmodel_data.setDutIndexMap(d["dut2ind"])
         self.tmodel_data.setDutInfoMap(d["dutInfo"])
         self.tmodel_data.setTestLists(d["TestLists"])
-        self.tmodel_data.setHHeaderBase([self.tr("Part ID"), self.tr("Part Text"), self.tr("Test Head - Site")])
-        self.tmodel_data.setVHeaderBase([self.tr("Test Number"), self.tr("HLimit"), self.tr("LLimit"), self.tr("Unit")])
+        self.tmodel_data.setHHeaderBase(
+            [self.tr("Part ID"), self.tr("Part Text"), self.tr("Test Head - Site")]
+        )
+        self.tmodel_data.setVHeaderBase(
+            [self.tr("Test Number"), self.tr("HLimit"), self.tr("LLimit"), self.tr("Unit")]
+        )
         self.tmodel_data.setVHeaderExt(d["VHeader"])
         self.tmodel_data.setFont(QtGui.QFont(settings.gen.font, 13 if isMac else 10))
         self.tmodel_data.setFloatFormat(settings.getFloatFormat())
@@ -1908,16 +2007,17 @@ class MyWindow(QtWidgets.QMainWindow):
         # resize table columns to header string (test name)
         for col in range(self.tmodel_data.columnCount()):
             cellWidth = hheaderview.fontMetrics().horizontalAdvance(
-                self.tmodel_data.headerData(col, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole)
+                self.tmodel_data.headerData(
+                    col, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole
+                )
             )
             hheaderview.resizeSection(col, max(cellWidth, 80))
         self.ui.rawDataTable.verticalHeader().setVisible(True)
-    
-                
+
     def updateTabContent(self):
         if self.data_interface is None:
             return
-        
+
         tabType = self.ui.tabControl.currentIndex()
         # fork(falbany) issue #46: any refresh replaces the charts being built
         self._cancelChartBuild()
@@ -1935,14 +2035,10 @@ class MyWindow(QtWidgets.QMainWindow):
             self.proxyModel_tmodel_dut.setExcludedDuts(excl)
             self.updateTestDataTable()
             return
-        
+
         # get selected tests
-        if tabType in [tab.Bin, tab.Correlate]:
-            # BinChart & correlation are irrelevent to tests, 
-            # fake a list with only one element
-            selTests = [""]
-        else:
-            selTests = self.getSelectedTests()
+        # BinChart & correlation are irrelevant to tests, fake a list with only one element
+        selTests = [""] if tabType in [tab.Bin, tab.Correlate] else self.getSelectedTests()
         # clean all plots in the current layout
         self.clearCurrentTab(tabType)
         tabLayout: QtWidgets.QVBoxLayout = self.tab_dict[tabType]["layout"]
@@ -1956,18 +2052,16 @@ class MyWindow(QtWidgets.QMainWindow):
             # checked temperature groups (None = no split, legacy shape)
             "selectTemps": (
                 self.getCheckedTemperatures()
-                if tabType in (tab.Trend, tab.Histo)
-                and self.data_interface.hasTemperatureSplit()
+                if tabType in (tab.Trend, tab.Histo) and self.data_interface.hasTemperatureSplit()
                 else None
             ),
         }
         # fork(falbany) issue #46: build charts in timer slices so a large
         # selection never freezes the GUI (semantics unchanged)
         self._startChartBuild(tabLayout, product(selTests, selHeads), ctx)
-    
-    
+
     def _cancelChartBuild(self):
-        '''fork(falbany) issue #46: drop a running chart build; stale timers no-op'''
+        """fork(falbany) issue #46: drop a running chart build; stale timers no-op"""
         wasActive = getattr(self, "_chartBuildActive", False)
         self._chartBuildGen = getattr(self, "_chartBuildGen", 0) + 1
         self._chartBuildActive = False
@@ -1979,8 +2073,7 @@ class MyWindow(QtWidgets.QMainWindow):
         if wasActive and not getattr(self, "_fileLoading", False):
             self.ui.loaderProgress.hide()
             self.ui.stopLoadButton.hide()
-    
-    
+
     def _startChartBuild(self, layout, workItems, ctx):
         self._cancelChartBuild()
         items = list(workItems)
@@ -1998,15 +2091,13 @@ class MyWindow(QtWidgets.QMainWindow):
         self.ui.stopLoadButton.setEnabled(True)
         self.ui.stopLoadButton.show()
         QtCore.QTimer.singleShot(0, lambda g=gen: self._chartBuildSlice(g))
-    
-    
+
     def _updateChartBuildProgress(self):
         total = self._chartBuildTotal
         pct = (100.0 * self._chartBuildBuilt / total) if total else 0.0
         self.ui.loaderProgress.setValue(int(10000 * self._chartBuildBuilt / total) if total else 0)
-        self.ui.loaderProgress.setFormat("%.2f%%" % pct)
-    
-    
+        self.ui.loaderProgress.setFormat(f"{pct:.2f}%")
+
     def _addChartToLayout(self, layout, chart):
         if isinstance(chart, QtWidgets.QGraphicsView):
             layout.addWidget(chart)
@@ -2014,8 +2105,7 @@ class MyWindow(QtWidgets.QMainWindow):
             for c in chart:
                 if isinstance(c, QtWidgets.QGraphicsView):
                     layout.addWidget(c)
-    
-    
+
     def _chartBuildSlice(self, gen: int):
         if not getattr(self, "_chartBuildActive", False) or gen != self._chartBuildGen:
             return
@@ -2025,8 +2115,13 @@ class MyWindow(QtWidgets.QMainWindow):
         while self._chartBuildQueue and gen == self._chartBuildGen:
             testTuple, head = self._chartBuildQueue.pop(0)
             chart = self.genPlot(
-                testTuple, head, ctx["selSites"], ctx["tabType"], ctx["selFiles"],
-                dut_exclusion=ctx["excl"], include_superseded=ctx["keepAll"],
+                testTuple,
+                head,
+                ctx["selSites"],
+                ctx["tabType"],
+                ctx["selFiles"],
+                dut_exclusion=ctx["excl"],
+                include_superseded=ctx["keepAll"],
                 select_temps=ctx["selectTemps"],
             )
             if not self._chartBuildActive or gen != self._chartBuildGen:
@@ -2044,8 +2139,7 @@ class MyWindow(QtWidgets.QMainWindow):
             QtCore.QTimer.singleShot(0, lambda g=gen: self._chartBuildSlice(g))
         else:
             self._finishChartBuild()
-    
-    
+
     def _finishChartBuild(self):
         self._chartBuildActive = False
         self._chartBuildQueue = []
@@ -2055,10 +2149,9 @@ class MyWindow(QtWidgets.QMainWindow):
         if not getattr(self, "_fileLoading", False):
             self.ui.loaderProgress.hide()
             self.ui.stopLoadButton.hide()
-    
-    
+
     def _stopChartBuild(self):
-        '''fork(falbany) issue #46: Stop keeps built panels, drops the rest'''
+        """fork(falbany) issue #46: Stop keeps built panels, drops the rest"""
         if not getattr(self, "_chartBuildActive", False):
             return
         built = self._chartBuildBuilt
@@ -2068,12 +2161,11 @@ class MyWindow(QtWidgets.QMainWindow):
             self.tr("Chart build stopped ({0}/{1} charts shown)").format(built, total),
             duration=4000,
         )
-        
-    
+
     def updateStatTableContent(self):
         if self.data_interface is None:
             return
-        
+
         tabType = self.ui.tabControl.currentIndex()
         selTests = self.getSelectedTests()
         selFiles = self.getCheckedFiles()
@@ -2084,7 +2176,7 @@ class MyWindow(QtWidgets.QMainWindow):
         horizontalHeader = self.ui.dataTable.horizontalHeader()
         verticalHeader = self.ui.dataTable.verticalHeader()
         settings = getSetting()
-        
+
         if tabType in [tab.Info, tab.Trend, tab.Histo, tab.PPQQ]:
             # get data
             # issue #30: rows split per (file, temperature) on the
@@ -2094,13 +2186,15 @@ class MyWindow(QtWidgets.QMainWindow):
                 if tabType != tab.PPQQ and self.data_interface.hasTemperatureSplit()
                 else None
             )
-            d = self.data_interface.getTestStatistics(selTests,
-                                                      self.getCheckedHeads(),
-                                                      self.getCheckedSites(),
-                                                      selFiles,
-                                                      dut_exclusion=excl,
-                                                      include_superseded=keepAll,
-                                                      select_temps=stat_temps)
+            d = self.data_interface.getTestStatistics(
+                selTests,
+                self.getCheckedHeads(),
+                self.getCheckedSites(),
+                selFiles,
+                dut_exclusion=excl,
+                include_superseded=keepAll,
+                select_temps=stat_temps,
+            )
             HHeader = d["HHeader"]
             indexOfFail = HHeader.index("Fail Num")
             indexOfCpk = HHeader.index("Cpk")
@@ -2111,61 +2205,63 @@ class MyWindow(QtWidgets.QMainWindow):
             self.tmodel.setCpkThreshold(settings.gen.cpk_thrsh)
             self.tmodel.setHHeader(list(map(self.tr, HHeader)))
             self.tmodel.setVHeader(d["VHeader"])
-            
+
             horizontalHeader.setVisible(True)
             verticalHeader.setVisible(True)
             verticalHeader.setDefaultSectionSize(25)
             verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
-            
+
             # activate test statistc model
             self.ui.dataTable.setModel(self.tmodel)
             self.tmodel.layoutChanged.emit()
-                
+
         elif tabType == tab.Correlate:
-            #TODO
+            # TODO
             pass
-        
+
         else:
             if tabType == tab.Bin:
-                d = self.data_interface.getBinStatistics(self.getCheckedHeads(),
-                                                         self.getCheckedSites(),
-                                                         selFiles,
-                                                         dut_exclusion=excl,
-                                                         include_superseded=keepAll,
-                                                         result_dropped=resExcl,
-                                                         manual_dropped=manExcl,
-                                                         # issue #30: rows split per (file, temperature)
-                                                         select_temps=self.getCheckedTemperatures())
+                d = self.data_interface.getBinStatistics(
+                    self.getCheckedHeads(),
+                    self.getCheckedSites(),
+                    selFiles,
+                    dut_exclusion=excl,
+                    include_superseded=keepAll,
+                    result_dropped=resExcl,
+                    manual_dropped=manExcl,
+                    # issue #30: rows split per (file, temperature)
+                    select_temps=self.getCheckedTemperatures(),
+                )
             else:
                 # wafer tab
-                d = self.data_interface.getWaferStatistics(selTests,
-                                                           self.getCheckedSites(),
-                                                           dut_exclusion=excl,
-                                                           include_superseded=keepAll,
-                                                           result_dropped=resExcl,
-                                                           manual_dropped=manExcl)
+                d = self.data_interface.getWaferStatistics(
+                    selTests,
+                    self.getCheckedSites(),
+                    dut_exclusion=excl,
+                    include_superseded=keepAll,
+                    result_dropped=resExcl,
+                    manual_dropped=manExcl,
+                )
             self.bwmodel.setContent(d["Rows"])
             self.bwmodel.setColumnCount(d["maxLen"])
             self.bwmodel.setHHeader([])
             self.bwmodel.setVHeader(d["VHeader"])
-            self.bwmodel.setColorDict(settings.color.hbin_colors, 
-                                      settings.color.sbin_colors)
-        
+            self.bwmodel.setColorDict(settings.color.hbin_colors, settings.color.sbin_colors)
+
             horizontalHeader.setVisible(False)
             verticalHeader.setVisible(True)
             verticalHeader.setDefaultSectionSize(35)
             verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
-            
+
             # activate bin wafer model
             self.ui.dataTable.setModel(self.bwmodel)
             self.bwmodel.layoutChanged.emit()
-        
+
         # resize table cell by its contents
         horizontalHeader.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         # set min size to avoid "compressed" cells
         horizontalHeader.setMinimumSectionSize(80)
-                
-    
+
     def genPlot(
         self,
         testTuple: tuple,
@@ -2177,7 +2273,7 @@ class MyWindow(QtWidgets.QMainWindow):
         include_superseded: bool = False,
         select_temps: list | None = None,
     ):
-        '''
+        """
         testTuple: (test_num, pmr, test_name)
         For wafer: (wafer index, file id, wafer name)
         selectFiles: file ids checked in file_selection, the stacked wafer map
@@ -2186,11 +2282,15 @@ class MyWindow(QtWidgets.QMainWindow):
             the viewer's checked temperature groups to split Trend/Histo
             into (file, temp) panels; report exports leave it None (the
             filter-only parity rides `dut_exclusion` instead, per the spec)
-        '''
+        """
         if tabType == tab.Trend:
             tdata = self.data_interface.getTrendChartData(
-                testTuple, head, selectSites, selectFiles,
-                dut_exclusion=dut_exclusion, include_superseded=include_superseded,
+                testTuple,
+                head,
+                selectSites,
+                selectFiles,
+                dut_exclusion=dut_exclusion,
+                include_superseded=include_superseded,
                 select_temps=select_temps,
             )
             tchart = TrendChart()
@@ -2203,8 +2303,12 @@ class MyWindow(QtWidgets.QMainWindow):
 
         elif tabType == tab.Histo:
             tdata = self.data_interface.getTrendChartData(
-                testTuple, head, selectSites, selectFiles,
-                dut_exclusion=dut_exclusion, include_superseded=include_superseded,
+                testTuple,
+                head,
+                selectSites,
+                selectFiles,
+                dut_exclusion=dut_exclusion,
+                include_superseded=include_superseded,
                 select_temps=select_temps,
             )
             hchart = HistoChart()
@@ -2221,20 +2325,25 @@ class MyWindow(QtWidgets.QMainWindow):
                 # tuple (waferIndex == fid == -2) carries the display name
                 # verbatim; the fetch strips MERGED_LABEL_SUFFIX itself
                 wdata, superseded = self.data_interface.getMergedWaferMapData(
-                    testTuple[2], selectSites, selectFiles,
-                    dut_exclusion=dut_exclusion, include_superseded=include_superseded,
+                    testTuple[2],
+                    selectSites,
+                    selectFiles,
+                    dut_exclusion=dut_exclusion,
+                    include_superseded=include_superseded,
                 )
                 wchart = WaferMap()
-                wchart.setWaferData(wdata, superseded=superseded,
-                                    titleSuffix=MERGED_LABEL_SUFFIX)
+                wchart.setWaferData(wdata, superseded=superseded, titleSuffix=MERGED_LABEL_SUFFIX)
                 if wchart.validData:
                     wchart.setShowDutSignal(self.signals.showDutDataSignal_Wafer)
                     wchart.setExcludeDutSignal(self.signals.excludeDutDataSignal_Wafer)
                     return wchart
                 return
             wdata = self.data_interface.getWaferMapData(
-                testTuple, selectSites, selectFiles,
-                dut_exclusion=dut_exclusion, include_superseded=include_superseded,
+                testTuple,
+                selectSites,
+                selectFiles,
+                dut_exclusion=dut_exclusion,
+                include_superseded=include_superseded,
             )
             wchart = WaferMap()
             wchart.setWaferData(wdata)
@@ -2242,14 +2351,17 @@ class MyWindow(QtWidgets.QMainWindow):
                 wchart.setShowDutSignal(self.signals.showDutDataSignal_Wafer)
                 wchart.setExcludeDutSignal(self.signals.excludeDutDataSignal_Wafer)
                 return wchart
-        
+
         elif tabType == tab.Bin:
             bcharts = []
             # one site per binchart
             for site in selectSites:
                 bdata = self.data_interface.getBinChartData(
-                    head, site, selectFiles,
-                    dut_exclusion=dut_exclusion, include_superseded=include_superseded,
+                    head,
+                    site,
+                    selectFiles,
+                    dut_exclusion=dut_exclusion,
+                    include_superseded=include_superseded,
                 )
                 bchartgen = BinChartGenerator()
                 bchartgen.setBinData(bdata)
@@ -2259,16 +2371,15 @@ class MyWindow(QtWidgets.QMainWindow):
                         gvm.setShowDutSignal(self.signals.showDutDataSignal_Bin)
                         bcharts.append(gvm)
             return bcharts
-        
+
         return None
-            
-            
+
     def _exportLatestExclusion(self, fids: list[int]) -> dict | None:
-        '''
+        """
         Latest-only DUT exclusions for Modern report exports when
         Latest Only (`settings.gen.hide_remeasured`) is selected.
         Independent of the main GUI's DUT Selection tab.
-        '''
+        """
         settings = getSetting()
         if (
             self.data_interface is None
@@ -2281,11 +2392,11 @@ class MyWindow(QtWidgets.QMainWindow):
         )
 
     def _exportResultExclusion(self, fids: list[int]) -> dict | None:
-        '''
+        """
         Issue #210 result-filter exclusions (Pass Only / Fail Only / Exclude
         Aborted) for Modern report exports, classified against the raw
         PART_FLG status in Keep All (R&R) mode. None when inactive.
-        '''
+        """
         settings = getSetting()
         if self.data_interface is None or not settings.gen.modern_export:
             return None
@@ -2310,11 +2421,11 @@ class MyWindow(QtWidgets.QMainWindow):
         return ResultMode.ALL
 
     def _exportManualExclusions(self, fids: list[int]) -> dict | None:
-        '''
+        """
         The live manually-excluded DUT set restricted to `fids`, applied to
         Modern report exports when `settings.gen.export_manual_exclusions`.
         None when the toggle is off or the set is empty.
-        '''
+        """
         settings = getSetting()
         if (
             self.data_interface is None
@@ -2326,12 +2437,12 @@ class MyWindow(QtWidgets.QMainWindow):
         return manual or None
 
     def _exportFilterExclusion(self, fids: list[int]) -> dict | None:
-        '''
+        """
         Union of the issue #210 result-filter and manual exclusions — the
         per-wafer report sheets' drop-set: unlike the supersede policy, the
         filtered dies vanish from the (Merged) wafer sheets instead of
         keeping an orange border.
-        '''
+        """
         result = self._exportResultExclusion(fids)
         manual = self._exportManualExclusions(fids)
         if result is None and manual is None:
@@ -2343,14 +2454,14 @@ class MyWindow(QtWidgets.QMainWindow):
         return merged
 
     def _exportTemperatureExclusion(self, fids: list[int]) -> dict | None:
-        '''
+        """
         fork(falbany) issue #30: the export dialog's checked temperature
         groups (filter-only parity) — DUTs of unchecked temperatures drop
         from everything the export produces. Modern-only (like every other
         DUT-level filter: classic mode has no temperature UI). None when
         the selection is inactive (no checkboxes = ≤ 1 group / nothing
         unchecked).
-        '''
+        """
         settings = getSetting()
         if self.data_interface is None or not settings.gen.modern_export:
             return None
@@ -2361,11 +2472,11 @@ class MyWindow(QtWidgets.QMainWindow):
         return excl or None
 
     def _exportDutExclusion(self, fids: list[int]) -> dict | None:
-        '''
+        """
         Combined Modern-export exclusion map: Latest Only supersede (issue
         #208) ∪ result filter (issue #210) ∪ manual exclusions (issue #210)
         ∪ temperature filter (issue #30). None when none of them is active.
-        '''
+        """
         latest = self._exportLatestExclusion(fids)
         result = self._exportResultExclusion(fids)
         manual = self._exportManualExclusions(fids)
@@ -2384,9 +2495,9 @@ class MyWindow(QtWidgets.QMainWindow):
         return self.exporter.getSelectedTemperatures()
 
     def _exportKeepAll(self) -> bool:
-        '''
+        """
         True when Modern report export is configured for Keep All (R&R) mode.
-        '''
+        """
         settings = getSetting()
         return bool(
             self.data_interface is not None
@@ -2396,9 +2507,9 @@ class MyWindow(QtWidgets.QMainWindow):
         )
 
     def getFileInfoForReport(self, fids: list[int]):
-        '''
+        """
         For report generator, File Info rows filtered by the given file ids.
-        '''
+        """
         excl = self._exportDutExclusion(fids)
         res_excl = self._exportResultExclusion(fids)
         man_excl = self._exportManualExclusions(fids)
@@ -2419,15 +2530,15 @@ class MyWindow(QtWidgets.QMainWindow):
             infoRow = [self.tr(row[0])] + [row[fid + 1] for fid in fids if fid + 1 < len(row)]
             info.append([ele if isinstance(ele, str) else str(ele) for ele in infoRow])
         return info
-    
-    
-    def getDUTSummaryForReport(self, heads: list[int], sites: list[int], fids: list[int], testTuples: list):
-        '''
+
+    def getDUTSummaryForReport(
+        self, heads: list[int], sites: list[int], fids: list[int], testTuples: list
+    ):
+        """
         For report generator
         Return data for `DutSummary` content
-        '''
+        """
         return self.data_interface.getDutSummaryReportContent(testTuples, heads, sites, fids)
-
 
     def getDutInfoForReport(self, heads: list[int], sites: list[int], fids: list[int]) -> dict:
         # fork(falbany): re-measure filter — dutInfo-only fetch for stat-only
@@ -2436,12 +2547,13 @@ class MyWindow(QtWidgets.QMainWindow):
         # path reads (superseded DUTs included); identical selections give
         # identical drop-sets on both paths. Fids with no DUTs under the
         # head/site selection are omitted (same as the heavy fetch).
-        dutIndexDict = self.data_interface.DatabaseFetcher.getDutIndexDictFromHeadSite(heads, sites, fids)
+        dutIndexDict = self.data_interface.DatabaseFetcher.getDutIndexDictFromHeadSite(
+            heads, sites, fids
+        )
         return {
             fid: self.data_interface.DatabaseFetcher.getFullDUTInfoFromDutArray(dutIndexes, fid)
             for fid, dutIndexes in dutIndexDict.items()
         }
-
 
     def getFileDatesForReport(self, fids: list[int]) -> dict:
         # fork(falbany): supersede ordering — per-Fid SubFid counts + STDF
@@ -2452,19 +2564,17 @@ class MyWindow(QtWidgets.QMainWindow):
             return {fid: dates[fid] for fid in fids if fid in dates}
         return {fid: (*dates[fid], is_merged) for fid in fids if fid in dates}
 
-
     def getManualExclusionsForReport(self, fids: list[int]) -> dict:
         """fork(falbany): issue #210 — the live manually-excluded DUT set
         restricted to the export selection, for the DUT-block prune."""
         manual = self._exportManualExclusions(fids)
         return manual or {}
-    
-    
+
     def getDatalogForReport(self, fids: list[int]):
         # this table uses sql query model
         model = self.tmodel_datalog
         fidSet = set(fids)
-        
+
         # # method 1: store complete data in a list
         # while model.canFetchMore():
         #     model.fetchMore()
@@ -2477,7 +2587,7 @@ class MyWindow(QtWidgets.QMainWindow):
         #         datalogRow.append(d if isinstance(d, str) else "")
         #     datalog.append(datalogRow)
         # return datalog
-        
+
         # method 2: use generator
         # Yield whatever rows are currently in the model, then call fetchMore()
         # and yield again, repeating until the underlying query is exhausted.
@@ -2496,25 +2606,32 @@ class MyWindow(QtWidgets.QMainWindow):
             if not model.canFetchMore():
                 break
             model.fetchMore()
-    
-    
-    def getImageBytesForReport(self, testTuple: tuple, head: int, sites: list[int], fids: list[int], tabType: tab):
-        '''
+
+    def getImageBytesForReport(
+        self, testTuple: tuple, head: int, sites: list[int], fids: list[int], tabType: tab
+    ):
+        """
         For report generator
-        '''
+        """
         excl = self._exportDutExclusion(fids)
         keep_all = self._exportKeepAll()
         chart = self.genPlot(
-            testTuple, head, sites, tabType, fids,
-            dut_exclusion=excl, include_superseded=keep_all,
+            testTuple,
+            head,
+            sites,
+            tabType,
+            fids,
+            dut_exclusion=excl,
+            include_superseded=keep_all,
         )
         return pyqtGraphPlot2Bytes(chart)
-    
-    
-    def getTestStatisticForReport(self, heads: list[int], sites: list[int], fids: list[int], tabType: tab, kargs: dict):
-        '''
+
+    def getTestStatisticForReport(
+        self, heads: list[int], sites: list[int], fids: list[int], tabType: tab, kargs: dict
+    ):
+        """
         For report generator, kargs contains (testTuple or isHBIN)
-        '''
+        """
         data = []
         keep_all = self._exportKeepAll()
         if tabType in [tab.Trend, tab.Histo, tab.PPQQ]:
@@ -2524,25 +2641,31 @@ class MyWindow(QtWidgets.QMainWindow):
             if excl is None:
                 excl = self._exportDutExclusion(fids)
             d = self.data_interface.getTestStatistics(
-                testTuples, heads, sites, fids,
-                dut_exclusion=excl, include_superseded=keep_all,
+                testTuples,
+                heads,
+                sites,
+                fids,
+                dut_exclusion=excl,
+                include_superseded=keep_all,
             )
             # add translated hheader, put an empty string for matching
             data.append([""] + [self.tr(h) for h in d["HHeader"]])
             # vheader + statistics
-            for vh, dataRow in zip(d["VHeader"], d["Rows"]):
-                data.append([vh] + dataRow)            
-            
+            for vh, dataRow in zip(d["VHeader"], d["Rows"], strict=False):
+                data.append([vh] + dataRow)
+
         elif tabType == tab.Bin:
             isHBIN = kargs["isHBIN"]
             d = self.data_interface.getBinStatistics(
-                heads, sites, fids,
+                heads,
+                sites,
+                fids,
                 dut_exclusion=self._exportDutExclusion(fids),
                 include_superseded=keep_all,
                 result_dropped=self._exportResultExclusion(fids),
                 manual_dropped=self._exportManualExclusions(fids),
             )
-            for vh, dataRow in zip(d["VHeader"], d["Rows"]):
+            for vh, dataRow in zip(d["VHeader"], d["Rows"], strict=False):
                 if isHBIN == dataRow[0][-1]:
                     data.append([vh] + [ele[0] for ele in dataRow])
 
@@ -2561,29 +2684,33 @@ class MyWindow(QtWidgets.QMainWindow):
                 # the issue #210 result-filter/manual dies vanish there too.
                 # Keep All (R&R) includes superseded dies everywhere.
                 excl = (
-                    self._exportDutExclusion(fids) if wafer_tuple[0] == -1
+                    self._exportDutExclusion(fids)
+                    if wafer_tuple[0] == -1
                     else self._exportFilterExclusion(fids)
                 )
                 return self.data_interface.getWaferReportPayload(
-                    wafer_tuple, sites, fids,
-                    dut_exclusion=excl, include_superseded=keep_all,
+                    wafer_tuple,
+                    sites,
+                    fids,
+                    dut_exclusion=excl,
+                    include_superseded=keep_all,
                     result_dropped=self._exportResultExclusion(fids),
                     manual_dropped=self._exportManualExclusions(fids),
                 )
             waferTuples = kargs["testTuples"]
             d = self.data_interface.getWaferStatistics(
-                waferTuples, sites,
+                waferTuples,
+                sites,
                 dut_exclusion=self._exportDutExclusion(fids),
                 include_superseded=keep_all,
                 result_dropped=self._exportResultExclusion(fids),
                 manual_dropped=self._exportManualExclusions(fids),
             )
-            for vh, dataRow in zip(d["VHeader"], d["Rows"]):
+            for vh, dataRow in zip(d["VHeader"], d["Rows"], strict=False):
                 data.append([vh] + [ele[0] for ele in dataRow])
 
         return data
-    
-    
+
     def clearCurrentTab(self, currentTab: tab):
         layout: QtWidgets.QVBoxLayout = self.tab_dict[currentTab]["layout"]
         # put widgets in a list and delete at once
@@ -2593,48 +2720,42 @@ class MyWindow(QtWidgets.QMainWindow):
             wl.append(layout.itemAt(i).widget())
         deleteWidget(wl)
         del wl
-    
-    
+
     def clearAllContents(self):
         # fork(falbany) issue #46: stop any chart build before wiping the tabs
         self._cancelChartBuild()
         # clear tabs' images
-        for t in [tab.Trend, tab.Histo, tab.PPQQ, 
-                  tab.Bin, tab.Wafer, tab.Correlate]:
+        for t in [tab.Trend, tab.Histo, tab.PPQQ, tab.Bin, tab.Wafer, tab.Correlate]:
             self.clearCurrentTab(t)
         self.selectionTracker = {}
         self.fileMetaData = []
         gc.collect()
-    
-    
+
     def callFileLoader(self, paths: list[list[str]], is_merged: bool = False):
-        '''
+        """
         Open input STDF files groups
-        '''
+        """
         if paths:
             self._pendingMergedLoad = is_merged
             self.loader.loadFile(paths)
 
-        
     def restorePreviousSession(self):
-        '''
+        """
         looking for database of previous loaded
         stdf files
-        '''
+        """
         dbFolder = os.path.join(sys.appDataFolder, "logs")
         dbs = [f for f in os.listdir(dbFolder) if f.endswith(".db")]
         if dbs:
             dbPath = os.path.join(dbFolder, dbs[0])
             self.loadDatabase(dbPath)
-    
-    
+
     def loadDatabase(self, dbPath: str):
         self._pendingMergedLoad = None
         di = DataInterface()
         di.dbPath = dbPath
         self.signals.dataInterfaceSignal.emit(di)
-    
-    
+
     @Slot(object)
     def updateData(self, newDI: DataInterface):
         if newDI is not None:
@@ -2648,7 +2769,7 @@ class MyWindow(QtWidgets.QMainWindow):
             # close dut summary database if opened
             if self.db_dut.isOpen():
                 self.db_dut.close()
-            
+
             # working on the new object
             self.data_interface = newDI
             self.data_interface.loadDatabase()
@@ -2663,7 +2784,7 @@ class MyWindow(QtWidgets.QMainWindow):
             # QtSql is a second SQLite version in this process, it cannot see F_GETLK
             # in Rust fetcher, so it will attach to the WAL index and resets it on first
             # statement, leading to SIGBUS if index building thread is running on macOS/Linux.
-            # 
+            #
             # Add a simple query before starting index build thread avoids the issue.
             QtSql.QSqlQuery(SIMPLE_PROBE, self.db_dut)
             # fork(falbany): issue #208 merge mode + exact WaferIndex lookup
@@ -2673,14 +2794,14 @@ class MyWindow(QtWidgets.QMainWindow):
                 self.data_interface.setWaferIndexMap(self._readWaferIndexMap())
             # index build thread must be started after QtSql's first statement
             self.data_interface.DatabaseFetcher.startIndexBuild()
-            
+
             # report the background index build in the status bar
             self.startIndexStatusPolling()
-            
+
             # disable/enable wafer tab
             self.ui.tabControl.setTabEnabled(tab.Wafer, self.data_interface.containsWafer)
             self._syncDutSelectionWidgets()
-    
+
             # update listView
             self.completeTestList = self.data_interface.completeTestList
             self.completeWaferList = self.data_interface.completeWaferList
@@ -2693,37 +2814,38 @@ class MyWindow(QtWidgets.QMainWindow):
             self.refreshHeadCheckbox()
             self.refreshSiteCheckbox()
             # update UI
-            setSettingDefaultColor(self.availableSites, 
-                                   self.data_interface.SBIN_dict, 
-                                   self.data_interface.HBIN_dict)
+            setSettingDefaultColor(
+                self.availableSites, self.data_interface.SBIN_dict, self.data_interface.HBIN_dict
+            )
             setSettingDefaultSymbol(self.data_interface.num_files)
             # remove existing color btns
             self.settingUI.removeColorBtns()
-            self.settingUI.initColorBtns(self.availableSites, 
-                                         self.data_interface.SBIN_dict, 
-                                         self.data_interface.HBIN_dict)
+            self.settingUI.initColorBtns(
+                self.availableSites, self.data_interface.SBIN_dict, self.data_interface.HBIN_dict
+            )
             self.settingUI.removeSymbolBtns()
             self.settingUI.initSymbolBtns(self.data_interface.num_files)
             self.exporter.removeSiteCBs()
-            self.exporter.refreshUI(self.completeTestList,
-                                    self.completeWaferList,
-                                    self.availableHeads,
-                                    self.availableSites,
-                                    self.data_interface.num_files)
+            self.exporter.refreshUI(
+                self.completeTestList,
+                self.completeWaferList,
+                self.availableHeads,
+                self.availableSites,
+                self.data_interface.num_files,
+            )
             self.connectCheckbox()
             self.updateFileHeader()
             self.updateDutSummaryTable()
             self.updateGDR_DTR_Table()
             self.onSelect()
 
-    
     @Slot(str, bool, bool, bool)
     def updateStatus(self, new_msg, info=False, warning=False, error=False, duration=0):
         # duration 0 keeps the message, like it always did
         self.statusBar().showMessage(new_msg, duration)
-        if info: 
+        if info:
             QMessageBox.information(self, self.tr("Info"), new_msg)
-        elif warning: 
+        elif warning:
             QMessageBox.warning(self, self.tr("Warning"), new_msg)
             logger.warning(new_msg)
         elif error:
@@ -2731,22 +2853,19 @@ class MyWindow(QtWidgets.QMainWindow):
             # sys.exit()
         QApplication.processEvents()
 
-    
     @Slot(str, int)
     def updateLoadStatus(self, new_msg, duration: int):
-        '''Status bar messages of the loader, the caller sets how long they stay'''
+        """Status bar messages of the loader, the caller sets how long they stay"""
         self.updateStatus(new_msg, duration=duration)
-        
-    
+
     def startIndexStatusPolling(self):
-        '''Report the background index build (started by updateData).'''
+        """Report the background index build (started by updateData)."""
         if not hasattr(self, "indexStatusTimer"):
             self.indexStatusTimer = QtCore.QTimer(self)
             self.indexStatusTimer.setInterval(400)
             self.indexStatusTimer.timeout.connect(self.pollIndexStatus)
         self.indexStatusTimer.start()
-        
-    
+
     def pollIndexStatus(self):
         if self.data_interface is None or not self.data_interface.dbConnected:
             self.indexStatusTimer.stop()
@@ -2760,9 +2879,11 @@ class MyWindow(QtWidgets.QMainWindow):
             if state == INDEX_DONE:
                 self.statusBar().showMessage(
                     self.tr("Database index ready, building for {0} sec").format(
-                        round(elapsed_ms / 1000, 1)), 4000)
-        
-    
+                        round(elapsed_ms / 1000, 1)
+                    ),
+                    4000,
+                )
+
     @Slot()
     def onLoaderFinished(self):
         """The loader thread is done, stopped early or finished normally."""
@@ -2771,13 +2892,11 @@ class MyWindow(QtWidgets.QMainWindow):
             # a build that was stopped never reaches the "database is ready" path
             self.close()
 
-
     @Slot(int)
     def onLoaderProgress(self, num: int):
         self.ui.loaderProgress.setValue(min(num, 10000))
         self.ui.loaderProgress.setFormat("%.2f%%" % (num / 100.0))
         self.ui.loaderProgress.show()
-
 
     @Slot()
     def onTerminateLoad(self):
@@ -2798,7 +2917,6 @@ class MyWindow(QtWidgets.QMainWindow):
         self.ui.stopLoadButton.setEnabled(False)
         self.loader.abandon()
 
-
     def closeEvent(self, event):
         # closing during a load used to quit and drop the half built database
         if self._fileLoading:
@@ -2816,18 +2934,19 @@ class MyWindow(QtWidgets.QMainWindow):
             return
         super().closeEvent(event)
 
-
     def onLoadState(self, loading: bool):
-        '''Lock certain functionalities during new file loading'''
+        """Lock certain functionalities during new file loading"""
         if loading:
             # fork(falbany) issue #46: a load replaces the charts being built
             self._cancelChartBuild()
             self._dbProduced = False
             self._abandoned = False
             # the database to go back to when the load is abandoned
-            self._preDB = (self.data_interface.dbPath
-                                if self.data_interface is not None
-                                and self.data_interface.dbConnected else "")
+            self._preDB = (
+                self.data_interface.dbPath
+                if self.data_interface is not None and self.data_interface.dbConnected
+                else ""
+            )
         self._fileLoading = loading
         self.ui.tabControl.setTabEnabled(tab.Info, True)
         for index in range(self.ui.tabControl.count()):
@@ -2848,21 +2967,24 @@ class MyWindow(QtWidgets.QMainWindow):
         # selection acts on the loaded database
         self.ui.Selection_stackedWidget.setEnabled(not loading)
         # disable actions during loading to prevent race conditions
-        for action in ("actionOpen", "actionMerge",
-                       "actionFailMarker", "actionExport",
-                       "actionLoad_Session", "actionSave_Session"):
+        for action in (
+            "actionOpen",
+            "actionMerge",
+            "actionFailMarker",
+            "actionExport",
+            "actionLoad_Session",
+            "actionSave_Session",
+        ):
             getattr(self.ui, action).setEnabled(not loading)
         if not loading:
             self.onLoadEnd()
-
 
     def markAbandoned(self):
         # called by the loader when the user gives up on the running load
         self._abandoned = True
 
-
     def onLoadEnd(self):
-        '''The load is over, restore'''
+        """The load is over, restore"""
         self.ui.loaderProgress.hide()
         self.ui.stopLoadButton.hide()
         current = self.data_interface.dbPath if self.data_interface is not None else ""
@@ -2883,9 +3005,8 @@ class MyWindow(QtWidgets.QMainWindow):
             else:
                 self.applyFileInfoRows([])
 
-
     def clearAbandonedLoad(self):
-        '''Drop the header of an abandoned load'''
+        """Drop the header of an abandoned load"""
         self.clearAllContents()
         if self.data_interface is not None:
             self.data_interface.close()
@@ -2894,12 +3015,10 @@ class MyWindow(QtWidgets.QMainWindow):
             self.db_dut.close()
         self.applyFileInfoRows([])
 
-
     def onException(self, errorType, errorValue, tb):
         logger.error("Uncaught Error occurred", exc_info=(errorType, errorValue, tb))
         errMsg = traceback.format_exception(errorType, errorValue, tb, limit=0)
         self.updateStatus("\n".join(errMsg), False, False, True)
-
 
 
 # application entry point
@@ -2907,15 +3026,15 @@ def run():
     os.environ["QT_AUTO_SCREEN_SCALE_FACTOR"] = "1"
     app = StdfApplication([])
     pathFromArgs = [item for item in sys.argv[1:] if os.path.isfile(item)]
-    
+
     # only a single STDF-Viwer process should be running
     instance = ViewerInstance()
     if not instance.tryClaim():
         # already owned, pass files to owner and exit
         instance.passFilesToOwner(pathFromArgs)
         sys.exit(0)
-    
-    app.setStyle('Fusion')
+
+    app.setStyle("Fusion")
     # fork(falbany): issue #22 — load the config first so the saved theme
     # applies at startup (MyWindow.__init__ loads it again later; idempotent)
     loadConfigFile()
@@ -2930,7 +3049,7 @@ def run():
     instance.filesReceived.connect(window.openNewFile)
     instance.activateRequested.connect(window.bringGuiToFront)
     sys.exit(app.exec_())
-    
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     run()
