@@ -48,7 +48,7 @@ class ReportHost:  # pylint: disable=too-few-public-methods
     _remeasure_drops: set | None  # drop-set stored by _prepare_dut_context (§7.2)
     _fid_ranks_cache: dict | None  # None until the first _fid_ranks() call
     _wafer_fetched: list  # per-run stash (issue #13): (index, wafer, payload)
-                          # triples writeWaferMap fetched; [] until then
+    # triples writeWaferMap fetched; [] until then
     _dut_sheet_block: list  # DUT-derived sheets, base first (§7.4 reorder)
 
     # -- Report Overview stash (fork, 2026-11-27): the close-time renderer

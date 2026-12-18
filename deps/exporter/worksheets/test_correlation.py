@@ -293,10 +293,7 @@ def render_correlation_sheet(ws, spec: dict, theme) -> None:
         grid_range,
         {
             "type": "formula",
-            "criteria": (
-                f'LEFT({label_anchor},FIND(" ",{label_anchor}&" ")-1)'
-                f"={header_anchor}"
-            ),
+            "criteria": (f'LEFT({label_anchor},FIND(" ",{label_anchor}&" ")-1)={header_anchor}'),
             # xlsxwriter border code 3 = dashed ("hyphen" style): visible
             # without overpowering the tiny colored cells
             "format": theme.cf_border(CORRELATION_DIAGONAL_BORDER_HEX, style=3),

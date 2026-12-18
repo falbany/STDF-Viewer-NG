@@ -129,9 +129,7 @@ def compute_fid_ranks(
     later measurement higher.
     """
     if any(
-        (entry[3] if entry[3] is not None else entry[0] > 1)
-        if len(entry) > 3
-        else entry[0] > 1
+        (entry[3] if entry[3] is not None else entry[0] > 1) if len(entry) > 3 else entry[0] > 1
         for entry in file_dates.values()
     ):
         return {fid: fid for fid in file_dates}

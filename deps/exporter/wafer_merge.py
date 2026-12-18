@@ -70,9 +70,9 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
       The exported sheet's SW table stays grid-based (live COUNTIF over
       the deduplicated cells) and only takes the bin NAMES from here.
     """
-    payload_entries: list[dict] = []   # per payload: coord -> [sbin, ...] per DUT entry
+    payload_entries: list[dict] = []  # per payload: coord -> [sbin, ...] per DUT entry
     coord_sets: list[set] = []
-    group_order: list = []             # sbin first-appearance order across payloads
+    group_order: list = []  # sbin first-appearance order across payloads
     for payload in payloads or []:
         data = (payload.get("map") or {}).get("Data") or {}
         entries: dict[tuple, list] = {}
@@ -117,9 +117,12 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
         for sbin in sbins:
             per_sbin.setdefault(sbin, []).append(coord)
     data = {
-        sbin: {"x": [c[0] for c in sorted(per_sbin[sbin])],
-               "y": [c[1] for c in sorted(per_sbin[sbin])]}
-        for sbin in group_order if sbin in per_sbin
+        sbin: {
+            "x": [c[0] for c in sorted(per_sbin[sbin])],
+            "y": [c[1] for c in sorted(per_sbin[sbin])],
+        }
+        for sbin in group_order
+        if sbin in per_sbin
     }
 
     # Palette / BinPF / Statistic-name union, LATER payload wins conflicts
@@ -145,7 +148,8 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
             len(per_sbin[sbin]),
             100.0 * len(per_sbin[sbin]) / total if total else 0.0,
         )
-        for sbin in group_order if sbin in per_sbin
+        for sbin in group_order
+        if sbin in per_sbin
     }
 
     last_map = (payloads[-1].get("map") or {}) if payloads else {}
