@@ -5,7 +5,7 @@ All notable changes to STDF-Viewer-NG are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [4.2.0] - 2026-12-19
 
 ### Added
 
@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   latest file wins each die, per the same supersede rule as the DUT Summary) with
   re-measured dies outlined in orange, matching the Excel exporter's merged
   worksheet. Per-file maps, the stacked wafer entry and the exporter are unchanged.
+- **Batched chart construction with progress and Stop** (#46): selecting many tests
+  builds charts in small timer slices instead of freezing the window; the existing
+  progress indicator and Stop button show progress, Stop keeps the panels already
+  built and drops the rest, and a new selection or tab change cancels the in-flight
+  build.
 - This changelog: the Linux package ships it as its documentation.
 
 ### Changed
@@ -45,6 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of a separate `#0096FF`, and the pick-mode overlay colors plus the trend
   mean/median/limit/spec pens are named tokens in `deps/theme.py` rather than
   per-class literals.
+- **Quality gates and Makefile targets**: Ruff, Pylint and Pyright checks now
+  cover the UI layer and `STDF-Viewer.py` as well as the exporter, with shared
+  `make` quality targets and the codebase formatted and cleaned up to pass them.
 - **Modern theme styling** (#22): both Light and Dark use refined slate-tinted
   surfaces with WCAG-readable text, rounded buttons/inputs/tabs/group boxes,
   a underlined tab bar, modern table headers and rounded scrollbars, all driven
