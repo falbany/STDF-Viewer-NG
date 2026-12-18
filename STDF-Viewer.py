@@ -24,7 +24,7 @@
 
 
 
-import os, sys, gc, traceback, atexit
+import os, sys, gc, traceback, atexit, time
 import json, logging, urllib.request as rq
 import shutil
 import numpy as np
@@ -211,6 +211,8 @@ class MyWindow(QtWidgets.QMainWindow):
     CHECKBOX_PER_ROW = 4
     # visible rows in the File Selection scroll area before it scrolls
     MAX_VISIBLE_FILE_ROWS = 4
+    # fork(falbany) issue #46: time budget of one chart-build timer slice
+    CHART_BUILD_SLICE_MS = 40
     
     def __init__(self):
         super(MyWindow, self).__init__()
@@ -247,6 +249,14 @@ class MyWindow(QtWidgets.QMainWindow):
         self.preTab = None             
         # used for detecting selection changes
         self.selectionTracker = {}
+        # fork(falbany) issue #46: chunked chart build state (see updateTabContent)
+        self._chartBuildGen = 0
+        self._chartBuildActive = False
+        self._chartBuildQueue = []
+        self._chartBuildLayout = None
+        self._chartBuildCtx = None
+        self._chartBuildTotal = 0
+        self._chartBuildBuilt = 0
         # dict to store site/head checkbox objects
         self.site_cb_dict = {}
         self.head_cb_dict = {}
@@ -1909,6 +1919,8 @@ class MyWindow(QtWidgets.QMainWindow):
             return
         
         tabType = self.ui.tabControl.currentIndex()
+        # fork(falbany) issue #46: any refresh replaces the charts being built
+        self._cancelChartBuild()
         selSites = self.getCheckedSites()
         selHeads = self.getCheckedHeads()
         selFiles = self.getCheckedFiles()
@@ -1934,25 +1946,128 @@ class MyWindow(QtWidgets.QMainWindow):
         # clean all plots in the current layout
         self.clearCurrentTab(tabType)
         tabLayout: QtWidgets.QVBoxLayout = self.tab_dict[tabType]["layout"]
-        for testTuple, head in product(selTests, selHeads):
+        ctx = {
+            "selSites": selSites,
+            "tabType": tabType,
+            "selFiles": selFiles,
+            "excl": excl,
+            "keepAll": keepAll,
+            # issue #30: interactive Trend/Histo split by the viewer's
+            # checked temperature groups (None = no split, legacy shape)
+            "selectTemps": (
+                self.getCheckedTemperatures()
+                if tabType in (tab.Trend, tab.Histo)
+                and self.data_interface.hasTemperatureSplit()
+                else None
+            ),
+        }
+        # fork(falbany) issue #46: build charts in timer slices so a large
+        # selection never freezes the GUI (semantics unchanged)
+        self._startChartBuild(tabLayout, product(selTests, selHeads), ctx)
+    
+    
+    def _cancelChartBuild(self):
+        '''fork(falbany) issue #46: drop a running chart build; stale timers no-op'''
+        wasActive = getattr(self, "_chartBuildActive", False)
+        self._chartBuildGen = getattr(self, "_chartBuildGen", 0) + 1
+        self._chartBuildActive = False
+        self._chartBuildQueue = []
+        self._chartBuildLayout = None
+        self._chartBuildCtx = None
+        self._chartBuildTotal = 0
+        self._chartBuildBuilt = 0
+        if wasActive and not getattr(self, "_fileLoading", False):
+            self.ui.loaderProgress.hide()
+            self.ui.stopLoadButton.hide()
+    
+    
+    def _startChartBuild(self, layout, workItems, ctx):
+        self._cancelChartBuild()
+        items = list(workItems)
+        if not items:
+            return
+        gen = self._chartBuildGen
+        self._chartBuildActive = True
+        self._chartBuildLayout = layout
+        self._chartBuildQueue = items
+        self._chartBuildCtx = ctx
+        self._chartBuildTotal = len(items)
+        self._chartBuildBuilt = 0
+        self._updateChartBuildProgress()
+        self.ui.loaderProgress.show()
+        self.ui.stopLoadButton.setEnabled(True)
+        self.ui.stopLoadButton.show()
+        QtCore.QTimer.singleShot(0, lambda g=gen: self._chartBuildSlice(g))
+    
+    
+    def _updateChartBuildProgress(self):
+        total = self._chartBuildTotal
+        pct = (100.0 * self._chartBuildBuilt / total) if total else 0.0
+        self.ui.loaderProgress.setValue(int(10000 * self._chartBuildBuilt / total) if total else 0)
+        self.ui.loaderProgress.setFormat("%.2f%%" % pct)
+    
+    
+    def _addChartToLayout(self, layout, chart):
+        if isinstance(chart, QtWidgets.QGraphicsView):
+            layout.addWidget(chart)
+        elif isinstance(chart, list):
+            for c in chart:
+                if isinstance(c, QtWidgets.QGraphicsView):
+                    layout.addWidget(c)
+    
+    
+    def _chartBuildSlice(self, gen: int):
+        if not getattr(self, "_chartBuildActive", False) or gen != self._chartBuildGen:
+            return
+        ctx = self._chartBuildCtx
+        start = time.perf_counter()
+        builtThisSlice = 0
+        while self._chartBuildQueue and gen == self._chartBuildGen:
+            testTuple, head = self._chartBuildQueue.pop(0)
             chart = self.genPlot(
-                testTuple, head, selSites, tabType, selFiles,
-                dut_exclusion=excl, include_superseded=keepAll,
-                # issue #30: interactive Trend/Histo split by the viewer's
-                # checked temperature groups (None = no split, legacy shape)
-                select_temps=(
-                    self.getCheckedTemperatures()
-                    if tabType in (tab.Trend, tab.Histo)
-                    and self.data_interface.hasTemperatureSplit()
-                    else None
-                ),
+                testTuple, head, ctx["selSites"], ctx["tabType"], ctx["selFiles"],
+                dut_exclusion=ctx["excl"], include_superseded=ctx["keepAll"],
+                select_temps=ctx["selectTemps"],
             )
-            if isinstance(chart, QtWidgets.QGraphicsView):
-                tabLayout.addWidget(chart)
-            elif isinstance(chart, list):
-                for c in chart:
-                    if isinstance(c, QtWidgets.QGraphicsView):
-                        tabLayout.addWidget(c)
+            if not self._chartBuildActive or gen != self._chartBuildGen:
+                return
+            self._addChartToLayout(self._chartBuildLayout, chart)
+            self._chartBuildBuilt += 1
+            builtThisSlice += 1
+            self._updateChartBuildProgress()
+            elapsedMs = (time.perf_counter() - start) * 1000.0
+            if builtThisSlice >= 1 and elapsedMs >= self.CHART_BUILD_SLICE_MS:
+                break
+        if not self._chartBuildActive or gen != self._chartBuildGen:
+            return
+        if self._chartBuildQueue:
+            QtCore.QTimer.singleShot(0, lambda g=gen: self._chartBuildSlice(g))
+        else:
+            self._finishChartBuild()
+    
+    
+    def _finishChartBuild(self):
+        self._chartBuildActive = False
+        self._chartBuildQueue = []
+        self._chartBuildLayout = None
+        self._chartBuildCtx = None
+        self._chartBuildGen += 1
+        if not getattr(self, "_fileLoading", False):
+            self.ui.loaderProgress.hide()
+            self.ui.stopLoadButton.hide()
+    
+    
+    def _stopChartBuild(self):
+        '''fork(falbany) issue #46: Stop keeps built panels, drops the rest'''
+        if not getattr(self, "_chartBuildActive", False):
+            return
+        built = self._chartBuildBuilt
+        total = self._chartBuildTotal
+        self._cancelChartBuild()
+        self.updateStatus(
+            self.tr("Chart build stopped ({0}/{1} charts shown)").format(built, total),
+            duration=4000,
+        )
         
     
     def updateStatTableContent(self):
@@ -2481,6 +2596,8 @@ class MyWindow(QtWidgets.QMainWindow):
     
     
     def clearAllContents(self):
+        # fork(falbany) issue #46: stop any chart build before wiping the tabs
+        self._cancelChartBuild()
         # clear tabs' images
         for t in [tab.Trend, tab.Histo, tab.PPQQ, 
                   tab.Bin, tab.Wafer, tab.Correlate]:
@@ -2665,6 +2782,9 @@ class MyWindow(QtWidgets.QMainWindow):
     @Slot()
     def onTerminateLoad(self):
         if not self._fileLoading:
+            # fork(falbany) issue #46: Stop also cancels a running chart build
+            if getattr(self, "_chartBuildActive", False):
+                self._stopChartBuild()
             return
         if not self.loader.askAbandon():
             return
@@ -2700,6 +2820,8 @@ class MyWindow(QtWidgets.QMainWindow):
     def onLoadState(self, loading: bool):
         '''Lock certain functionalities during new file loading'''
         if loading:
+            # fork(falbany) issue #46: a load replaces the charts being built
+            self._cancelChartBuild()
             self._dbProduced = False
             self._abandoned = False
             # the database to go back to when the load is abandoned
