@@ -1,0 +1,6 @@
+# Code owners are automatically requested for review on pull requests that
+# touch the matching paths. Later matching patterns take precedence. The
+# maintainer owns the whole repository today; add more specific entries as
+# co-maintainers join. See CONTRIBUTING.md.
+
+* @falbany

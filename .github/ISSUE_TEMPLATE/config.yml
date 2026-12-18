@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation and usage help
+    url: https://github.com/falbany/STDF-Viewer-NG#readme
+    about: Build, installation and usage instructions for STDF Viewer NG.
+  - name: Report a security vulnerability
+    url: mailto:florent.albany@gmail.com
+    about: Please report vulnerabilities privately by email instead of opening a public issue.
