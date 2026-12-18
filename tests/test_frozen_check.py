@@ -8,39 +8,9 @@ import pytest
 
 from scripts import frozen_check
 
-LISTING = (
-    " 1, 17, 1023, 'PIL'\n"
-    " 0, 1040, 6536, 'PIL.Image'\n"
-    " 0, 7576, 10272, 'deps.exporter.generator'\n"
-    " 3, 90, 511, 'pyi_rth_pkgutil'\n"
-    " lib-dynload/_sqlite3.cpython-313-x86_64-linux-gnu.so\n"
-)
-COMPLETE = "".join(f" 0, 1, 2, '{name}'\n" for name in frozen_check.REQUIRED_MODULES)
-
 
 def _sleeper(code: str) -> list[str]:
     return [sys.executable, "-c", code]
-
-
-class TestMissingModules:
-    def test_missing_modules_names_what_is_absent(self):
-        assert frozen_check.missingModules(LISTING, ("PIL.Image", "deps.temperature")) == ("deps.temperature",)
-
-    def test_nothing_missing(self):
-        assert frozen_check.missingModules(LISTING, ("PIL.Image", "deps.exporter.generator")) == ()
-
-    def test_a_mere_package_entry_does_not_count(self):
-        assert frozen_check.missingModules(" 1, 17, 1023, 'deps'\n", ("deps.temperature",)) == ("deps.temperature",)
-
-    def test_a_complete_listing_has_nothing_missing(self):
-        assert frozen_check.missingModules(COMPLETE) == ()
-
-
-class TestModuleNames:
-    def test_quoted_names_are_modules_and_bare_paths_are_not(self):
-        names = frozen_check.moduleNames(LISTING)
-        assert {"PIL", "PIL.Image", "deps.exporter.generator", "pyi_rth_pkgutil"} <= names
-        assert not any("lib-dynload" in name for name in names)
 
 
 class TestStartOnce:
@@ -155,17 +125,6 @@ class TestBundledModuleFailures:
 
 
 class TestCommandLine:
-    def test_modules_passes_when_everything_is_inside(self, capsys, monkeypatch):
-        monkeypatch.setattr(frozen_check, "frozenModuleListing", lambda executable: COMPLETE)
-        assert frozen_check.main(["modules", "dist/app"]) == 0
-        assert "6 modules found inside dist/app" in capsys.readouterr().out
-
-    def test_modules_fails_and_names_the_missing_ones(self, capsys, monkeypatch):
-        monkeypatch.setattr(frozen_check, "frozenModuleListing", lambda executable: " 1, 17, 1023, 'PIL'\n")
-        assert frozen_check.main(["modules", "dist/app"]) == 1
-        out = capsys.readouterr().out
-        assert out.startswith("::error::") and "deps._version" in out
-
     def test_bundle_passes_when_everything_imports_and_nothing_pruned_remains(self, tmp_path, capsys, monkeypatch):
         for name in ("app", "app_packages"):
             (tmp_path / name).mkdir()

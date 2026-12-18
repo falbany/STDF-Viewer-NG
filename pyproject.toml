@@ -36,7 +36,6 @@ rust_stdf_helper = { path = "./deps/rust_stdf_helper" }
 [dependency-groups]
 dev = [
     "briefcase>=0.4.8",
-    "pyinstaller>=6.16.0",
     "pytest>=9.2.0",
     # test read-back only: the runtime package renders through xlsxwriter
     "openpyxl>=3.1.5",

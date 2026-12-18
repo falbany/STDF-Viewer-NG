@@ -16,7 +16,6 @@ STDF Viewer是一款用于分析半导体测试STDF报告的免费、高效的�
 - [**编译**](#编译)
   - [使用 `uv`](#使用-uv)
   - [pip 与 pipx](#pip-与-pipx)
-  - [打包](#打包)
   - [原生安装包](#原生安装包)
 - [**使用方法**](#使用方法)
   - [打开STDF文件](#打开stdf文件)
@@ -98,16 +97,6 @@ python -m pip wheel ./deps/rust_stdf_helper -w dist
 pipx install . --pip-args="--find-links dist"
 ```
 
-### 打包
-
-PyInstaller 打包在 CI 中已停用，直到下方介绍的原生安装包验证对等。仍可在本地构建：
-
-```shell
-uv run pyinstaller build_tools/<os>.spec
-```
-
-其中 `<os>` 为 `windows`、`linux` 或 `macos`。
-
 ### 原生安装包
 
 [Briefcase](https://briefcase.beeware.org/) 构建发行版的安装包：macOS 的 `.dmg`（仅 Apple 芯片）、Windows 的 `.msi` 和 Linux 的 `.deb`。每个安装包都在对应的系统上构建；macOS 还需要 [Xcode 命令行工具](https://developer.apple.com/xcode/)。
@@ -129,7 +118,7 @@ STDF Viewer可处理的文件为V4、V4-2007标准的STDF，ZIP*、GZ以及BZIP�
 打开的方式有三种:
 
 1. 打开软件后点击工具栏的`打开`选择文件。
-2. 文件右键选择用STDF Viewer打开（macOS由于pyinstaller的原因暂时不支持）。
+2. 文件右键选择用STDF Viewer打开（macOS 暂不支持）。
 3. 将文件直接拖到程序界面上。
 
 如果一次选择了多个文件，那么比对模式自动开启。

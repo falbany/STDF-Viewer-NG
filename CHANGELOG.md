@@ -48,9 +48,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The project names Florent Albany (falbany) as its maintainer; Noon Chen
   remains credited as the original author.
 - `uv` is the documented way to install, and `requirements.txt` is gone (#13).
-- CI runs on the `-latest` runners and packages only with Briefcase; the PyInstaller
-  workflow is deactivated as `.github/workflows/build.yml.disabled` until parity is
-  proven, and Intel Mac builds are dropped (#4).
+- CI runs on the `-latest` runners and packages only with Briefcase; the legacy
+  PyInstaller build tooling is removed and Intel Mac builds are dropped (#4, #27).
+
+### Removed
+
+- The unused legacy PyInstaller packaging kit (`build_tools/`, its spec files,
+  templates and pickles), the parked `.github/workflows/build.yml.disabled`
+  workflow, the `pyinstaller` dev dependency and `scripts/frozen_check.py`'s
+  PyInstaller-only `modules` mode (#27).
 
 ### Fixed
 

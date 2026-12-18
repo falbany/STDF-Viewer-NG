@@ -112,11 +112,6 @@ class TestReadmeIdentity:
 
 
 class TestPackagingIdentity:
-    def test_deb_control_names_the_maintainer(self):
-        control = (ROOT / "build_tools/STDF-Viewer-emptyDEB/DEBIAN/control").read_text(encoding="utf-8")
-        assert "Maintainer: Florent Albany <florent.albany@gmail.com>" in control
-        assert "Noon Chen" not in control
-
     def test_pyproject_names_the_maintainer_and_keeps_author_metadata(self):
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
         assert project["maintainers"] == [

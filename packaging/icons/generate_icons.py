@@ -3,10 +3,10 @@
 
 Briefcase picks an icon by appending the suffix of each target to the ``icon``
 value of the app: ``stdf_viewer.icns`` on macOS and ``stdf_viewer.ico`` on
-Windows are copies of the upstream icons (``build_tools/macos.icns`` and
-``build_tools/windows.ico``), and this script derives the PNGs that the Linux
-package installs from the logo, ``screenshots/stdfViewer.png``. The outputs are
-committed: this script is their provenance, it is never run at build time.
+Windows are committed upstream icons, and this script derives the PNGs that the
+Linux package installs from the logo, ``screenshots/stdfViewer.png``. The
+outputs are committed: this script is their provenance, it is never run at
+build time.
 
 Usage::
 

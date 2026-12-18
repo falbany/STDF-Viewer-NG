@@ -25,9 +25,6 @@ repository carries a version number to bump.
    - `STDF-Viewer-<tag>-windows-x64.msi` (Windows x64);
    - `STDF-Viewer-<tag>-linux-amd64.deb` (Linux amd64).
 
-   The PyInstaller workflow is parked as `.github/workflows/build.yml.disabled`; renaming
-   it back to `build.yml` reactivates it if the old installers are needed again.
-
    Try each one before it ships: install it, launch the app,
    open a real `.stdf` file and export a workbook. The installers are not signed with a
    certificate, so the first launch needs a confirmation: on macOS *Privacy & Security →
