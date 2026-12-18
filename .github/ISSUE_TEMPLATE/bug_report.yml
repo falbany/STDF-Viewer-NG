@@ -1,0 +1,107 @@
+name: Bug report
+description: Report a crash, a wrong result or something that looks broken.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Before opening an issue,
+        please search the [existing issues](https://github.com/falbany/STDF-Viewer-NG/issues)
+        and try the latest release.
+
+        To collect diagnostics: open **About** (top-right of the main window),
+        click **debug**, then **Display Log File** (and **STDF Record Type Reader**
+        and pick the file if the error is file-related), then **Save Result**.
+        Attach the saved file below.
+
+        STDF files often contain proprietary data — remove confidential
+        information before attaching anything.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you observed.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest sequence that triggers the problem.
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: STDF-Viewer NG version
+      description: Shown in the About dialog, or from `git describe --tags` for a source checkout.
+      placeholder: "e.g. v4.1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Installation
+      options:
+        - macOS installer (.dmg)
+        - Windows installer (.msi)
+        - Linux package (.deb)
+        - Built from source
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: "e.g. macOS 26 (Apple silicon), Windows 11 (x64), Ubuntu 24.04"
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Debug information and logs
+      description: Paste the output of **Save Result**, or attach the saved file.
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: stdf_file
+    attributes:
+      label: STDF file details
+      description: |
+        If the bug depends on a file, describe it (size, records, production or
+        engineering data) and attach a minimal reproduction only if it is free
+        of confidential information.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched the existing issues and this is not a duplicate.
+          required: true
+        - label: I removed confidential data from anything I attached.
+          required: true

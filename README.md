@@ -361,4 +361,4 @@ They are not signed with a certificate, so the first launch asks you to confirm:
 
 ## **Contributions**
 
-Pull requests and bug reports are always welcomed. 
+Pull requests and bug reports are always welcomed. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report an issue, set up a development environment and run the checks before opening a pull request.

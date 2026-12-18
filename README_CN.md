@@ -355,4 +355,4 @@ STDF Viewer采用GPL V3.0，程序完全免费，由于使用本软件导致的�
 
 ## **合作**
 
-欢迎各种PR和Issue～
+欢迎各种PR和Issue～ 提交 Issue、搭建开发环境及在提交 PR 前运行检查的步骤请参见 [CONTRIBUTING.md](CONTRIBUTING.md)。
