@@ -70,6 +70,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The **File Selection** group in the Filters panel stays visible and usable
+  when a huge amount of files is loaded: its checkbox grid starts capped at
+  four visible rows and scrolls the remaining checkboxes instead of growing
+  the group box beyond the sidebar and collapsing/clipping the selection, and
+  the splitter handle still resizes it between one row and the full grid.
+- The **Temperature Selection** checkboxes use the same inner margins as
+  **File Selection** instead of sitting flush against the group box border.
 - The merged wafer map counts SBINs on the same basis as the per-file maps
   (issue #20): loading the same file twice used to show fewer DUTs in the
   `"(Merged)"` legend than in either per-file legend, because the merge

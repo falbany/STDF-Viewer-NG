@@ -209,6 +209,8 @@ class MyWindow(QtWidgets.QMainWindow):
     # number of checkboxes per row in
     # file/head/site selection grids
     CHECKBOX_PER_ROW = 4
+    # visible rows in the File Selection scroll area before it scrolls
+    MAX_VISIBLE_FILE_ROWS = 4
     
     def __init__(self):
         super(MyWindow, self).__init__()
@@ -252,6 +254,9 @@ class MyWindow(QtWidgets.QMainWindow):
         self.file_cb_dict = {}
         # full File Info rows of the loaded database, the table shows a filtered view
         self.fileMetaData = []
+        # fork(falbany): bound the File Selection height and scroll its grid
+        # when a huge amount of files is loaded
+        self._buildFileSelectionScrollUI()
         # hide file selection until multiple files are loaded
         self.ui.file_selection.hide()
         # fork(falbany) issue #30: Temperature Selection group box, built
@@ -1005,6 +1010,28 @@ class MyWindow(QtWidgets.QMainWindow):
             self._connectedCbs.add(id(self.ui.cancelAll))
     
     
+    def _buildFileSelectionScrollUI(self):
+        """fork(falbany): put the File Selection checkbox grid inside a
+        non-widget-resizable QScrollArea (same mechanics as the report
+        dialog's File/Head/Site page, issue #202). The scroll contents keep
+        the grid's natural size, so loading a huge amount of files scrolls
+        the rows instead of sizing the whole group box to its full grid."""
+        ui = self.ui
+        self.file_scroll_area = QtWidgets.QScrollArea(ui.file_selection)
+        self.file_scroll_area.setObjectName("file_scroll_area")
+        self.file_scroll_area.setWidgetResizable(False)
+        self.file_scroll_area.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.file_scroll_area.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
+        self.file_scroll_area.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
+        self.file_scroll_area.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignTop)
+        self.file_scroll_contents = QtWidgets.QWidget()
+        self.file_scroll_contents.setObjectName("file_scroll_contents")
+        # move the generated grid layout into the scrollable content widget
+        ui.verticalLayout_19.removeItem(ui.gridLayout_file_select)
+        self.file_scroll_contents.setLayout(ui.gridLayout_file_select)
+        self.file_scroll_area.setWidget(self.file_scroll_contents)
+        ui.verticalLayout_19.addWidget(self.file_scroll_area)
+
     def refreshFileCheckbox(self):
         '''
         Rebuild the File {fid} checkboxes of compare mode.
@@ -1026,8 +1053,9 @@ class MyWindow(QtWidgets.QMainWindow):
         
         fileNames = self.data_interface.getFileNames()
         nrow = (num_files - 1) // self.CHECKBOX_PER_ROW + 1
+        cbHeight = 0
         for fid in range(num_files):
-            cb = QtWidgets.QCheckBox(self.ui.file_selection)
+            cb = QtWidgets.QCheckBox(self.file_scroll_contents)
             cb.setText(f"File {fid}")
             # show the file name on hover
             cb.setToolTip(f"[File {fid}] {fileNames[fid] if fid < len(fileNames) else '?'}")
@@ -1037,14 +1065,59 @@ class MyWindow(QtWidgets.QMainWindow):
             self.ui.gridLayout_file_select.addWidget(cb, row, col)
             self.file_cb_dict[fid] = cb
             if fid == num_files - 1:
-                # resize the group box to show every row — hug its natural
-                # content height instead of an over-estimating formula that
-                # leaves a dead band below the checkboxes
-                # fork(falbany): issue #22
-                selectionHeight = self.ui.file_selection.sizeHint().height()
-                self.ui.file_selection.setMinimumHeight(selectionHeight)
-                self.ui.file_selection.setMaximumHeight(selectionHeight)
-        self.ui.file_selection.show()
+                cbHeight = cb.sizeHint().height()
+        # size the scrollable content to the full grid, but start with at most
+        # MAX_VISIBLE_FILE_ROWS visible rows so a huge amount of files scrolls
+        # instead of growing the group box beyond the sidebar (fork(falbany))
+        grid = self.ui.gridLayout_file_select
+        self.file_scroll_contents.resize(grid.sizeHint())
+        spacing = grid.spacing()
+        fullHeight = nrow * cbHeight + max(0, nrow - 1) * spacing
+        visibleRows = min(nrow, self.MAX_VISIBLE_FILE_ROWS)
+        visibleHeight = (visibleRows * cbHeight
+                         + max(0, visibleRows - 1) * spacing)
+        fs = self.ui.file_selection
+        sa = self.file_scroll_area
+        # reset any previous range, then measure the group box chrome (title,
+        # borders, layout margins) around the scroll area at the default height
+        fs.setMinimumHeight(0)
+        fs.setMaximumHeight(16777215)
+        sa.setMinimumHeight(0)
+        sa.setMaximumHeight(16777215)
+        sa.setFixedHeight(visibleHeight)
+        self.ui.verticalLayout_19.invalidate()
+        fs.updateGeometry()
+        chromeHeight = fs.sizeHint().height() - visibleHeight
+        # allow the splitter to resize File Selection from one row up to the
+        # full checkbox grid; the scroll area fills the extra height
+        sa.setSizePolicy(QtWidgets.QSizePolicy.Expanding,
+                         QtWidgets.QSizePolicy.Expanding)
+        sa.setMinimumHeight(cbHeight)
+        sa.setMaximumHeight(fullHeight)
+        self.ui.verticalLayout_19.invalidate()
+        fs.setMinimumHeight(chromeHeight + cbHeight)
+        fs.setMaximumHeight(chromeHeight + fullHeight)
+        fs.setSizePolicy(QtWidgets.QSizePolicy.Preferred,
+                         QtWidgets.QSizePolicy.Preferred)
+        # extra vertical space belongs to the test selection pane above, not
+        # to File Selection; default it to the capped number of visible rows
+        sp = self.ui.Selection_splitter
+        flexIndex = sp.indexOf(self.ui.Selection_stackedWidget)
+        idx = sp.indexOf(fs)
+        if flexIndex >= 0 and idx >= 0:
+            sp.setStretchFactor(flexIndex, 1)
+            sp.setStretchFactor(idx, 0)
+        fs.show()
+        self.ui.verticalLayout_19.invalidate()
+        fs.updateGeometry()
+        preferredHeight = chromeHeight + visibleHeight
+        sizes = sp.sizes()
+        if 0 <= idx < len(sizes):
+            delta = preferredHeight - sizes[idx]
+            if delta and 0 <= flexIndex < len(sizes) and flexIndex != idx:
+                sizes[idx] = preferredHeight
+                sizes[flexIndex] = max(0, sizes[flexIndex] - delta)
+                sp.setSizes(sizes)
     
     
     def _buildTemperatureSelectionUI(self):
@@ -1056,8 +1129,11 @@ class MyWindow(QtWidgets.QMainWindow):
         self.temperature_selection.setObjectName("temperature_selection")
         self.temperature_selection.setTitle(self.tr("Temperature Selection"))
         self.verticalLayout_temp = QtWidgets.QVBoxLayout(self.temperature_selection)
-        self.verticalLayout_temp.setContentsMargins(0, 0, 0, 0)
-        self.verticalLayout_temp.setSpacing(0)
+        # match the File Selection group box inner padding so the checkboxes
+        # do not sit flush against the group box border
+        self.verticalLayout_temp.setContentsMargins(
+            *ui.verticalLayout_19.getContentsMargins())
+        self.verticalLayout_temp.setSpacing(ui.verticalLayout_19.spacing())
         self.verticalLayout_temp.setObjectName("verticalLayout_temp")
         self.gridLayout_temp_select = QtWidgets.QGridLayout()
         self.gridLayout_temp_select.setSizeConstraint(QtWidgets.QLayout.SetFixedSize)
