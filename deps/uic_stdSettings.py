@@ -28,7 +28,20 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtCore import QTranslator
 from rust_stdf_helper import TestIDType
 
-from deps.SharedSrc import *
+from deps.SharedSrc import (
+    SettingParams,
+    deleteWidget,
+    getIcon,
+    getLoadedFontNames,
+    getSetting,
+    isMac,
+    rHEX,
+    rSymbol,
+    symbolChar,
+    symbolChar2Name,
+    symbolName,
+    tab,
+)
 
 from .theme import (
     apply_saved_theme,
@@ -116,7 +129,7 @@ class colorBtn(QtWidgets.QWidget):
 
     def setColor(self, qcolor: QtGui.QColor):
         self.square.setStyleSheet(
-            "border:1px solid #000000; background-color:%s;" % str(qcolor.name())
+            f"border:1px solid #000000; background-color:{str(qcolor.name())};"
         )
 
     def getHEXColor(self):

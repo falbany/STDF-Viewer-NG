@@ -210,7 +210,7 @@ class DatabaseFetcherRust:
         info = {
             field: tuple(
                 formatFileGroupValues(values, len(paths))
-                for paths, values in zip(group_paths, values_per_group)
+                for paths, values in zip(group_paths, values_per_group, strict=False)
             )
             for field, values_per_group in InfoDict.items()
         }
@@ -480,7 +480,7 @@ class DatabaseFetcherRust:
             fid = row[0]
             waferIndex = row[2]
             valueList = ["N/A" if ele is None else ele for ele in row]
-            waferDict[(waferIndex, fid)] = dict(zip(col, valueList))
+            waferDict[(waferIndex, fid)] = dict(zip(col, valueList, strict=False))
         # wafer xy direction and die ratio come from File_Info
         for fid in range(self.num_files):
             ext_info = {}

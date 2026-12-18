@@ -165,7 +165,7 @@ class StdfConverter(QDialog):
 
         self.c = None
         showCompleteMessage(
-            self.tr, pathOut, title, "%s\n\n%s\n" % (msg, pathOut), QMessageBox.Icon.Information
+            self.tr, pathOut, title, f"{msg}\n\n{pathOut}\n", QMessageBox.Icon.Information
         )
 
 

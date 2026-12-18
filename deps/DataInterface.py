@@ -34,12 +34,19 @@ from deps.dut_supersede import (
     resolve_superseded_flag_text,
 )
 from deps.exporter.wafer_merge import merge_wafer_payloads
-from deps.SharedSrc import *
-from deps.SharedSrc import (  # noqa: F405 — explicit for the payload builders
+from deps.SharedSrc import (
     MERGED_LABEL_SUFFIX,
+    MERGED_WAFER_INDEX,
+    REC,
     WAFER_INFO_FIELDS,
+    buildFileMetaData,
+    calc_cpk,
+    get_file_size,
     getSetting,
     hasDisplayValue,
+    isPass,
+    joinFileGroup,
+    parseTestString,
     wafer_bin_palette,
 )
 from deps.temperature import (  # fork(falbany): issue #30 — one grammar for viewer & exporter
@@ -683,7 +690,7 @@ class DataInterface:
                     if fid_drops:
                         drops[fid] = fid_drops
                 temp_rows.append((temp, drops or None))
-        for temp, temp_drops in temp_rows:
+        for _temp, temp_drops in temp_rows:
             for fid, head, site in itertools.product(
                 fids, self.availableHeads, self.availableSites
             ):
@@ -977,7 +984,9 @@ class DataInterface:
         for fid in selectFiles:
             if fid in dutIndexDict:
                 vheader.extend(map(lambda i: f"File{fid} #{i}", dutIndexDict[fid]))
-                dut2ind[fid] = dict(zip(dutIndexDict[fid], range(len(dutIndexDict[fid]))))
+                dut2ind[fid] = dict(
+                    zip(dutIndexDict[fid], range(len(dutIndexDict[fid])), strict=False)
+                )
                 # add dict of dut index -> (part id, part text, head site, dut flag)
                 partial = self.DatabaseFetcher.getPartialDUTInfoOnCondition(
                     selectHeads, selectSites, fid
@@ -1026,8 +1035,9 @@ class DataInterface:
         data = {}
         testInfo = {}
         total = max(len(testTuples) * len(dutIndexDict), 1)
-        done = 0
-        for testTup, fid in itertools.product(testTuples, sorted(dutIndexDict.keys())):
+        for done, (testTup, fid) in enumerate(
+            itertools.product(testTuples, sorted(dutIndexDict.keys())), start=1
+        ):
             dutIndexList = dutIndexDict[fid]
             test_fid = self.getTestDataFromDutIndex(testTup, dutIndexList, fid)
             if ("TEST_NAME" in test_fid) and (testTup not in testInfo):
@@ -1042,7 +1052,6 @@ class DataInterface:
                 test_fid.pop("dutList")
             nest = data.setdefault(testTup, {})
             nest[fid] = test_fid
-            done += 1
             # yield progress after each test
             yield done / total
         vheader = []
@@ -1051,7 +1060,7 @@ class DataInterface:
         for fid in sorted(dutIndexDict.keys()):
             dutIndexList = sorted(dutIndexDict[fid])
             vheader.extend(map(lambda i: f"File{fid} #{i}", dutIndexList))
-            dut2ind[fid] = dict(zip(dutIndexList, range(len(dutIndexList))))
+            dut2ind[fid] = dict(zip(dutIndexList, range(len(dutIndexList)), strict=False))
             # add dict of dut index -> (part id, head site, ..., dut flag)
             dutInfo[fid] = self.DatabaseFetcher.getFullDUTInfoFromDutArray(dutIndexList, fid)
 
@@ -1184,7 +1193,7 @@ class DataInterface:
             testDataDict = apply_dut_exclusion(testDataDict, fid, dut_exclusion)
             # if current file doesn't have testID,
             # `testDataDict` will be emtpy
-            for temp, temp_drops in ((None, None),) if not temp_drop_sets else temp_drop_sets:
+            for temp, temp_drops in temp_drop_sets if temp_drop_sets else ((None, None),):
                 # issue #30: per-temperature stats — drop the OTHER
                 # temperatures' DUTs (the global exclusion is already
                 # applied above); a temp with no DUTs in this file yields
@@ -1209,7 +1218,7 @@ class DataInterface:
                 )
                 # basic PTR stats
                 CpkString = (
-                    "%s" % "∞"
+                    "∞"
                     if rowDict["Cpk"] == np.inf
                     else ("N/A" if np.isnan(rowDict["Cpk"]) else floatFormat % rowDict["Cpk"])
                 )
@@ -1218,7 +1227,7 @@ class DataInterface:
                     rowDict["Unit"],
                     "N/A" if np.isnan(rowDict["LLimit"]) else floatFormat % rowDict["LLimit"],
                     "N/A" if np.isnan(rowDict["HLimit"]) else floatFormat % rowDict["HLimit"],
-                    "%d" % list(map(isPass, rowDict["flagList"])).count(False),
+                    str(list(map(isPass, rowDict["flagList"])).count(False)),
                     CpkString,
                     floatFormat % rowDict["Mean"],
                     floatFormat % rowDict["Median"],
@@ -1347,7 +1356,9 @@ class DataInterface:
                 )
                 row.append((f"Yield: {pass_rate:.2f}%", -1, isHbin))
                 row.append((f"Total: {sum(counts)}", -1, isHbin))
-                for n, c in zip(["Pass", "Failed", "Unknown", "Superseded", "Excluded"], counts):
+                for n, c in zip(
+                    ["Pass", "Failed", "Unknown", "Superseded", "Excluded"], counts, strict=False
+                ):
                     row.append((f"{n}: {c}", -1, isHbin))
                 # iter thru binSummary, calculate percentage of each bin
                 for bin_num in sorted(binSummary.keys()):
@@ -1449,7 +1460,9 @@ class DataInterface:
             )
             row.append((f"Yield: {pass_rate:.2f}%", -1, False))
             row.append((f"Total: {sum(counts)}", -1, False))
-            for n, c in zip(["Pass", "Failed", "Unknown", "Superseded", "Excluded"], counts):
+            for n, c in zip(
+                ["Pass", "Failed", "Unknown", "Superseded", "Excluded"], counts, strict=False
+            ):
                 row.append((f"{n}: {c}", -1, False))
             # add wafer infos
             for k in ["WAFER_ID", "FABWF_ID", "FRAME_ID", "MASK_ID"]:
@@ -1791,7 +1804,7 @@ class DataInterface:
                     include_superseded=include_superseded,
                 )
             )
-            for count in data.keys():
+            for count in data:
                 # for bypass validation check only
                 statistic[count] = count
         else:
@@ -1892,7 +1905,7 @@ class DataInterface:
                 continue
             payloads.append({"map": map_data})
             for xyDict in map_data["Data"].values():
-                for x, y in zip(xyDict["x"], xyDict["y"]):
+                for x, y in zip(xyDict["x"], xyDict["y"], strict=False):
                     # per-die owner (issue #20): the latest file measuring a
                     # coordinate owns it, so DUT clicks/exclusions on the
                     # merged map resolve to that file — dies kept from older
@@ -1964,7 +1977,7 @@ class DataInterface:
             # under the cards (same labels/format as the File Info sheet)
             wafer_fields = self.waferInfoDict.get((waferTuple[0], waferTuple[1]), {})
             properties = []
-            for label, name, components, unit, combine in WAFER_INFO_FIELDS:
+            for label, name, components, _unit, combine in WAFER_INFO_FIELDS:
                 if name not in ("CENTER_XY", "WF_FLAT", "POS_XY"):
                     continue
                 values = [wafer_fields.get(field) for field in components]

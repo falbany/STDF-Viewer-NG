@@ -23,6 +23,7 @@
 #
 
 
+import contextlib
 from enum import IntEnum
 
 import numpy as np
@@ -30,9 +31,25 @@ from PyQt5 import QtCore, QtGui, QtSql, QtWidgets
 from PyQt5.QtCore import QAbstractProxyModel, QModelIndex, QSortFilterProxyModel, Qt
 from PyQt5.QtWidgets import QStyledItemDelegate
 
-from deps.SharedSrc import *
+from deps.dut_supersede import resolve_superseded_flag_text
+from deps.SharedSrc import (
+    FAIL_DUT_COLOR,
+    OVRD_DUT_COLOR,
+    REC,
+    UNKN_DUT_COLOR,
+    WHITE_COLOR,
+    dut_flag_parser,
+    getProperFontColor,
+    isPass,
+    mirDict,
+    mirFieldNames,
+    return_state_parser,
+    test_flag_parser,
+)
 from deps.temperature import format_temperature_label  # fork(falbany) issue #30
 from deps.theme import SELECTION_TINT  # fork(falbany): issue #52 — themed selection highlight
+
+_EMPTY_INDEX = QModelIndex()
 
 
 class StyleDelegateForTable_List(QStyledItemDelegate):
@@ -71,29 +88,26 @@ class StyleDelegateForTable_List(QStyledItemDelegate):
 
         # TableView
         if isinstance(self.parentWidget, QtWidgets.QTableView):
-            if (
-                isinstance(model, QSortFilterProxyModel)  # dut summary
-                or isinstance(model, FlippedProxyModel)  # dut data table
-                or isinstance(model, NormalProxyModel)
+            if isinstance(
+                model, (QSortFilterProxyModel, FlippedProxyModel, NormalProxyModel)
             ):  # dut data table
                 # proxy model
                 sourceIndex = model.mapToSource(index)
                 return model.sourceModel().data(sourceIndex, dataRole)
 
-            elif (
-                isinstance(model, TestDataTableModel)  # test data table
-                or isinstance(model, TestStatisticTableModel)  # test stat table
-                or isinstance(model, BinWaferTableModel)
+            elif isinstance(
+                model, (TestDataTableModel, TestStatisticTableModel, BinWaferTableModel)
             ):  # bin/wafer table
                 # abstract table model
                 return model.data(index, dataRole)
 
         # ListView
-        if isinstance(self.parentWidget, QtWidgets.QListView):
-            if isinstance(model, QSortFilterProxyModel):
-                # all of listView uses proxyModel
-                sourceIndex = model.mapToSource(index)
-                return model.sourceModel().data(sourceIndex, dataRole)
+        if isinstance(self.parentWidget, QtWidgets.QListView) and isinstance(
+            model, QSortFilterProxyModel
+        ):
+            # all of listView uses proxyModel
+            sourceIndex = model.mapToSource(index)
+            return model.sourceModel().data(sourceIndex, dataRole)
 
         return None
 
@@ -270,13 +284,13 @@ class FlippedProxyModel(QAbstractProxyModel):
     def mapToSource(self, index):
         return self.sourceModel().index(index.column(), index.row(), QModelIndex())
 
-    def columnCount(self, parent=QModelIndex()):
+    def columnCount(self, parent=_EMPTY_INDEX):
         return self.sourceModel().rowCount(parent)
 
-    def rowCount(self, parent=QModelIndex()):
+    def rowCount(self, parent=_EMPTY_INDEX):
         return self.sourceModel().columnCount(parent)
 
-    def index(self, row, column, parent=QModelIndex()):
+    def index(self, row, column, parent=_EMPTY_INDEX):
         return self.createIndex(row, column)
 
     def parent(self, index):
@@ -306,17 +320,14 @@ class NormalProxyModel(FlippedProxyModel):
     def mapToSource(self, index):
         return self.sourceModel().index(index.row(), index.column(), QModelIndex())
 
-    def columnCount(self, parent=QModelIndex()):
+    def columnCount(self, parent=_EMPTY_INDEX):
         return self.sourceModel().columnCount(parent)
 
-    def rowCount(self, parent=QModelIndex()):
+    def rowCount(self, parent=_EMPTY_INDEX):
         return self.sourceModel().rowCount(parent)
 
     def headerData(self, section, orientation, role):
         return self.sourceModel().headerData(section, orientation, role)
-
-
-from deps.dut_supersede import resolve_superseded_flag_text
 
 
 class ColorSqlQueryModel(QtSql.QSqlQueryModel):
@@ -575,7 +586,7 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
                 match index.row():
                     case 0:
                         # test number
-                        return "%d" % infoTuple[1]
+                        return f"{infoTuple[1]:d}"
                     case 1:
                         # high limit
                         hl = infoTuple[2]
@@ -743,7 +754,10 @@ class TestDataTableModel(QtCore.QAbstractTableModel):
             return None
 
         try:
-            addPadding = lambda s: f"  {s}  "
+
+            def addPadding(s):
+                return f"  {s}  "
+
             if orientation == Qt.Orientation.Horizontal:
                 if section < len(self.hheader_base):
                     return addPadding(self.hheader_base[section])
@@ -850,10 +864,7 @@ class TestStatisticTableModel(QtCore.QAbstractTableModel):
         if role != Qt.ItemDataRole.DisplayRole:
             return None
 
-        if orientation == Qt.Orientation.Horizontal:
-            header = self.hheader
-        else:
-            header = self.vheader
+        header = self.hheader if orientation == Qt.Orientation.Horizontal else self.vheader
 
         try:
             return header[section]
@@ -892,16 +903,14 @@ class BinWaferTableModel(TestStatisticTableModel):
         if role == Qt.ItemDataRole.TextAlignmentRole:
             return Qt.AlignmentFlag.AlignCenter
 
-        if role == Qt.ItemDataRole.BackgroundRole:
-            if bin_num != -1:
-                color_dict = self.hbin_color if isHbin else self.sbin_color
-                return QtGui.QColor(color_dict[bin_num])
+        if role == Qt.ItemDataRole.BackgroundRole and bin_num != -1:
+            color_dict = self.hbin_color if isHbin else self.sbin_color
+            return QtGui.QColor(color_dict[bin_num])
 
-        if role == Qt.ItemDataRole.ForegroundRole:
-            if bin_num != -1:
-                color_dict = self.hbin_color if isHbin else self.sbin_color
-                background = QtGui.QColor(color_dict[bin_num])
-                return getProperFontColor(background)
+        if role == Qt.ItemDataRole.ForegroundRole and bin_num != -1:
+            color_dict = self.hbin_color if isHbin else self.sbin_color
+            background = QtGui.QColor(color_dict[bin_num])
+            return getProperFontColor(background)
 
         return None
 
@@ -925,10 +934,8 @@ class MergeTableModel(QtCore.QAbstractTableModel):
             raise TypeError("expect dict or list")
 
     def removeFile(self, index: int):
-        try:
+        with contextlib.suppress(IndexError):
             self.contents.pop(index)
-        except IndexError:
-            pass
 
     def moveFile(self, srcIndex: int, up: bool):
         if srcIndex == 0 and up:
@@ -978,11 +985,8 @@ class MergeTableModel(QtCore.QAbstractTableModel):
             return None
 
         if orientation == Qt.Orientation.Horizontal:
-            if section == 0:
-                # change first element to file path
-                header = "File Path"
-            else:
-                header = mirDict[mirFieldNames[section]]
+            # change first element to file path
+            header = "File Path" if section == 0 else mirDict[mirFieldNames[section]]
         else:
             header = section
 

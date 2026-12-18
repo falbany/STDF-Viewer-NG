@@ -42,7 +42,21 @@ from xlsxwriter import Workbook
 from xlsxwriter.worksheet import Worksheet
 
 from .exporter.dedup import compute_fid_ranks
-from .SharedSrc import *
+from .SharedSrc import (
+    FAIL_DUT_COLOR,
+    LOG_NAME,
+    OVRD_DUT_COLOR,
+    REC,
+    UNKN_DUT_COLOR,
+    deleteWidget,
+    dumpConfigFile,
+    get_png_size,
+    getSetting,
+    isPass,
+    parseTestString,
+    showCompleteMessage,
+    tab,
+)
 from .temperature import format_temperature_group, temperature_sort_key  # fork(falbany) issue #30
 from .theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
 from .ui.stdfViewer_exportUI import Ui_exportUI
@@ -142,9 +156,8 @@ def write_row_col(sheet: Worksheet, row: int, col: int, dataL: list, cellFormat,
     # if cellFormat is a list, assign cellFormat to the corresponding data,
     # else assign the same cellFormat to all data
     broadcast = not isinstance(cellFormat, list)
-    if not broadcast:
-        if len(dataL) != len(cellFormat):
-            raise ValueError("The length of data and formats should be the same")
+    if not broadcast and len(dataL) != len(cellFormat):
+        raise ValueError("The length of data and formats should be the same")
 
     for i, data in enumerate(dataL):
         if writeRow:
@@ -166,7 +179,7 @@ def write_row_col(sheet: Worksheet, row: int, col: int, dataL: list, cellFormat,
 
 
 def getMaxLength(lenList: list[int], dataList: list[str]) -> list[int]:
-    return [max(w, len(d)) for w, d in zip(lenList, dataList)]
+    return [max(w, len(d)) for w, d in zip(lenList, dataList, strict=False)]
 
 
 class dataChannel:
@@ -462,7 +475,7 @@ class reportGenerator(QtCore.QObject):
 
             dataRow = summaryTable["dutInfo"][fid][dutIndex]
             # convert all elements to str
-            dataRow = ["#%d" % (ind + 1)] + [d if isinstance(d, str) else str(d) for d in dataRow]
+            dataRow = [f"#{ind + 1}"] + [d if isinstance(d, str) else str(d) for d in dataRow]
             # choose style by dut flag
             dutFlag: str = dataRow[-1]
             if dutFlag.startswith("P"):
@@ -524,7 +537,7 @@ class reportGenerator(QtCore.QObject):
         dataRow.extend(testInfo)
         cellFormats.extend([self.centerStyle for _ in enumerate(testInfo)])
         # convert dataList
-        for data, flag in zip(dataList, flagList):
+        for data, flag in zip(dataList, flagList, strict=False):
             if recHeader == REC.FTR:
                 dataRow.append("-" if np.isnan(data) or data < 0 else f"Test Flag: {data}")
             else:
@@ -539,7 +552,10 @@ class reportGenerator(QtCore.QObject):
             return
 
         maxColWidth = []
-        getMaxSeg = lambda s: max([len(seg) for seg in s.split("\n")])
+
+        def getMaxSeg(s):
+            return max([len(seg) for seg in s.split("\n")])
+
         for head, site in product(self.selectedHeads, self.selectedSites):
             if self.forceQuit:
                 return
@@ -705,8 +721,8 @@ class reportGenerator(QtCore.QObject):
     @Slot()
     def generate_report(self):
         try:
-            test_f = open(self.reportPath, "ab+")
-            test_f.close()
+            with open(self.reportPath, "ab+"):
+                pass
 
             self.report_core()
         except Exception as e:
@@ -1593,7 +1609,7 @@ class stdfExporter(QtWidgets.QDialog):
             self.file_cb_dict[fid] = fileCB
 
         for i, headNum in enumerate(heads):
-            headName = "Head %d" % headNum
+            headName = f"Head {headNum}"
             headCB = QtWidgets.QCheckBox(self.exportUI.site_selection)
             headCB.setObjectName(headName)
             headCB.setText(headName)
@@ -1601,7 +1617,7 @@ class stdfExporter(QtWidgets.QDialog):
             self.head_cb_dict[headNum] = headCB
 
         for siteNum in sites:
-            siteName = "Site %d" % siteNum
+            siteName = f"Site {siteNum}"
             siteCB = QtWidgets.QCheckBox(self.exportUI.site_selection)
             siteCB.setObjectName(siteName)
             siteCB.setText(siteName)
@@ -1954,6 +1970,6 @@ class stdfExporter(QtWidgets.QDialog):
             self.tr,
             reportPath,
             title,
-            "%s\n\n%s\n" % (msg, reportPath),
+            f"{msg}\n\n{reportPath}\n",
             QMessageBox.Icon.Information,
         )

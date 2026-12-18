@@ -410,7 +410,12 @@ def compute_result_exclusions(
             if exclude_aborted and (rec.aborted or status == "Unknown"):
                 excluded.setdefault(fid, set()).add(rec.dut_index)
                 continue
-            if mode == ResultMode.PASS_ONLY and status != "Pass" or mode == ResultMode.FAIL_ONLY and status != "Failed":
+            if (
+                mode == ResultMode.PASS_ONLY
+                and status != "Pass"
+                or mode == ResultMode.FAIL_ONLY
+                and status != "Failed"
+            ):
                 excluded.setdefault(fid, set()).add(rec.dut_index)
     return excluded
 

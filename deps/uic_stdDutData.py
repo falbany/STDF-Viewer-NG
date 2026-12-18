@@ -30,8 +30,13 @@ from PyQt5.QtWidgets import QAbstractItemView, QFileDialog, QPushButton
 from xlsxwriter import Workbook
 from xlsxwriter.worksheet import Worksheet
 
-from .customizedQtClass import *
-from .SharedSrc import *
+from .customizedQtClass import (
+    FlippedProxyModel,
+    NormalProxyModel,
+    StyleDelegateForTable_List,
+    TestDataTableModel,
+)
+from .SharedSrc import showCompleteMessage
 from .theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
 from .ui.stdfViewer_dutDataUI import Ui_dutData
 
@@ -280,7 +285,7 @@ class DutDataDisplayer(QtWidgets.QDialog):
 
             def write_row(sheet: Worksheet, row: int, scol: int, dataL: list, styleList: list):
                 # write as number in default, otherwise as string
-                for i, (data, style) in enumerate(zip(dataL, styleList)):
+                for i, (data, style) in enumerate(zip(dataL, styleList, strict=False)):
                     try:
                         sheet.write_number(row, scol + i, float(data), style)
                     except (TypeError, ValueError):

@@ -269,7 +269,7 @@ def wafer_bin_palette(map_data: dict, SBIN_Info: dict, sbin_colors: dict) -> dic
     than a default color.
     """
     palette = {}
-    for sbin in (map_data.get("Data") or {}).keys():
+    for sbin in map_data.get("Data") or {}:
         color = sbin_colors.get(sbin)
         if color:
             palette[sbin] = color
@@ -295,7 +295,7 @@ def setSettingDefaultColor(availableSites: list, SBIN_Info: dict, HBIN_Info: dic
         (GlobalSetting.color.sbin_colors, SBIN_Info),
         (GlobalSetting.color.hbin_colors, HBIN_Info),
     ]:
-        for bin_num in bin_info.keys():
+        for bin_num in bin_info:
             binType = bin_info[bin_num]["BIN_PF"]  # P, F or Unknown
             defaultColor = (
                 "#00CC00" if binType == "P" else ("#CC0000" if binType == "F" else "#FE7B00")
@@ -376,9 +376,8 @@ isMac = platform.system() == "Darwin"
 iconDict = {}
 
 
-convert2QIcon = lambda raw: QtGui.QIcon(
-    QtGui.QPixmap.fromImage(QtGui.QImage.fromData(raw, format="SVG"))
-)
+def convert2QIcon(raw):
+    return QtGui.QIcon(QtGui.QPixmap.fromImage(QtGui.QImage.fromData(raw, format="SVG")))
 
 
 def getIcon(name: str) -> QtGui.QIcon:
@@ -409,9 +408,10 @@ DATALOG_QUERY = datalog_query()
 
 
 # check if a test item passed: bit7-6: 00 pass; 10 fail; x1 none, treated as pass; treat negative flag (indicate not tested) as pass
-isPass = lambda flag: (
-    True if flag < 0 or flag & 0b11000000 == 0 else (False if flag & 0b01000000 == 0 else True)
-)
+def isPass(flag):
+    if flag < 0 or flag & 0b11000000 == 0:
+        return True
+    return bool(flag & 0b01000000)
 
 
 # simulate a Enum in python
@@ -546,9 +546,11 @@ mirDescriptions = [
     "Lot Description From Exec",
 ]
 
-mirDict = dict(zip(mirFieldNames, mirDescriptions))
+mirDict = dict(zip(mirFieldNames, mirDescriptions, strict=False))
 
-rHEX = lambda: "#" + "".join([choice("0123456789ABCDEF") for _ in range(6)])
+
+def rHEX():
+    return "#" + "".join([choice("0123456789ABCDEF") for _ in range(6)])
 
 
 # check if a hex color string
@@ -557,10 +559,7 @@ def isHexColor(color: str) -> bool:
     color = color.lower()
     if color.startswith("#") and len(color) in [7, 9]:
         hexNum = list(map(lambda num: f"{num:x}", range(16)))
-        for letter in color[1:]:
-            if letter not in hexNum:
-                return False
-        return True
+        return all(letter in hexNum for letter in color[1:])
     else:
         return False
 
@@ -585,9 +584,11 @@ symbolName = [
     "crosshair",
 ]
 symbolChar = ["○", "▢", "◇", "+", "▽", "△", "▷", "◁", "⬠", "⬡", "☆", "⨯", "↑", "→", "↓", "←", "⊕"]
-symbolChar2Name = dict(zip(symbolChar, symbolName))
+symbolChar2Name = dict(zip(symbolChar, symbolName, strict=False))
 
-rSymbol = lambda: choice(symbolName)
+
+def rSymbol():
+    return choice(symbolName)
 
 
 def isValidSymbol(s: str) -> bool:
@@ -869,7 +870,10 @@ def buildFileMetaData(
     metaDataList.append(["File Size: ", *file_sizes])
     # dut summary
     metaDataList.append(
-        ["Yield: ", *[fmt(p, f) for (p, f) in zip(dutCntDict["Pass"], dutCntDict["Failed"])]]
+        [
+            "Yield: ",
+            *[fmt(p, f) for (p, f) in zip(dutCntDict["Pass"], dutCntDict["Failed"], strict=False)],
+        ]
     )
     metaDataList.append(["DUTs Tested: ", *[str(n) for n in dutCntDict["Total"]]])
     metaDataList.append(["DUTs Passed: ", *[str(n) for n in dutCntDict["Pass"]]])

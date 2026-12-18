@@ -83,19 +83,19 @@ def prepareHistoData(dutList: np.ndarray, dataList: np.ndarray, rectBaseLevel: i
 
     # get tip data for hovering display before normalization
     tipData = [
-        (f"[{ffmt % e}, {ffmt % (e + bin_width)})", h) for (h, e) in zip(hist, edges)
+        (f"[{ffmt % e}, {ffmt % (e + bin_width)})", h) for (h, e) in zip(hist, edges, strict=False)
     ]
     # use normalized hist if enabled
     if normalize and hist.max() != 0:
         hist = hist / hist.max()
     # bin index -> dut index list
     bin_dut_dict = {}
-    for ind, dut in zip(bin_ind, dutList):
+    for ind, dut in zip(bin_ind, dutList, strict=False):
         # bin_ind start from 1
         bin_dut_dict.setdefault(ind - 1, []).append(dut)
     # list of (rect, duts) for data picking
     rectDutList = []
-    for ind, (h, e) in enumerate(zip(hist, edges)):
+    for ind, (h, e) in enumerate(zip(hist, edges, strict=False)):
         if h == 0:
             continue
         duts = bin_dut_dict[ind]
@@ -128,7 +128,7 @@ def prepareBinRectList(
     """
     rectList = []
 
-    for center, cnt, bin_num in zip(binCenter, binCnt, binNumList):
+    for center, cnt, bin_num in zip(binCenter, binCnt, binNumList, strict=False):
         if cnt == 0:
             continue
         edge = center - binWidth / 2
@@ -732,7 +732,7 @@ class TrendViewBox(StdfViewrViewBox):
                 mask &= yData > yd
                 mask &= yData < yu
                 # add points to set
-                for x, y in zip(xData[mask], yData[mask]):
+                for x, y in zip(xData[mask], yData[mask], strict=False):
                     pointSet.add((x, y))
         return pointSet
 
@@ -826,15 +826,9 @@ class RectItem(pg.GraphicsObject):
         self.informViewBoundsChanged()
 
     def _generate_picture(self):
-        if self.opts["pen"] is None:
-            pen = pg.mkPen(None)
-        else:
-            pen = pg.mkPen(self.opts["pen"])
+        pen = pg.mkPen(None) if self.opts["pen"] is None else pg.mkPen(self.opts["pen"])
 
-        if self.opts["brush"] is None:
-            brush = pg.mkBrush(None)
-        else:
-            brush = pg.mkBrush(self.opts["brush"])
+        brush = pg.mkBrush(None) if self.opts["brush"] is None else pg.mkBrush(self.opts["brush"])
 
         painter = QtGui.QPainter(self.picture)
         painter.setPen(pen)
@@ -891,7 +885,8 @@ class SVBarViewBox(StdfViewrViewBox):
 
     def showSelectedBarInfo(self, slr: list):
         dutIndexArray = set()
-        _ = [dutIndexArray.update(l) for (_, l) in slr]
+        for _, duts in slr:
+            dutIndexArray.update(duts)
         dutIndexArray = np.sort(list(dutIndexArray))
         # # instead of shows array directly, split it into
         # # consecutive number groups
@@ -983,7 +978,7 @@ class WaferViewBox(TrendViewBox):
         xData, yData = self.slpoints.getData()
         # remove duplicates; merged maps resolve each die to its owning
         # file, per-file maps fall back to this view's identity
-        for x, y in zip(xData, yData):
+        for x, y in zip(xData, yData, strict=False):
             coord = (int(x), int(y))
             waferInd, fid = self.owners.get(coord, (self.waferInd, self.fileID))
             dataSet.add((waferInd, fid, coord))
@@ -1071,7 +1066,7 @@ class TrendChart(GraphicViewWithMenu):
         # the max|min of (lim, spec, data)
         y_min_list = []
         y_max_list = []
-        for fid in self.testData.keys():
+        for fid in self.testData:
             i_file = self.testInfo[fid]
             d_file = self.testData[fid]
             if len(i_file) == 0:
@@ -1176,17 +1171,17 @@ class TrendChart(GraphicViewWithMenu):
                 site_info = "All Site" if site == -1 else f"Site {site}"
                 if "rankList" in data_per_site:
                     # split mode: hover translates rank -> real DUTIndex
-                    panel_dut_map.update(
-                        {
-                            int(r): int(d)
-                            for r, d in zip(data_per_site["rankList"], data_per_site["dutList"])
-                        }
-                    )
-                    tip_func = (
-                        lambda x, y, m={int(r): int(d) for r, d in zip(data_per_site["rankList"], data_per_site["dutList"])}, s=site_info: (
-                            f"{s}\nDUTIndex: {m.get(int(x), x)}\nValue: {y:.3g}"
+                    dut_map = {
+                        int(r): int(d)
+                        for r, d in zip(
+                            data_per_site["rankList"], data_per_site["dutList"], strict=False
                         )
-                    )
+                    }
+                    panel_dut_map.update(dut_map)
+
+                    def tip_func(x, y, m=dut_map, s=site_info):
+                        return f"{s}\nDUTIndex: {m.get(int(x), x)}\nValue: {y:.3g}"
+
                 else:
                     tip_func = f"{site_info}\nDUTIndex: {{x:.0f}}\nValue: {{y:.3g}}".format
                 pdi = pg.PlotDataItem(
@@ -1870,7 +1865,8 @@ class BinChartGenerator:
             # show name (tick), bin number and count in hover tip
             ticks = [[binTicks[n] for n in numList]]
             tipData = [
-                (f"{name[1]}\nBin: {n}", cnt) for (name, n, cnt) in zip(ticks[0], numList, cntList)
+                (f"{name[1]}\nBin: {n}", cnt)
+                for (name, n, cnt) in zip(ticks[0], numList, cntList, strict=False)
             ]
             cnt_max = max(cntList) * 1.15
             ind_max = len(numList)

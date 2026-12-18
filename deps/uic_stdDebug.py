@@ -35,7 +35,7 @@ from PyQt5.QtCore import pyqtSignal as Signal
 from PyQt5.QtCore import pyqtSlot as Slot
 from PyQt5.QtWidgets import QFileDialog, QMessageBox
 
-from deps.SharedSrc import *
+from deps.SharedSrc import FILE_FILTER, getSetting, showCompleteMessage, updateRecentFolder
 
 from .ui.stdfViewer_debugUI import Ui_debugPanel
 
@@ -205,10 +205,9 @@ class RecordAnalyzerWrapper(QtCore.QObject):
             rust_stdf_helper.analyzeSTDF(
                 self.stdPath, self.resultSignal, self.progressSignal, self.flag
             )
-            if self.flag.stop:
+            if self.flag.stop and self.resultSignal:
                 # user terminated
-                if self.resultSignal:
-                    self.resultSignal.emit(self.tr("### User terminated ###\n"))
+                self.resultSignal.emit(self.tr("### User terminated ###\n"))
 
         except Exception as e:
             if self.resultSignal:

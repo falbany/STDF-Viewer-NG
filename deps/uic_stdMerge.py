@@ -36,8 +36,8 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from .customizedQtClass import *
-from .SharedSrc import *
+from .customizedQtClass import MergeTableModel, StyleDelegateForTable_List
+from .SharedSrc import FILE_FILTER, deleteWidget, getSetting, updateRecentFolder
 from .theme import (
     style_merge_dialog,
     style_neutral_button,
