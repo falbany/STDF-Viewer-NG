@@ -57,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   templates and pickles), the parked `.github/workflows/build.yml.disabled`
   workflow, the `pyinstaller` dev dependency and `scripts/frozen_check.py`'s
   PyInstaller-only `modules` mode (#27).
+- The deprecated Cython/OMP STDF parser (`deps/cystdf/`, the upstream V3
+  loader) that nothing imports — the Rust helper replaced it — along with its
+  stale wheel exclusion, bundle pruning entry and ignore/attributes rules (#40).
 
 ### Fixed
 

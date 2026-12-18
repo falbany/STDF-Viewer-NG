@@ -40,7 +40,7 @@ BUNDLE_MODULES: tuple[str, ...] = REQUIRED_MODULES + (
     "tomlkit",
 )
 # Removed from the app sources by cleanup_paths in pyproject.toml
-PRUNED_PATHS: tuple[str, ...] = ("deps/cystdf", "deps/rust_stdf_helper")
+PRUNED_PATHS: tuple[str, ...] = ("deps/rust_stdf_helper",)
 
 _STOP_TIMEOUT = 10.0
 # Prints a JSON object: each module that does not import from one of the given

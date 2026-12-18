@@ -1,6 +1,4 @@
 *.* linguist-vendored=false
-# exclude deprecated cystdf
-deps/cystdf/** linguist-vendored
 # exclude build tools
 deps/build_tools/** linguist-vendored
 # art of the Windows installer, read byte for byte
