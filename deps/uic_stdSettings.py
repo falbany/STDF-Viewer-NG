@@ -1,6 +1,6 @@
 #
 # uic_stdSettings.py - STDF Viewer
-# 
+#
 # Author: noonchen - chennoon233@foxmail.com
 # Created Date: August 11th 2020
 # -----
@@ -12,26 +12,31 @@
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, either version 3 of the License, or
 # (at your option) any later version.
-# 
+#
 # This program is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 # GNU General Public License for more details.
-# 
+#
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #
 
 
+# pyqt5
+from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt5.QtCore import QTranslator
+from rust_stdf_helper import TestIDType
 
 from deps.SharedSrc import *
-from rust_stdf_helper import TestIDType
-# pyqt5
-from PyQt5 import QtWidgets, QtGui, QtCore
-from PyQt5.QtCore import QTranslator
+
+from .theme import (
+    apply_saved_theme,
+    style_neutral_button,
+    style_primary_button,
+)  # fork(falbany): issue #22 — live theme apply + modern buttons
 from .ui.stdfViewer_settingsUI import Ui_Setting
-from .theme import (apply_saved_theme, style_neutral_button,
-                    style_primary_button)  # fork(falbany): issue #22 — live theme apply + modern buttons
+
 # pyside2
 # from PySide2 import QtWidgets, QtGui
 # from PySide2.QtCore import QTranslator
@@ -42,53 +47,40 @@ from .theme import (apply_saved_theme, style_neutral_button,
 # from .ui.stdfViewer_settingsUI_side6 import Ui_Setting
 
 
-indexDic_sigma = {0: "",
-                  1: "3", 
-                  2: "3, 6", 
-                  3: "3, 6, 9"}
-indexDic_sigma_reverse = {v:k for k, v in indexDic_sigma.items()}
+indexDic_sigma = {0: "", 1: "3", 2: "3, 6", 3: "3, 6, 9"}
+indexDic_sigma_reverse = {v: k for k, v in indexDic_sigma.items()}
 
-indexDic_notation = {0: "G",
-                     1: "F",
-                     2: "E"}
-indexDic_notation_reverse = {v:k for k, v in indexDic_notation.items()}
+indexDic_notation = {0: "G", 1: "F", 2: "E"}
+indexDic_notation_reverse = {v: k for k, v in indexDic_notation.items()}
 
-indexDic_lang = {0: "English",
-                 1: "简体中文"}
-indexDic_lang_reverse = {v:k for k, v in indexDic_lang.items()}
+indexDic_lang = {0: "English", 1: "简体中文"}
+indexDic_lang_reverse = {v: k for k, v in indexDic_lang.items()}
 
-indexDic_sortby = {0: "Original",
-                   1: "Number",
-                   2: "Name"}
-indexDic_sortby_reverse = {v:k for k, v in indexDic_sortby.items()}
+indexDic_sortby = {0: "Original", 1: "Number", 2: "Name"}
+indexDic_sortby_reverse = {v: k for k, v in indexDic_sortby.items()}
 
-indexDic_ppqqMode = {
-                0: "X: Original; Y: Theoretical",
-                1: "X: Theoretical; Y: Original"}
-indexDic_ppqqMode_reverse = {v:k for k, v in indexDic_ppqqMode.items()}
+indexDic_ppqqMode = {0: "X: Original; Y: Theoretical", 1: "X: Theoretical; Y: Original"}
+indexDic_ppqqMode_reverse = {v: k for k, v in indexDic_ppqqMode.items()}
 
 indexDic_testIdfy = {
-                TestIDType.TestNumberAndName: "Number + Name",
-                TestIDType.TestNumberOnly: "Number Only"}
-indexDic_testIdfy_reverse = {v:k for k, v in indexDic_testIdfy.items()}
+    TestIDType.TestNumberAndName: "Number + Name",
+    TestIDType.TestNumberOnly: "Number Only",
+}
+indexDic_testIdfy_reverse = {v: k for k, v in indexDic_testIdfy.items()}
 
-indexDic_theme = {0: "Light",
-                  1: "Dark",
-                  2: "Auto"}  # fork(falbany): issue #22
-indexDic_theme_reverse = {v:k for k, v in indexDic_theme.items()}
+indexDic_theme = {0: "Light", 1: "Dark", 2: "Auto"}  # fork(falbany): issue #22
+indexDic_theme_reverse = {v: k for k, v in indexDic_theme.items()}
 
-indexDic_vertBar = {0: "Horizontal",
-                    1: "Vertical"}  # fork(falbany): issue #48
-indexDic_hideInf = {0: "Hide",
-                    1: "Clamp to range"}  # fork(falbany): issue #48
+indexDic_vertBar = {0: "Horizontal", 1: "Vertical"}  # fork(falbany): issue #48
+indexDic_hideInf = {0: "Hide", 1: "Clamp to range"}  # fork(falbany): issue #48
 
 
 def refreshLayoutHints(widget: QtWidgets.QWidget):
-    '''
+    """
     Make every layout below widget recompute its size hints. A widget that is
     not on screen keeps stale layout caches at each nesting level after its
     children or fonts change.
-    '''
+    """
     for child in widget.findChildren(QtWidgets.QWidget):
         child.updateGeometry()
     for layout in widget.findChildren(QtWidgets.QLayout):
@@ -108,7 +100,7 @@ class colorBtn(QtWidgets.QWidget):
         # label
         self.label = QtWidgets.QLabel(self)
         self.label.setText(self.name)
-        self.label.setStyleSheet("font: {0}pt".format(fontsize))
+        self.label.setStyleSheet(f"font: {fontsize}pt")
         self.hLayout.addWidget(self.label)
         # color square
         self.square = QtWidgets.QWidget(self)
@@ -117,25 +109,27 @@ class colorBtn(QtWidgets.QWidget):
         self.hLayout.addWidget(self.square)
         self.square.mouseReleaseEvent = self.showPalette
         # spacer to avoid label from leaving button when resizing
-        spacerItem = QtWidgets.QSpacerItem(0, 0, 
-                                           QtWidgets.QSizePolicy.Policy.Expanding, 
-                                           QtWidgets.QSizePolicy.Policy.Expanding)
+        spacerItem = QtWidgets.QSpacerItem(
+            0, 0, QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Expanding
+        )
         self.hLayout.addItem(spacerItem)
-        
+
     def setColor(self, qcolor: QtGui.QColor):
-        self.square.setStyleSheet("border:1px solid #000000; background-color:%s;"%str(qcolor.name()))
-    
+        self.square.setStyleSheet(
+            "border:1px solid #000000; background-color:%s;" % str(qcolor.name())
+        )
+
     def getHEXColor(self):
         qcolor = self.square.palette().button().color()
         return str(qcolor.name())
-    
+
     def setName(self, name):
         self.name = name
         self.label.setText(self.name)
-        
+
     def setNum(self, num):
         self.num = num
-        
+
     def showPalette(self, event):
         currentColor = self.square.palette().button().color()
         color = QtWidgets.QColorDialog.getColor(parent=self, initial=currentColor)
@@ -156,33 +150,32 @@ class SymbolBtn(QtWidgets.QWidget):
         # label
         self.label = QtWidgets.QLabel(self)
         self.label.setText(self.name)
-        self.label.setStyleSheet("font: {0}pt".format(12 if isMac else 10))
+        self.label.setStyleSheet(f"font: {12 if isMac else 10}pt")
         self.hLayout.addWidget(self.label)
         # combobox
         self.cb = QtWidgets.QComboBox(self)
-        self.cb.setStyleSheet("font: {0}pt".format(20 if isMac else 18))
+        self.cb.setStyleSheet(f"font: {20 if isMac else 18}pt")
         self.cb.setFixedSize(50, 30)
         self.cb.addItems(symbolChar)
         # self.cb.setStyleSheet("QComboBox::drop-down {border-width: 0px;}\
         #     QComboBox::down-arrow {image: url(noimg); border-width: 0px;}")
         self.hLayout.addWidget(self.cb)
         # spacer to avoid label from leaving button when resizing
-        spacerItem = QtWidgets.QSpacerItem(0, 0, 
-                                           QtWidgets.QSizePolicy.Policy.Expanding, 
-                                           QtWidgets.QSizePolicy.Policy.Expanding)
+        spacerItem = QtWidgets.QSpacerItem(
+            0, 0, QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Expanding
+        )
         self.hLayout.addItem(spacerItem)
-        
+
     def getSymbolName(self) -> str:
         return symbolChar2Name[self.cb.currentText()]
-    
+
     def setSymbolName(self, s: str):
         ind = symbolName.index(s)
         self.cb.setCurrentText(symbolChar[ind])
 
 
 class stdfSettings(QtWidgets.QDialog):
-    
-    def __init__(self, parent = None):
+    def __init__(self, parent=None):
         super().__init__(parent)
         self.parent = parent
         self.translator = QTranslator(self)
@@ -195,11 +188,21 @@ class stdfSettings(QtWidgets.QDialog):
         # populate font names
         self.settingsUI.fontComboBox.addItems(getLoadedFontNames())
         # link buttons to stack widget
-        self.settingsUI.generalBtn.clicked.connect(lambda: self.settingsUI.stackedWidget.setCurrentIndex(0))
-        self.settingsUI.trendBtn.clicked.connect(lambda: self.settingsUI.stackedWidget.setCurrentIndex(1))
-        self.settingsUI.histoBtn.clicked.connect(lambda: self.settingsUI.stackedWidget.setCurrentIndex(2))
-        self.settingsUI.ppqqBtn.clicked.connect(lambda: self.settingsUI.stackedWidget.setCurrentIndex(3))
-        self.settingsUI.colorBtn.clicked.connect(lambda: self.settingsUI.stackedWidget.setCurrentIndex(4))
+        self.settingsUI.generalBtn.clicked.connect(
+            lambda: self.settingsUI.stackedWidget.setCurrentIndex(0)
+        )
+        self.settingsUI.trendBtn.clicked.connect(
+            lambda: self.settingsUI.stackedWidget.setCurrentIndex(1)
+        )
+        self.settingsUI.histoBtn.clicked.connect(
+            lambda: self.settingsUI.stackedWidget.setCurrentIndex(2)
+        )
+        self.settingsUI.ppqqBtn.clicked.connect(
+            lambda: self.settingsUI.stackedWidget.setCurrentIndex(3)
+        )
+        self.settingsUI.colorBtn.clicked.connect(
+            lambda: self.settingsUI.stackedWidget.setCurrentIndex(4)
+        )
         # set icon for buttons
         self.settingsUI.generalBtn.setIcon(getIcon("tab_info"))
         self.settingsUI.trendBtn.setIcon(getIcon("tab_trend"))
@@ -212,11 +215,15 @@ class stdfSettings(QtWidgets.QDialog):
         # fork(falbany) issue #30: custom Part-ID temperature regex row in
         # the General page — created here (not in the generated UI file)
         # and placed in the next free grid row (6) below the symbol group
-        self.settingsUI.label_partIdTempRegex = QtWidgets.QLabel(self.settingsUI.scrollAreaWidgetContents_3)
+        self.settingsUI.label_partIdTempRegex = QtWidgets.QLabel(
+            self.settingsUI.scrollAreaWidgetContents_3
+        )
         self.settingsUI.label_partIdTempRegex.setObjectName("label_partIdTempRegex")
         self.settingsUI.label_partIdTempRegex.setText("Part-ID Temp. Regex")
         self.settingsUI.gridLayout.addWidget(self.settingsUI.label_partIdTempRegex, 6, 0, 1, 1)
-        self.settingsUI.lineEdit_partIdTempRegex = QtWidgets.QLineEdit(self.settingsUI.scrollAreaWidgetContents_3)
+        self.settingsUI.lineEdit_partIdTempRegex = QtWidgets.QLineEdit(
+            self.settingsUI.scrollAreaWidgetContents_3
+        )
         self.settingsUI.lineEdit_partIdTempRegex.setObjectName("lineEdit_partIdTempRegex")
         self.settingsUI.lineEdit_partIdTempRegex.setPlaceholderText(
             "_T(?P<temp>[+-]?\\d+(?:\\.\\d+)?)\\s*(?P<unit>[CK])?"
@@ -234,7 +241,9 @@ class stdfSettings(QtWidgets.QDialog):
         self.settingsUI.label_theme = QtWidgets.QLabel(self.settingsUI.scrollAreaWidgetContents_3)
         self.settingsUI.label_theme.setObjectName("label_theme")
         self.settingsUI.label_theme.setText("Theme")
-        self.settingsUI.themeComboBox = QtWidgets.QComboBox(self.settingsUI.scrollAreaWidgetContents_3)
+        self.settingsUI.themeComboBox = QtWidgets.QComboBox(
+            self.settingsUI.scrollAreaWidgetContents_3
+        )
         self.settingsUI.themeComboBox.setObjectName("themeComboBox")
         self.settingsUI.themeComboBox.addItems(list(indexDic_theme.values()))
         self.settingsUI.themeComboBox.setToolTip(
@@ -250,7 +259,9 @@ class stdfSettings(QtWidgets.QDialog):
         self.settingsUI.label_hideInf = QtWidgets.QLabel(self.settingsUI.scrollAreaWidgetContents_3)
         self.settingsUI.label_hideInf.setObjectName("label_hideInf")
         self.settingsUI.label_hideInf.setText("Infinite Values")
-        self.settingsUI.hideInfComboBox = QtWidgets.QComboBox(self.settingsUI.scrollAreaWidgetContents_3)
+        self.settingsUI.hideInfComboBox = QtWidgets.QComboBox(
+            self.settingsUI.scrollAreaWidgetContents_3
+        )
         self.settingsUI.hideInfComboBox.setObjectName("hideInfComboBox")
         self.settingsUI.hideInfComboBox.addItems(list(indexDic_hideInf.values()))
         self.settingsUI.hideInfComboBox.setToolTip(
@@ -267,7 +278,9 @@ class stdfSettings(QtWidgets.QDialog):
         self.settingsUI.label_vertBar = QtWidgets.QLabel(self.settingsUI.scrollAreaWidgetContents_2)
         self.settingsUI.label_vertBar.setObjectName("label_vertBar")
         self.settingsUI.label_vertBar.setText("Bar Graph Orientation")
-        self.settingsUI.vertBarComboBox = QtWidgets.QComboBox(self.settingsUI.scrollAreaWidgetContents_2)
+        self.settingsUI.vertBarComboBox = QtWidgets.QComboBox(
+            self.settingsUI.scrollAreaWidgetContents_2
+        )
         self.settingsUI.vertBarComboBox.setObjectName("vertBarComboBox")
         self.settingsUI.vertBarComboBox.addItems(list(indexDic_vertBar.values()))
         self.settingsUI.vertBarComboBox.setToolTip(
@@ -287,7 +300,8 @@ class stdfSettings(QtWidgets.QDialog):
             " QPushButton:hover { background-color: palette(midlight); }"
             " QPushButton:pressed, QPushButton:checked {"
             " color: palette(highlighted-text); background-color: palette(highlight);"
-            " border: 1px solid palette(highlight); }")
+            " border: 1px solid palette(highlight); }"
+        )
         # fork(falbany): issue #22 — modern confirm/cancel actions
         style_primary_button(self.settingsUI.Confirm)
         style_neutral_button(self.settingsUI.Cancel)
@@ -298,36 +312,37 @@ class stdfSettings(QtWidgets.QDialog):
             " background: palette(mid); margin: 2px 0; }"
             " QSlider::handle:horizontal { background: palette(button);"
             " border: 1px solid palette(dark); width: 18px; margin: -2px 0;"
-            " border-radius: 3px; }")
+            " border-radius: 3px; }"
+        )
         # fork(falbany): keep the dialog on screen and open it large enough
         # that the standard settings pages need no scrollbars
         self.applyScreenBounds()
         self.fitToContent()
 
-
     def applyScreenBounds(self):
-        '''
+        """
         Cap the dialog to the available screen geometry so it never opens
         taller/wider than the screen. Pages that cannot fit then scroll
         inside their own scroll areas.
-        '''
+        """
         screen = self.screen()
         if screen is None:
             screen = QtWidgets.QApplication.primaryScreen()
         if screen is not None:
             avail = screen.availableGeometry()
-            self.setMaximumSize(max(avail.width() - 40, self.minimumWidth()),
-                                max(avail.height() - 40, self.minimumHeight()))
-
+            self.setMaximumSize(
+                max(avail.width() - 40, self.minimumWidth()),
+                max(avail.height() - 40, self.minimumHeight()),
+            )
 
     def fitToContent(self):
-        '''
+        """
         Resize the dialog to fit its standard pages (General, Trend, Histo
         Plot and P-P/Q-Q) without scrollbars, bounded by the screen cap from
         applyScreenBounds(). The Color page is an unbounded palette list and
         keeps its scroll area. Where the content cannot fit the screen, the
         affected page scrolls instead of clipping controls.
-        '''
+        """
         refreshLayoutHints(self)
         ui = self.settingsUI
         # the room around the pages: dialog margins, sidebar and button row
@@ -342,15 +357,16 @@ class stdfSettings(QtWidgets.QDialog):
         for page, contents in pages:
             margins = page.layout().contentsMargins()
             hint = contents.minimumSizeHint()
-            need = need.expandedTo(QtCore.QSize(
-                hint.width() + margins.left() + margins.right(),
-                hint.height() + margins.top() + margins.bottom(),
-            ))
+            need = need.expandedTo(
+                QtCore.QSize(
+                    hint.width() + margins.left() + margins.right(),
+                    hint.height() + margins.top() + margins.bottom(),
+                )
+            )
         need += chrome
         size = need.boundedTo(self.maximumSize())
         size = size.expandedTo(self.minimumSize())
         self.resize(size)
-
 
     def initWithParentParams(self):
         settings = getSetting()
@@ -372,23 +388,37 @@ class stdfSettings(QtWidgets.QDialog):
         self.settingsUI.showBpOutlier_histo.setChecked(settings.histo.show_boxpol)
         self.settingsUI.showBar_histo.setChecked(settings.histo.show_histobars)
         self.settingsUI.lineEdit_binCount.setText(str(settings.histo.bin_count))
-        self.settingsUI.sigmaCombobox.setCurrentIndex(indexDic_sigma_reverse.get(settings.histo.sigma_lines, 0))
+        self.settingsUI.sigmaCombobox.setCurrentIndex(
+            indexDic_sigma_reverse.get(settings.histo.sigma_lines, 0)
+        )
         # PPQQ
         self.settingsUI.showRefLine.setChecked(settings.ppqq.show_ref)
-        self.settingsUI.axisModeCombobox.setCurrentIndex(indexDic_ppqqMode_reverse.get(settings.ppqq.axis_mode, 0))
+        self.settingsUI.axisModeCombobox.setCurrentIndex(
+            indexDic_ppqqMode_reverse.get(settings.ppqq.axis_mode, 0)
+        )
         # general
-        self.settingsUI.langCombobox.setCurrentIndex(indexDic_lang_reverse.get(settings.gen.language, 0))
+        self.settingsUI.langCombobox.setCurrentIndex(
+            indexDic_lang_reverse.get(settings.gen.language, 0)
+        )
         self.settingsUI.fontComboBox.setCurrentText(settings.gen.font)
-        self.settingsUI.notationCombobox.setCurrentIndex(indexDic_notation_reverse.get(settings.gen.data_notation, 0))
+        self.settingsUI.notationCombobox.setCurrentIndex(
+            indexDic_notation_reverse.get(settings.gen.data_notation, 0)
+        )
         self.settingsUI.precisionSlider.setValue(settings.gen.data_precision)
         self.settingsUI.checkCpkcomboBox.setCurrentIndex(0 if settings.gen.check_cpk else 1)
         self.settingsUI.lineEdit_cpk.setText(str(settings.gen.cpk_thrsh))
-        self.settingsUI.sortTestListComboBox.setCurrentIndex(indexDic_sortby_reverse.get(settings.gen.sort_tlist, 0))
-        self.settingsUI.testIDTypecomboBox.setCurrentIndex(indexDic_testIdfy_reverse.get(settings.gen.id_type, 0))
+        self.settingsUI.sortTestListComboBox.setCurrentIndex(
+            indexDic_sortby_reverse.get(settings.gen.sort_tlist, 0)
+        )
+        self.settingsUI.testIDTypecomboBox.setCurrentIndex(
+            indexDic_testIdfy_reverse.get(settings.gen.id_type, 0)
+        )
         # fork(falbany) issue #30: custom Part-ID temperature regex
         self.settingsUI.lineEdit_partIdTempRegex.setText(settings.gen.part_id_temp_regex)
         # fork(falbany): issue #22 — theme selection
-        self.settingsUI.themeComboBox.setCurrentIndex(indexDic_theme_reverse.get(settings.gen.theme, 0))
+        self.settingsUI.themeComboBox.setCurrentIndex(
+            indexDic_theme_reverse.get(settings.gen.theme, 0)
+        )
         # fork(falbany): issue #48 — display preferences
         self.settingsUI.vertBarComboBox.setCurrentIndex(1 if settings.gen.vert_bar else 0)
         self.settingsUI.hideInfComboBox.setCurrentIndex(0 if settings.gen.hide_inf else 1)
@@ -398,19 +428,20 @@ class stdfSettings(QtWidgets.QDialog):
             fsBox: SymbolBtn = fsLayout.itemAt(i).widget()
             fsBox.setSymbolName(settings.gen.file_symbols.get(i, rSymbol()))
         # color
-        for (orig_dict, layout) in [(settings.color.site_colors, self.settingsUI.gridLayout_site_color),
-                                    (settings.color.sbin_colors, self.settingsUI.gridLayout_sbin_color),
-                                    (settings.color.hbin_colors, self.settingsUI.gridLayout_hbin_color)]:
+        for orig_dict, layout in [
+            (settings.color.site_colors, self.settingsUI.gridLayout_site_color),
+            (settings.color.sbin_colors, self.settingsUI.gridLayout_sbin_color),
+            (settings.color.hbin_colors, self.settingsUI.gridLayout_hbin_color),
+        ]:
             for i in range(layout.count()):
                 cB = layout.itemAt(i).widget()
                 orig_color = orig_dict.get(cB.num, rHEX())
                 cB.setColor(QtGui.QColor(orig_color))
-            
-    
+
     def getUserSettings(self) -> SettingParams:
-        '''
+        """
         Read widgets value and create a new `SettingParams`
-        '''
+        """
         userSettings = SettingParams()
         # trend
         userSettings.trend.show_hilim = self.settingsUI.showHL_trend.isChecked()
@@ -430,26 +461,38 @@ class stdfSettings(QtWidgets.QDialog):
         userSettings.histo.show_boxpol = self.settingsUI.showBpOutlier_histo.isChecked()
         userSettings.histo.show_histobars = self.settingsUI.showBar_histo.isChecked()
         userSettings.histo.bin_count = int(self.settingsUI.lineEdit_binCount.text())
-        userSettings.histo.sigma_lines = indexDic_sigma[self.settingsUI.sigmaCombobox.currentIndex()]
+        userSettings.histo.sigma_lines = indexDic_sigma[
+            self.settingsUI.sigmaCombobox.currentIndex()
+        ]
         # PPQQ
         userSettings.ppqq.show_ref = self.settingsUI.showRefLine.isChecked()
-        userSettings.ppqq.axis_mode = indexDic_ppqqMode[self.settingsUI.axisModeCombobox.currentIndex()]
+        userSettings.ppqq.axis_mode = indexDic_ppqqMode[
+            self.settingsUI.axisModeCombobox.currentIndex()
+        ]
         # General
         userSettings.gen.language = indexDic_lang[self.settingsUI.langCombobox.currentIndex()]
         userSettings.gen.font = self.settingsUI.fontComboBox.currentText()
-        userSettings.gen.data_notation = indexDic_notation[self.settingsUI.notationCombobox.currentIndex()]
+        userSettings.gen.data_notation = indexDic_notation[
+            self.settingsUI.notationCombobox.currentIndex()
+        ]
         userSettings.gen.data_precision = self.settingsUI.precisionSlider.value()
-        userSettings.gen.check_cpk = (self.settingsUI.checkCpkcomboBox.currentIndex() == 0)
+        userSettings.gen.check_cpk = self.settingsUI.checkCpkcomboBox.currentIndex() == 0
         userSettings.gen.cpk_thrsh = float(self.settingsUI.lineEdit_cpk.text())
-        userSettings.gen.sort_tlist = indexDic_sortby[self.settingsUI.sortTestListComboBox.currentIndex()]
-        userSettings.gen.id_type = indexDic_testIdfy[self.settingsUI.testIDTypecomboBox.currentIndex()]
+        userSettings.gen.sort_tlist = indexDic_sortby[
+            self.settingsUI.sortTestListComboBox.currentIndex()
+        ]
+        userSettings.gen.id_type = indexDic_testIdfy[
+            self.settingsUI.testIDTypecomboBox.currentIndex()
+        ]
         # fork(falbany) issue #30: custom Part-ID temperature regex
-        userSettings.gen.part_id_temp_regex = self.settingsUI.lineEdit_partIdTempRegex.text().strip()
+        userSettings.gen.part_id_temp_regex = (
+            self.settingsUI.lineEdit_partIdTempRegex.text().strip()
+        )
         # fork(falbany): issue #22 — theme selection
         userSettings.gen.theme = indexDic_theme[self.settingsUI.themeComboBox.currentIndex()]
         # fork(falbany): issue #48 — display preferences
-        userSettings.gen.vert_bar = (self.settingsUI.vertBarComboBox.currentIndex() == 1)
-        userSettings.gen.hide_inf = (self.settingsUI.hideInfComboBox.currentIndex() == 0)
+        userSettings.gen.vert_bar = self.settingsUI.vertBarComboBox.currentIndex() == 1
+        userSettings.gen.hide_inf = self.settingsUI.hideInfComboBox.currentIndex() == 0
         # file symbol
         fsLayout = self.settingsUI.gridLayout_file_symbol
         for i in range(fsLayout.count()):
@@ -457,25 +500,26 @@ class stdfSettings(QtWidgets.QDialog):
             fid = fsBox.fid
             userSettings.gen.file_symbols[fid] = fsBox.getSymbolName()
         # color
-        for (colorDict, layout) in [(userSettings.color.site_colors, self.settingsUI.gridLayout_site_color), 
-                                    (userSettings.color.sbin_colors, self.settingsUI.gridLayout_sbin_color), 
-                                    (userSettings.color.hbin_colors, self.settingsUI.gridLayout_hbin_color)]:
+        for colorDict, layout in [
+            (userSettings.color.site_colors, self.settingsUI.gridLayout_site_color),
+            (userSettings.color.sbin_colors, self.settingsUI.gridLayout_sbin_color),
+            (userSettings.color.hbin_colors, self.settingsUI.gridLayout_hbin_color),
+        ]:
             if layout:
                 for i in range(layout.count()):
                     cB = layout.itemAt(i).widget()
                     num = cB.num
                     hexColor = cB.getHEXColor()
                     colorDict[num] = hexColor
-        
+
         return userSettings
-    
-    
+
     def applySettings(self):
         if self.parent:
             origSettings = getSetting()
             userSettings = self.getUserSettings()
             currentTab = self.parent.ui.tabControl.currentIndex()
-            
+
             refreshTab = False
             refreshTable = False
             refreshList = False
@@ -483,14 +527,18 @@ class stdfSettings(QtWidgets.QDialog):
             retranslate = False
             regexChanged = False
             themeChanged = False  # fork(falbany): issue #22
-            if (origSettings.trend != userSettings.trend) and (currentTab == tab.Trend): 
+            if (origSettings.trend != userSettings.trend) and (currentTab == tab.Trend):
                 refreshTab = True
-            if (origSettings.histo != userSettings.histo) and (currentTab == tab.Histo): 
+            if (origSettings.histo != userSettings.histo) and (currentTab == tab.Histo):
                 refreshTab = True
-            if (origSettings.gen.file_symbols != userSettings.gen.file_symbols) and (currentTab in [tab.Trend, tab.PPQQ]):
+            if (origSettings.gen.file_symbols != userSettings.gen.file_symbols) and (
+                currentTab in [tab.Trend, tab.PPQQ]
+            ):
                 refreshTab = True
-            if (origSettings.gen.language != userSettings.gen.language or 
-                origSettings.gen.font != userSettings.gen.font):
+            if (
+                origSettings.gen.language != userSettings.gen.language
+                or origSettings.gen.font != userSettings.gen.font
+            ):
                 retranslate = True
             if origSettings.gen.sort_tlist != userSettings.gen.sort_tlist:
                 refreshList = True
@@ -505,86 +553,101 @@ class stdfSettings(QtWidgets.QDialog):
                 themeChanged = True
             # fork(falbany): issue #48 — orientation redraws the bar charts,
             # Inf-value handling changes every test-data view
-            if (origSettings.gen.vert_bar != userSettings.gen.vert_bar
-                    and currentTab in (tab.Trend, tab.Histo, tab.Bin)):
+            if origSettings.gen.vert_bar != userSettings.gen.vert_bar and currentTab in (
+                tab.Trend,
+                tab.Histo,
+                tab.Bin,
+            ):
                 refreshTab = True
-            if (origSettings.gen.hide_inf != userSettings.gen.hide_inf
-                    and currentTab in (tab.Info, tab.Trend, tab.Histo, tab.PPQQ, tab.Correlate)):
+            if origSettings.gen.hide_inf != userSettings.gen.hide_inf and currentTab in (
+                tab.Info,
+                tab.Trend,
+                tab.Histo,
+                tab.PPQQ,
+                tab.Correlate,
+            ):
                 refreshTab = True
             if currentTab != tab.Bin:
                 refreshTable = True
                 # if cpk threshold changed, clear listView backgrounds
-                if (origSettings.gen.check_cpk != userSettings.gen.check_cpk or 
-                    origSettings.gen.cpk_thrsh != userSettings.gen.cpk_thrsh):
+                if (
+                    origSettings.gen.check_cpk != userSettings.gen.check_cpk
+                    or origSettings.gen.cpk_thrsh != userSettings.gen.cpk_thrsh
+                ):
                     clearListBG = True
-            if (origSettings.color != userSettings.color):
+            if origSettings.color != userSettings.color:
                 refreshTab = True
                 refreshTable = True
-                
+
             # update global settings before updating UI
             origSettings.updateConfig(userSettings)
-            
+
             # TODO replace with signals
-            if refreshTab: self.parent.updateTabContent()
-            if refreshTable: self.parent.updateStatTableContent()
-            if refreshList: self.parent.refreshTestList()
-            if clearListBG: self.parent.clearTestItemBG()
-            if retranslate: self.parent.changeLanguage()
-            if regexChanged: self.parent.onPartIdTempRegexChanged()
+            if refreshTab:
+                self.parent.updateTabContent()
+            if refreshTable:
+                self.parent.updateStatTableContent()
+            if refreshList:
+                self.parent.refreshTestList()
+            if clearListBG:
+                self.parent.clearTestItemBG()
+            if retranslate:
+                self.parent.changeLanguage()
+            if regexChanged:
+                self.parent.onPartIdTempRegexChanged()
             # fork(falbany): issue #22 — app-global, so no parent method here
-            if themeChanged: apply_saved_theme(QtWidgets.QApplication.instance())
+            if themeChanged:
+                apply_saved_theme(QtWidgets.QApplication.instance())
         QtWidgets.QApplication.processEvents()
         self.close()
-    
-    
+
     def closeEvent(self, event):
         event.accept()
-        
-        
+
     def removeColorBtns(self):
-        for layout in [self.settingsUI.gridLayout_site_color,
-                       self.settingsUI.gridLayout_sbin_color,
-                       self.settingsUI.gridLayout_hbin_color]:
+        for layout in [
+            self.settingsUI.gridLayout_site_color,
+            self.settingsUI.gridLayout_sbin_color,
+            self.settingsUI.gridLayout_hbin_color,
+        ]:
             cBList = []
             for i in range(layout.count()):
                 cB = layout.itemAt(i).widget()
                 # layout.removeWidget(cB)
                 cBList.append(cB)
             deleteWidget(cBList)
-    
-    
+
     def initColorBtns(self, availableSites: set, SBIN_dict: dict, HBIN_dict: dict):
         # site color picker
         site_color_group = self.settingsUI.site_groupBox
         site_gridLayout = self.settingsUI.gridLayout_site_color
-        for i, siteNum in enumerate([-1]+[i for i in availableSites]):
+        for i, siteNum in enumerate([-1] + [i for i in availableSites]):
             siteName = f"Site {siteNum:<2}" if siteNum != -1 else "All Site"
             cB = colorBtn(parent=site_color_group, name=siteName, num=siteNum)
-            row = i//3
+            row = i // 3
             col = i % 3
             site_gridLayout.addWidget(cB, row, col)
-            
+
         # sbin color picker
         sbin_color_group = self.settingsUI.sbin_groupBox
         sbin_gridLayout = self.settingsUI.gridLayout_sbin_color
         for i, sbin in enumerate([i for i in sorted(SBIN_dict.keys())]):
             binName = f"SBIN {sbin:<2}"
             cB = colorBtn(parent=sbin_color_group, name=binName, num=sbin)
-            row = i//3
+            row = i // 3
             col = i % 3
             sbin_gridLayout.addWidget(cB, row, col)
-            
+
         # hbin color picker
         hbin_color_group = self.settingsUI.hbin_groupBox
         hbin_gridLayout = self.settingsUI.gridLayout_hbin_color
         for i, hbin in enumerate([i for i in sorted(HBIN_dict.keys())]):
             binName = f"HBIN {hbin:<2}"
             cB = colorBtn(parent=hbin_color_group, name=binName, num=hbin)
-            row = i//3
+            row = i // 3
             col = i % 3
             hbin_gridLayout.addWidget(cB, row, col)
-    
-    
+
     def removeSymbolBtns(self):
         layout = self.settingsUI.gridLayout_file_symbol
         fsList = []
@@ -593,38 +656,35 @@ class stdfSettings(QtWidgets.QDialog):
             # layout.removeWidget(fsBox)
             fsList.append(fsBox)
         deleteWidget(fsList)
-    
-    
+
     def initSymbolBtns(self, num_files: int):
         symbolGroup = self.settingsUI.symbol_groupBox
         symbolLayout = self.settingsUI.gridLayout_file_symbol
         for i in range(num_files):
             name = f"File {i:<2}"
             cB = SymbolBtn(parent=symbolGroup, name=name, fid=i)
-            row = i//3
+            row = i // 3
             col = i % 3
             symbolLayout.addWidget(cB, row, col)
-    
-    
+
     def refreshFontList(self):
         self.settingsUI.fontComboBox.clear()
         self.settingsUI.fontComboBox.addItems(getLoadedFontNames())
-    
-    
+
     def showUI(self):
-        if self.parent: 
+        if self.parent:
             self.initWithParentParams()
             currentTab = self.parent.ui.tabControl.currentIndex()
-            if currentTab == tab.Info: 
+            if currentTab == tab.Info:
                 self.settingsUI.generalBtn.click()
-                
-            elif currentTab == tab.Trend: 
+
+            elif currentTab == tab.Trend:
                 self.settingsUI.trendBtn.click()
-                
-            elif currentTab == tab.Histo: 
+
+            elif currentTab == tab.Histo:
                 self.settingsUI.histoBtn.click()
-                
-            else: 
+
+            else:
                 self.settingsUI.colorBtn.click()
 
         # fork(falbany): refit on each open so loaded files (Point Style) and
@@ -633,5 +693,3 @@ class stdfSettings(QtWidgets.QDialog):
         self.applyScreenBounds()
         self.fitToContent()
         self.exec_()
-           
-           

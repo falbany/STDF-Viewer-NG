@@ -1,6 +1,6 @@
 #
 # SharedSrc.py - STDF Viewer
-# 
+#
 # Author: noonchen - chennoon233@foxmail.com
 # Created Date: November 5th 2022
 # -----
@@ -11,21 +11,35 @@
 # <<licensetext>>
 #
 
-import io, math, os, sys, logging, datetime
-import subprocess, platform
-import numpy as np
-import tomlkit, tomllib
+import datetime
+import io
+import logging
+import math
+import os
+import platform
+import subprocess
+import sys
+import tomllib
 from enum import IntEnum
+from functools import cache
 from random import choice
-from functools import lru_cache
-from PyQt5 import QtGui, QtCore
-from PyQt5.QtWidgets import QWidget, QMessageBox
-from PyQt5.QtCore import QObject, QThread, pyqtSignal as Signal
+
+import numpy as np
 import pyqtgraph as pg
+import tomlkit
+from pydantic import BaseModel, Field, field_serializer, field_validator
+from PyQt5 import QtCore, QtGui
+from PyQt5.QtCore import QObject, QThread
+from PyQt5.QtCore import pyqtSignal as Signal
+from PyQt5.QtWidgets import QMessageBox, QWidget
 from pyqtgraph.exporters import ImageExporter
-from pydantic import BaseModel, Field, field_validator, field_serializer
-from rust_stdf_helper import (TestSubCode, datalog_query, dut_summary_query,
-                              get_icon_src, simple_probe)
+from rust_stdf_helper import (
+    TestSubCode,
+    datalog_query,
+    dut_summary_query,
+    get_icon_src,
+    simple_probe,
+)
 
 
 class TrendPlotConfig(BaseModel):
@@ -51,7 +65,7 @@ class HistoPlotConfig(BaseModel):
     norm_histobars: bool = Field(False, alias="Normalize Histogram")
     bin_count: int = Field(30, alias="Bin Count")
     sigma_lines: str = Field("3, 6, 9", alias="δ Lines")
-    
+
     def get_sigma_list(self):
         try:
             rst = [abs(int(i)) for i in self.sigma_lines.split(",")]
@@ -68,11 +82,18 @@ class PPQQPlotConfig(BaseModel):
 class ColorSettingConfig(BaseModel):
     site_colors: dict[int, str] = Field(
         default_factory=lambda: {
-            -1: "#00CC00", 0: "#00B3FF", 1: "#FF9300", 2: "#EC4EFF", 
-            3: "#00FFFF", 4: "#AA8D00", 5: "#FFB1FF", 6: "#929292", 7: "#FFFB00"
-            }, 
-        alias="Site Colors"
-        )
+            -1: "#00CC00",
+            0: "#00B3FF",
+            1: "#FF9300",
+            2: "#EC4EFF",
+            3: "#00FFFF",
+            4: "#AA8D00",
+            5: "#FFB1FF",
+            6: "#929292",
+            7: "#FFFB00",
+        },
+        alias="Site Colors",
+    )
     sbin_colors: dict[int, str] = Field(default_factory=dict, alias="Software Bin Colors")
     hbin_colors: dict[int, str] = Field(default_factory=dict, alias="Hardware Bin Colors")
 
@@ -85,11 +106,11 @@ class ColorSettingConfig(BaseModel):
                 i_num = int(i)
             except ValueError:
                 continue
-            
+
             if not isHexColor(color):
                 # ignore invalid color string
                 continue
-            
+
             new_v[i_num] = color
         return new_v
 
@@ -113,7 +134,9 @@ class GeneralConfig(BaseModel):
     language: str = Field("English", alias="Language")
     font: str = Field("JetBrains Mono", alias="Font")
     recent_dir: str = Field("", alias="Recent Folder")
-    data_notation: str = Field("G", alias="Data Notation")  # F E G stand for float, Scientific, automatic
+    data_notation: str = Field(
+        "G", alias="Data Notation"
+    )  # F E G stand for float, Scientific, automatic
     data_precision: int = Field(3, alias="Data Precison")
     check_cpk: bool = Field(False, alias="Search Low Cpk")
     cpk_thrsh: float = Field(1.33, alias="Cpk Warning Threshold")
@@ -121,24 +144,49 @@ class GeneralConfig(BaseModel):
     id_type: str = Field("Number + Name", alias="Test Item Identifier")
     hide_inf: bool = Field(True, alias="Hide Infinite Value")
     vert_bar: bool = Field(False, alias="Vertical BarGraph")
-    modern_export: bool = Field(True, alias="Modern Export")  # fork(falbany): modern exporter toggle
-    hide_remeasured: bool = Field(False, alias="Hide Remeasured")  # fork(falbany): hide re-measured DUTs toggle (Latest Only)
-    keep_all_runs: bool = Field(False, alias="Keep All Runs")  # fork(falbany): Keep All (R&R) exporter mode
-    match_wafer_xy: bool = Field(False, alias="Match Wafer XY")  # fork(falbany): match wafer dies by (WAFER_ID, X, Y)
-    result_filter: str = Field("all", alias="DUT Result Filter")  # fork(falbany): issue #210 exporter result filter — "all" | "pass_only" | "fail_only"
-    exclude_aborted: bool = Field(False, alias="Exclude Aborted")  # fork(falbany): issue #210 drop abnormal-end / Unknown DUTs in exports
-    export_manual_exclusions: bool = Field(True, alias="Export Manual Exclusions")  # fork(falbany): issue #210 apply the live manually-excluded DUT set to exports
-    split_temperature: bool = Field(False, alias="Split Temperature")  # fork(falbany): split Test Summary by temperature
-    part_id_temp_regex: str = Field("", alias="Part-ID Temp Regex")  # fork(falbany): issue #30 custom Part-ID temperature tag pattern ("" = built-in grammar)
-    wafer_heat_map: bool = Field(True, alias="Wafer Heat Map")  # fork(falbany): Wafer Heat Map sheet toggle (modern-only)
-    test_correlation: bool = Field(False, alias="Test Correlation")  # fork(falbany): Test Correlation Map sheet toggle (modern-only)
-    report_overview: bool = Field(True, alias="Report Overview")  # fork(falbany): Report Overview sheet toggle (modern-only) — default CHECKED (2026-11-27 user ruling)
-    theme: str = Field("Light", alias="Theme")  # fork(falbany): issue #22 light/dark theme — "Light" | "Dark" | "Auto"
+    modern_export: bool = Field(
+        True, alias="Modern Export"
+    )  # fork(falbany): modern exporter toggle
+    hide_remeasured: bool = Field(
+        False, alias="Hide Remeasured"
+    )  # fork(falbany): hide re-measured DUTs toggle (Latest Only)
+    keep_all_runs: bool = Field(
+        False, alias="Keep All Runs"
+    )  # fork(falbany): Keep All (R&R) exporter mode
+    match_wafer_xy: bool = Field(
+        False, alias="Match Wafer XY"
+    )  # fork(falbany): match wafer dies by (WAFER_ID, X, Y)
+    result_filter: str = Field(
+        "all", alias="DUT Result Filter"
+    )  # fork(falbany): issue #210 exporter result filter — "all" | "pass_only" | "fail_only"
+    exclude_aborted: bool = Field(
+        False, alias="Exclude Aborted"
+    )  # fork(falbany): issue #210 drop abnormal-end / Unknown DUTs in exports
+    export_manual_exclusions: bool = Field(
+        True, alias="Export Manual Exclusions"
+    )  # fork(falbany): issue #210 apply the live manually-excluded DUT set to exports
+    split_temperature: bool = Field(
+        False, alias="Split Temperature"
+    )  # fork(falbany): split Test Summary by temperature
+    part_id_temp_regex: str = Field(
+        "", alias="Part-ID Temp Regex"
+    )  # fork(falbany): issue #30 custom Part-ID temperature tag pattern ("" = built-in grammar)
+    wafer_heat_map: bool = Field(
+        True, alias="Wafer Heat Map"
+    )  # fork(falbany): Wafer Heat Map sheet toggle (modern-only)
+    test_correlation: bool = Field(
+        False, alias="Test Correlation"
+    )  # fork(falbany): Test Correlation Map sheet toggle (modern-only)
+    report_overview: bool = Field(
+        True, alias="Report Overview"
+    )  # fork(falbany): Report Overview sheet toggle (modern-only) — default CHECKED (2026-11-27 user ruling)
+    theme: str = Field(
+        "Light", alias="Theme"
+    )  # fork(falbany): issue #22 light/dark theme — "Light" | "Dark" | "Auto"
     file_symbols: dict[int, str] = Field(
-        default_factory=lambda: {0: "o"},
-        alias="File Symbols (Scatter Points)"
+        default_factory=lambda: {0: "o"}, alias="File Symbols (Scatter Points)"
     )
-    
+
     @field_validator("file_symbols", mode="before")
     @classmethod
     def validate_symbols(cls, v: dict):
@@ -148,14 +196,14 @@ class GeneralConfig(BaseModel):
                 i_num = int(i)
             except ValueError:
                 continue
-            
+
             if not isValidSymbol(symbol):
                 # ignore unsupported symbol
                 continue
-            
+
             new_v[i_num] = symbol
         return new_v
-    
+
     @field_serializer("file_symbols")
     def serialize_file_symbols(self, v: dict[int, str], _info):
         return {str(k): v for k, v in v.items()}
@@ -180,7 +228,7 @@ class SettingParams(BaseModel):
     class Config:
         validate_by_name = True  # allow dumping with field names
         populate_by_name = True
-        
+
     def updateConfig(self, new: "SettingParams"):
         self.gen = new.gen
         self.trend = new.trend
@@ -227,9 +275,7 @@ def wafer_bin_palette(map_data: dict, SBIN_Info: dict, sbin_colors: dict) -> dic
             palette[sbin] = color
             continue
         bin_pf = SBIN_Info.get(sbin, {}).get("BIN_PF", "")
-        palette[sbin] = (
-            "#00CC00" if bin_pf == "P" else ("#CC0000" if bin_pf == "F" else "#FE7B00")
-        )
+        palette[sbin] = "#00CC00" if bin_pf == "P" else ("#CC0000" if bin_pf == "F" else "#FE7B00")
     return palette
 
 
@@ -243,13 +289,17 @@ def setSettingDefaultColor(availableSites: list, SBIN_Info: dict, HBIN_Info: dic
     for site in availableSites:
         if site not in GlobalSetting.color.site_colors:
             GlobalSetting.color.site_colors[site] = rHEX()
-            
+
     # init bin color by bin info
-    for (binColorDict, bin_info) in [(GlobalSetting.color.sbin_colors, SBIN_Info),
-                                     (GlobalSetting.color.hbin_colors, HBIN_Info)]:
+    for binColorDict, bin_info in [
+        (GlobalSetting.color.sbin_colors, SBIN_Info),
+        (GlobalSetting.color.hbin_colors, HBIN_Info),
+    ]:
         for bin_num in bin_info.keys():
-            binType = bin_info[bin_num]["BIN_PF"]   # P, F or Unknown
-            defaultColor = "#00CC00" if binType == "P" else ("#CC0000" if binType == "F" else "#FE7B00")
+            binType = bin_info[bin_num]["BIN_PF"]  # P, F or Unknown
+            defaultColor = (
+                "#00CC00" if binType == "P" else ("#CC0000" if binType == "F" else "#FE7B00")
+            )
             if bin_num not in binColorDict:
                 binColorDict[bin_num] = defaultColor
 
@@ -257,7 +307,7 @@ def setSettingDefaultColor(availableSites: list, SBIN_Info: dict, HBIN_Info: dic
 def setSettingDefaultSymbol(num_files: int):
     """
     Update file symbols if multiple files loaded
-    """    
+    """
     for fid in range(num_files):
         if fid not in GlobalSetting.gen.file_symbols:
             GlobalSetting.gen.file_symbols[fid] = rSymbol()
@@ -271,7 +321,7 @@ def updateRecentFolder(filepath: str):
 def loadConfigFile():
     global GlobalSetting
     try:
-        # use built-in tomllib to read, pydantic doesn't 
+        # use built-in tomllib to read, pydantic doesn't
         # support tomlkit container class
         with open(sys.CONFIG_PATH, "rb") as f:
             data = tomllib.load(f)
@@ -279,8 +329,8 @@ def loadConfigFile():
     except (FileNotFoundError, TypeError, tomllib.TOMLDecodeError, ValueError):
         # any error occurs in config file reading, simply ignore
         pass
-    
-    
+
+
 def dumpConfigFile():
     # the config folder is not necessarily the one the logger created
     os.makedirs(os.path.dirname(sys.CONFIG_PATH), exist_ok=True)
@@ -289,15 +339,15 @@ def dumpConfigFile():
 
 def loadFonts():
     # scan fonts in the bundled and user-added font folders
-    fontFolders = sorted(set([
-        os.path.join(sys.resourceFolder, "fonts"),
-        os.path.join(sys.appDataFolder, "fonts")
-        ]))
+    fontFolders = sorted(
+        set([os.path.join(sys.resourceFolder, "fonts"), os.path.join(sys.appDataFolder, "fonts")])
+    )
     for fontFolder in fontFolders:
         if not os.path.isdir(fontFolder):
             continue
         for fn in os.listdir(fontFolder):
-            if not fn.endswith(".ttf"): continue
+            if not fn.endswith(".ttf"):
+                continue
             fontPath = os.path.join(fontFolder, fn)
             fontIdx = QtGui.QFontDatabase.addApplicationFont(fontPath)
             if fontIdx < 0:
@@ -305,9 +355,9 @@ def loadFonts():
 
 
 def getLoadedFontNames() -> list:
-    '''
+    """
     get top 100 font names from qt font db
-    '''
+    """
     names = set()
     for i in range(100):
         # get 100 fonts at most
@@ -319,17 +369,16 @@ def getLoadedFontNames() -> list:
     return sorted(names)
 
 
-isMac = platform.system() == 'Darwin'
+isMac = platform.system() == "Darwin"
 
 
 # icon related
 iconDict = {}
 
 
-convert2QIcon = lambda raw: \
-    QtGui.QIcon(
-        QtGui.QPixmap.fromImage(
-            QtGui.QImage.fromData(raw, format = 'SVG')))
+convert2QIcon = lambda raw: QtGui.QIcon(
+    QtGui.QPixmap.fromImage(QtGui.QImage.fromData(raw, format="SVG"))
+)
 
 
 def getIcon(name: str) -> QtGui.QIcon:
@@ -348,10 +397,10 @@ UNKN_DUT_COLOR = "#FE7B00"
 LOG_NAME = "STDF-Viewer"
 
 
-FILE_FILTER = '''All Supported Files (*.std* *.std*.gz *.std*.bz2 *.std*.zip);;
+FILE_FILTER = """All Supported Files (*.std* *.std*.gz *.std*.bz2 *.std*.zip);;
                 STDF (*.std *.stdf);;
                 Compressed STDF (*.std*.gz *.std*.bz2 *.std*.zip);;
-                All Files (*.*)'''
+                All Files (*.*)"""
 
 
 SIMPLE_PROBE = simple_probe()
@@ -360,7 +409,9 @@ DATALOG_QUERY = datalog_query()
 
 
 # check if a test item passed: bit7-6: 00 pass; 10 fail; x1 none, treated as pass; treat negative flag (indicate not tested) as pass
-isPass = lambda flag: True if flag < 0 or flag & 0b11000000 == 0 else (False if flag & 0b01000000 == 0 else True)
+isPass = lambda flag: (
+    True if flag < 0 or flag & 0b11000000 == 0 else (False if flag & 0b01000000 == 0 else True)
+)
 
 
 # simulate a Enum in python
@@ -374,96 +425,179 @@ class tab(IntEnum):
     Bin = 4
     Wafer = 5
     Correlate = 6
-    
+
 
 class REC(IntEnum):
-    '''Constants of STDF Test Records, single-sourced from Rust
-    (rust_stdf_helper.TestSubCode, i.e. the Test_Info SUB_CODE column).'''
+    """Constants of STDF Test Records, single-sourced from Rust
+    (rust_stdf_helper.TestSubCode, i.e. the Test_Info SUB_CODE column)."""
+
     PTR = int(TestSubCode.PTR)
     FTR = int(TestSubCode.FTR)
     MPR = int(TestSubCode.MPR)
-    
 
-record_name_dict = {
-    REC.PTR: "PTR",
-    REC.FTR: "FTR",
-    REC.MPR: "MPR"
-}
+
+record_name_dict = {REC.PTR: "PTR", REC.FTR: "FTR", REC.MPR: "MPR"}
 
 # unit prefixes
-unit_prefix = {15: "f",
-              12: "p",
-              9: "n",
-              6: "u",
-              3: "m",
-              2: "%",
-              0: "",
-              -3: "K",
-              -6: "M",
-              -9: "G",
-              -12: "T"}
+unit_prefix = {
+    15: "f",
+    12: "p",
+    9: "n",
+    6: "u",
+    3: "m",
+    2: "%",
+    0: "",
+    -3: "K",
+    -6: "M",
+    -9: "G",
+    -12: "T",
+}
 
 # MIR field name to Description Dict
-mirFieldNames = ["BYTE_ORD", "SETUP_T", "START_T", "FINISH_T", "STAT_NUM", 
-                 "MODE_COD", "RTST_COD", "PROT_COD", "BURN_TIM", "CMOD_COD", 
-                 "LOT_ID", "PART_TYP", "NODE_NAM", "TSTR_TYP", "JOB_NAM", 
-                 "JOB_REV", "SBLOT_ID", "OPER_NAM", "EXEC_TYP", "EXEC_VER", 
-                 "TEST_COD", "TST_TEMP", "USER_TXT", "AUX_FILE", "PKG_TYP", 
-                 "FAMLY_ID", "DATE_COD", "FACIL_ID", "FLOOR_ID", "PROC_ID", 
-                 "OPER_FRQ", "SPEC_NAM", "SPEC_VER", "FLOW_ID", "SETUP_ID", 
-                 "DSGN_REV", "ENG_ID", "ROM_COD", "SERL_NUM", "SUPR_NAM", 
-                 "DISP_COD", "USR_DESC", "EXC_DESC"]
+mirFieldNames = [
+    "BYTE_ORD",
+    "SETUP_T",
+    "START_T",
+    "FINISH_T",
+    "STAT_NUM",
+    "MODE_COD",
+    "RTST_COD",
+    "PROT_COD",
+    "BURN_TIM",
+    "CMOD_COD",
+    "LOT_ID",
+    "PART_TYP",
+    "NODE_NAM",
+    "TSTR_TYP",
+    "JOB_NAM",
+    "JOB_REV",
+    "SBLOT_ID",
+    "OPER_NAM",
+    "EXEC_TYP",
+    "EXEC_VER",
+    "TEST_COD",
+    "TST_TEMP",
+    "USER_TXT",
+    "AUX_FILE",
+    "PKG_TYP",
+    "FAMLY_ID",
+    "DATE_COD",
+    "FACIL_ID",
+    "FLOOR_ID",
+    "PROC_ID",
+    "OPER_FRQ",
+    "SPEC_NAM",
+    "SPEC_VER",
+    "FLOW_ID",
+    "SETUP_ID",
+    "DSGN_REV",
+    "ENG_ID",
+    "ROM_COD",
+    "SERL_NUM",
+    "SUPR_NAM",
+    "DISP_COD",
+    "USR_DESC",
+    "EXC_DESC",
+]
 
-mirDescriptions = ["Byte Order", "Setup Time", "Start Time", "Finish Time", 
-                   "Station Number", "Test Mode Code", "Retest Code", 
-                   "Protection Code", "Burn-in Time", "Command Mode Code", 
-                   "Lot ID", "Product ID", "Node Name", "Tester Type", 
-                   "Job Name", "Job Revision", "Sublot ID", "Operator ID", 
-                   "Tester Software Type", "Tester Software Version", 
-                   "Step ID", "Test Temperature", "User Text", 
-                   "Auxiliary File Name", "Package Type", "Family ID", 
-                   "Date Code", "Facility ID", "Floor ID", "Process ID", 
-                   "Operation Frequency", "Test Spec Name", "Test Spec Version", 
-                   "Flow ID", "Setup ID", "Design Revision", "Engineer Lot ID", 
-                   "ROM Code ID", "Serial Number", "Supervisor ID", 
-                   "Lot Disposition Code", "Lot Description From User", 
-                   "Lot Description From Exec"]
+mirDescriptions = [
+    "Byte Order",
+    "Setup Time",
+    "Start Time",
+    "Finish Time",
+    "Station Number",
+    "Test Mode Code",
+    "Retest Code",
+    "Protection Code",
+    "Burn-in Time",
+    "Command Mode Code",
+    "Lot ID",
+    "Product ID",
+    "Node Name",
+    "Tester Type",
+    "Job Name",
+    "Job Revision",
+    "Sublot ID",
+    "Operator ID",
+    "Tester Software Type",
+    "Tester Software Version",
+    "Step ID",
+    "Test Temperature",
+    "User Text",
+    "Auxiliary File Name",
+    "Package Type",
+    "Family ID",
+    "Date Code",
+    "Facility ID",
+    "Floor ID",
+    "Process ID",
+    "Operation Frequency",
+    "Test Spec Name",
+    "Test Spec Version",
+    "Flow ID",
+    "Setup ID",
+    "Design Revision",
+    "Engineer Lot ID",
+    "ROM Code ID",
+    "Serial Number",
+    "Supervisor ID",
+    "Lot Disposition Code",
+    "Lot Description From User",
+    "Lot Description From Exec",
+]
 
 mirDict = dict(zip(mirFieldNames, mirDescriptions))
 
-rHEX = lambda: "#"+"".join([choice('0123456789ABCDEF') for _ in range(6)])
+rHEX = lambda: "#" + "".join([choice("0123456789ABCDEF") for _ in range(6)])
 
 
 # check if a hex color string
 def isHexColor(color: str) -> bool:
-    '''Check if a given str is a valid hex color #RRGGBB[AA]'''
+    """Check if a given str is a valid hex color #RRGGBB[AA]"""
     color = color.lower()
     if color.startswith("#") and len(color) in [7, 9]:
-        hexNum = list(map(lambda num: f'{num:x}', range(16)))
+        hexNum = list(map(lambda num: f"{num:x}", range(16)))
         for letter in color[1:]:
-            if not letter in hexNum:
+            if letter not in hexNum:
                 return False
         return True
     else:
         return False
 
 
-symbolName = ['o', 's', 'd', '+', 't', 't1', 't2', 't3', 'p', 'h', 'star', 'x', 'arrow_up', 'arrow_right', 'arrow_down', 'arrow_left', 'crosshair']
-symbolChar = ['○', '▢', '◇', '+', '▽', '△', '▷', '◁', '⬠', '⬡', '☆', '⨯', '↑', '→', '↓', '←', '⊕']
+symbolName = [
+    "o",
+    "s",
+    "d",
+    "+",
+    "t",
+    "t1",
+    "t2",
+    "t3",
+    "p",
+    "h",
+    "star",
+    "x",
+    "arrow_up",
+    "arrow_right",
+    "arrow_down",
+    "arrow_left",
+    "crosshair",
+]
+symbolChar = ["○", "▢", "◇", "+", "▽", "△", "▷", "◁", "⬠", "⬡", "☆", "⨯", "↑", "→", "↓", "←", "⊕"]
 symbolChar2Name = dict(zip(symbolChar, symbolName))
 
 rSymbol = lambda: choice(symbolName)
 
+
 def isValidSymbol(s: str) -> bool:
-    '''check if `s` is in pyqtgraph symbol list'''
+    """check if `s` is in pyqtgraph symbol list"""
     return s in symbolName
 
 
 def getProperFontColor(background: QtGui.QColor) -> QtGui.QColor:
     # https://stackoverflow.com/questions/3942878/how-to-decide-font-color-in-white-or-black-depending-on-background-color
-    if (background.red()*0.2126 + 
-        background.green()*0.7152 + 
-        background.blue()*0.0722) > 140:
+    if (background.red() * 0.2126 + background.green() * 0.7152 + background.blue() * 0.0722) > 140:
         return QtGui.QColor("#000000")
     else:
         return QtGui.QColor("#FFFFFF")
@@ -474,43 +608,51 @@ def init_logger(appDataFolder):
     logger.setLevel(logging.WARNING)
     logFolder = os.path.join(appDataFolder, "logs")
     logPath = os.path.join(logFolder, f"STDF-Viewer-{datetime.date.today()}.log")
-    setattr(sys, "LOG_PATH", logFolder)   # save the log location globally
+    sys.LOG_PATH = logFolder  # save the log location globally
     os.makedirs(os.path.dirname(logPath), exist_ok=True)
     logFD = logging.FileHandler(logPath, mode="a+")
-    logFD.setFormatter(logging.Formatter('%(asctime)s : %(name)s : %(levelname)s : %(message)s'))
+    logFD.setFormatter(logging.Formatter("%(asctime)s : %(name)s : %(levelname)s : %(message)s"))
     logger.addHandler(logFD)
     # keep 5 logs only, delete old logs
-    allLogFiles = sorted([os.path.join(logFolder, f) 
-                        for f in os.listdir(logFolder) 
-                        if f.endswith('.log') and os.path.isfile(os.path.join(logFolder, f))])
-    _ = [os.remove(allLogFiles[i]) for i in range(len(allLogFiles)-5)] if len(allLogFiles) > 5 else []
+    allLogFiles = sorted(
+        [
+            os.path.join(logFolder, f)
+            for f in os.listdir(logFolder)
+            if f.endswith(".log") and os.path.isfile(os.path.join(logFolder, f))
+        ]
+    )
+    _ = (
+        [os.remove(allLogFiles[i]) for i in range(len(allLogFiles) - 5)]
+        if len(allLogFiles) > 5
+        else []
+    )
 
 
-def calc_cpk(L:float, H:float, data:np.ndarray) -> tuple:
-    '''return mean, sdev and Cpk of given data series, 
-    discarding np.nan values'''
+def calc_cpk(L: float, H: float, data: np.ndarray) -> tuple:
+    """return mean, sdev and Cpk of given data series,
+    discarding np.nan values"""
     if data.size == 0 or np.all(np.isnan(data)):
         return np.nan, np.nan, np.nan
-    
+
     sdev = np.nanstd(data)
     mean = np.nanmean(data)
-    
+
     if np.isnan(L) or np.isnan(H) or np.isinf(sdev):
         return mean, sdev, np.nan
-    
+
     T = H - L
     if sdev == 0:
         Cpk = np.inf
     else:
-        U = (H + L)/2
+        U = (H + L) / 2
         CP = T / (6 * sdev)
         # Ca = (mean - U) / (T/2)
-        Cpk = CP - abs(mean - U)/(3 * sdev)
+        Cpk = CP - abs(mean - U) / (3 * sdev)
     return mean, sdev, Cpk
 
 
 def deleteWidget(w2delete):
-    '''delete QWidget(s) and release its memory'''
+    """delete QWidget(s) and release its memory"""
     if isinstance(w2delete, QWidget):
         w2delete.setParent(None)
         w2delete.deleteLater()
@@ -520,54 +662,56 @@ def deleteWidget(w2delete):
 
 
 # stdf v4 flag description
-dutFlagBitInfo = {}        # description of dut flag
-testFlagBitInfo = {}       # description of test flag
-returnStateInfo = {}       # description of return state
+dutFlagBitInfo = {}  # description of dut flag
+testFlagBitInfo = {}  # description of test flag
+returnStateInfo = {}  # description of return state
 # wafer direction description
 direction_symbol = {}
-# this function takes a tr method, and it will be called 
+
+
+# this function takes a tr method, and it will be called
 # when STDF-Viewer is initializing
 def translate_const_dicts(tr):
-    '''retranslate bit info when language changes'''
+    """retranslate bit info when language changes"""
     global dutFlagBitInfo, testFlagBitInfo, returnStateInfo, direction_symbol
-    dutFlagBitInfo = \
-        {7: tr("Bit7: Bit reserved"),
-            6: tr("Bit6: Bit reserved"),
-            5: tr("Bit5: Bit reserved"),
-            4: tr("Bit4: No pass/fail indication, ignore Bit3"),
-            3: tr("Bit3: DUT failed"),
-            2: tr("Bit2: Abnormal end of testing"),
-            1: tr("Bit1: Wafer die is retested"),
-            0: tr("Bit0: DUT is retested")}
-    testFlagBitInfo = \
-        {7: tr("Bit7: Test failed"),
-            6: tr("Bit6: Test completed with no pass/fail indication"),
-            5: tr("Bit5: Test aborted"),
-            4: tr("Bit4: Test not executed"),
-            3: tr("Bit3: Timeout occurred"),
-            2: tr("Bit2: Test result is unreliable"),
-            1: tr("Bit1: The test was executed, but no dataloagged value was taken"),
-            0: tr("Bit0: Alarm detected during testing")}
-    returnStateInfo = \
-        {0x0: tr("RTN_STAT0: 0 or low"),
-            0x1: tr("RTN_STAT1: 1 or high"),
-            0x2: tr("RTN_STAT2: Midband"),
-            0x3: tr("RTN_STAT3: Glitch"),
-            0x4: tr("RTN_STAT4: Undetermined"),
-            0x5: tr("RTN_STAT5: Failed low"),
-            0x6: tr("RTN_STAT6: Failed high"),
-            0x7: tr("RTN_STAT7: Failed midband"),
-            0x8: tr("RTN_STAT8: Failed with a glitch"),
-            0x9: tr("RTN_STAT9: Open"),
-            0xA: tr("RTN_STAT10: Short")}
-    direction_symbol = {"U": tr("Up"), 
-                        "D": tr("Down"), 
-                        "L": tr("Left"), 
-                        "R": tr("Right")}
+    dutFlagBitInfo = {
+        7: tr("Bit7: Bit reserved"),
+        6: tr("Bit6: Bit reserved"),
+        5: tr("Bit5: Bit reserved"),
+        4: tr("Bit4: No pass/fail indication, ignore Bit3"),
+        3: tr("Bit3: DUT failed"),
+        2: tr("Bit2: Abnormal end of testing"),
+        1: tr("Bit1: Wafer die is retested"),
+        0: tr("Bit0: DUT is retested"),
+    }
+    testFlagBitInfo = {
+        7: tr("Bit7: Test failed"),
+        6: tr("Bit6: Test completed with no pass/fail indication"),
+        5: tr("Bit5: Test aborted"),
+        4: tr("Bit4: Test not executed"),
+        3: tr("Bit3: Timeout occurred"),
+        2: tr("Bit2: Test result is unreliable"),
+        1: tr("Bit1: The test was executed, but no dataloagged value was taken"),
+        0: tr("Bit0: Alarm detected during testing"),
+    }
+    returnStateInfo = {
+        0x0: tr("RTN_STAT0: 0 or low"),
+        0x1: tr("RTN_STAT1: 1 or high"),
+        0x2: tr("RTN_STAT2: Midband"),
+        0x3: tr("RTN_STAT3: Glitch"),
+        0x4: tr("RTN_STAT4: Undetermined"),
+        0x5: tr("RTN_STAT5: Failed low"),
+        0x6: tr("RTN_STAT6: Failed high"),
+        0x7: tr("RTN_STAT7: Failed midband"),
+        0x8: tr("RTN_STAT8: Failed with a glitch"),
+        0x9: tr("RTN_STAT9: Open"),
+        0xA: tr("RTN_STAT10: Short"),
+    }
+    direction_symbol = {"U": tr("Up"), "D": tr("Down"), "L": tr("Left"), "R": tr("Right")}
 
 
 def dut_flag_parser(flagHexString: str) -> str:
-    '''return detailed description of a DUT flag'''
+    """return detailed description of a DUT flag"""
     try:
         flag = int(flagHexString, 16)
         flagString = f"{flag:>08b}"
@@ -576,16 +720,16 @@ def dut_flag_parser(flagHexString: str) -> str:
             if bit == "1":
                 infoList.append(dutFlagBitInfo[pos])
         return "\n".join(reversed(infoList))
-    
+
     except ValueError:
         return "Unknown"
 
 
 def test_flag_parser(flag: int) -> str:
-    '''return detailed description of a test flag'''
+    """return detailed description of a test flag"""
     # treat negative flag (indicate not tested) as pass
     flag = 0 if flag < 0 else flag
-    
+
     flagString = f"{flag:>08b}"
     infoList = []
     for pos, bit in enumerate(reversed(flagString)):
@@ -595,7 +739,7 @@ def test_flag_parser(flag: int) -> str:
 
 
 def return_state_parser(RTN_STAT: int) -> str:
-    '''convert description of the given return state'''
+    """convert description of the given return state"""
     if RTN_STAT >= 0 and RTN_STAT <= 0xA:
         return returnStateInfo[RTN_STAT]
     else:
@@ -609,8 +753,7 @@ def wafer_direction_name(symbol: str) -> str:
 
 def joinFileGroup(items: list) -> str:
     # the File Info cells of a file group: one name, or "#1 → a\n#2 → b"
-    return "\n".join(items if len(items) < 2
-                     else (f"#{i+1} → {e}" for i, e in enumerate(items)))
+    return "\n".join(items if len(items) < 2 else (f"#{i + 1} → {e}" for i, e in enumerate(items)))
 
 
 def hasDisplayValue(value) -> bool:
@@ -625,7 +768,7 @@ def formatFileGroupValues(values: list, groupSize: int) -> str:
 
     Collapse to a single value only when every subfile of the group carries the same
     one; otherwise keep the source index of each value.
-    
+
     Blank string is quoted so empty value stays visible.
     """
     values = sorted((index, value) for index, value in values if value is not None)
@@ -636,8 +779,9 @@ def formatFileGroupValues(values: list, groupSize: int) -> str:
         # quote an empty or whitespace-only value
         return f'"{value}"' if isinstance(value, str) and not value.strip() else str(value)
 
-    if ({index for index, _ in values} == set(range(groupSize))
-            and len({value for _, value in values}) == 1):
+    if {index for index, _ in values} == set(range(groupSize)) and len(
+        {value for _, value in values}
+    ) == 1:
         return display(values[0][1])
     return "\n".join(f"#{index + 1} → {display(value)}" for index, value in values)
 
@@ -654,77 +798,109 @@ def formatFileGroupCompositeValues(valueGroups: list, groupSize: int, formatFunc
 
     # list of dict, whose key: subfile index, value: component element.
     # dict order = element order = `formatFunc` args order.
-    valuesByField = [{index: value for index, value in group if hasDisplayValue(value)}
-                     for group in valueGroups]
+    valuesByField = [
+        {index: value for index, value in group if hasDisplayValue(value)} for group in valueGroups
+    ]
     # common subfile across all dicts, if certain subfile index is missing in any dict,
     # that subfile is considered missing for that group.
     sharedIndices = set.intersection(*(set(values) for values in valuesByField))
     # format composite value using given function for all subfile indices in `sharedIndices`
-    composites = [(index, formatFunc(*(values[index] for values in valuesByField)))
-                  for index in sorted(sharedIndices)]
+    composites = [
+        (index, formatFunc(*(values[index] for values in valuesByField)))
+        for index in sorted(sharedIndices)
+    ]
     return formatFileGroupValues(composites, groupSize)
 
 
 # List of wafer fields that are formatted via a function, each entry is a tuple of:
-# 
+#
 # (row label, rendered field, component fields, unit field, formatter)
 #
 # All component fields must exist for the row, otherwise it is skipped.
 WAFER_INFO_FIELDS = (
-    ("Wafer Size: ", "WAFR_SIZ_UNIT", ("WAFR_SIZ",), "WF_UNITS",
-     lambda size, unit: f"{size} {unit}"),
-    ("Wafer Die Width Height: ", "DIE_SIZE", ("DIE_WID", "DIE_HT"), "WF_UNITS",
-     lambda width, height, unit: f"{width} {unit} × {height} {unit}"),
-    ("Wafer Center: ", "CENTER_XY", ("CENTER_X", "CENTER_Y"), None,
-     lambda x, y: f"({x}, {y})"),
-    ("Wafer Flat Direction: ", "WF_FLAT", ("WF_FLAT",), None,
-     wafer_direction_name),
-    ("Wafer XY Direction: ", "POS_XY", ("POS_X", "POS_Y"), None,
-     lambda x, y: f"({wafer_direction_name(x)}, {wafer_direction_name(y)})"),
+    (
+        "Wafer Size: ",
+        "WAFR_SIZ_UNIT",
+        ("WAFR_SIZ",),
+        "WF_UNITS",
+        lambda size, unit: f"{size} {unit}",
+    ),
+    (
+        "Wafer Die Width Height: ",
+        "DIE_SIZE",
+        ("DIE_WID", "DIE_HT"),
+        "WF_UNITS",
+        lambda width, height, unit: f"{width} {unit} × {height} {unit}",
+    ),
+    ("Wafer Center: ", "CENTER_XY", ("CENTER_X", "CENTER_Y"), None, lambda x, y: f"({x}, {y})"),
+    ("Wafer Flat Direction: ", "WF_FLAT", ("WF_FLAT",), None, wafer_direction_name),
+    (
+        "Wafer XY Direction: ",
+        "POS_XY",
+        ("POS_X", "POS_Y"),
+        None,
+        lambda x, y: f"({wafer_direction_name(x)}, {wafer_direction_name(y)})",
+    ),
 )
 
 
-def buildFileMetaData(file_names: list, file_paths: list, file_sizes: list,
-                      dutCntDict: dict, InfoDict: dict,
-                      containsWafer: bool = False, waferCount: tuple = (),
-                      plainValues: bool = False) -> list:
-    '''Rows of the File Info table'''
+def buildFileMetaData(
+    file_names: list,
+    file_paths: list,
+    file_sizes: list,
+    dutCntDict: dict,
+    InfoDict: dict,
+    containsWafer: bool = False,
+    waferCount: tuple = (),
+    plainValues: bool = False,
+) -> list:
+    """Rows of the File Info table"""
     # plainValues keeps the values as given, for the entries still loading
-    fmt = (lambda p, _: p) if plainValues else \
-          (lambda p, f: f"{100*p/(p+f) :.2f}%" if (p+f)!=0 else "?")
+    fmt = (
+        (lambda p, _: p)
+        if plainValues
+        else (lambda p, f: f"{100 * p / (p + f):.2f}%" if (p + f) != 0 else "?")
+    )
     info = dict(InfoDict)
     metaDataList = []
     # some basic os info
-    metaDataList.append(["File Name: ", *file_names ])
-    metaDataList.append(["Directory Path: ", *(os.path.dirname(p) for p in file_paths) ])
-    metaDataList.append(["File Size: ", *file_sizes ])
+    metaDataList.append(["File Name: ", *file_names])
+    metaDataList.append(["Directory Path: ", *(os.path.dirname(p) for p in file_paths)])
+    metaDataList.append(["File Size: ", *file_sizes])
     # dut summary
-    metaDataList.append(["Yield: ", *[fmt(p, f) for (p, f) in zip(dutCntDict["Pass"], dutCntDict["Failed"])] ])
-    metaDataList.append(["DUTs Tested: ", *[str(n) for n in dutCntDict["Total"]] ])
-    metaDataList.append(["DUTs Passed: ", *[str(n) for n in dutCntDict["Pass"]] ])
-    metaDataList.append(["DUTs Failed: ", *[str(n) for n in dutCntDict["Failed"]] ])
-    metaDataList.append(["DUTs Superseded: ", *[str(n) for n in dutCntDict["Superseded"]] ])
-    metaDataList.append(["DUTs Unknown: ", *[str(n) for n in dutCntDict["Unknown"]] ])
+    metaDataList.append(
+        ["Yield: ", *[fmt(p, f) for (p, f) in zip(dutCntDict["Pass"], dutCntDict["Failed"])]]
+    )
+    metaDataList.append(["DUTs Tested: ", *[str(n) for n in dutCntDict["Total"]]])
+    metaDataList.append(["DUTs Passed: ", *[str(n) for n in dutCntDict["Pass"]]])
+    metaDataList.append(["DUTs Failed: ", *[str(n) for n in dutCntDict["Failed"]]])
+    metaDataList.append(["DUTs Superseded: ", *[str(n) for n in dutCntDict["Superseded"]]])
+    metaDataList.append(["DUTs Unknown: ", *[str(n) for n in dutCntDict["Unknown"]]])
     # fork(falbany): issue #210 — DUTs hidden by the result filter or the
     # manual exclusion set (absent in the SQL baseline, which has no filter)
-    metaDataList.append(["DUTs Excluded: ", *[str(n) for n in dutCntDict.get("Excluded", [0] * len(dutCntDict["Total"]))] ])
+    metaDataList.append(
+        [
+            "DUTs Excluded: ",
+            *[str(n) for n in dutCntDict.get("Excluded", [0] * len(dutCntDict["Total"]))],
+        ]
+    )
     # MIR Record data
     for fn in mirFieldNames:
         value: tuple = info.pop(fn, ())
-        if value == (): 
+        if value == ():
             # skip non-existed MIR fields
             continue
-        metaDataList.append([f"{mirDict[fn]}: ", *value ])
+        metaDataList.append([f"{mirDict[fn]}: ", *value])
     wafer_fields = {name: info.pop(name, ()) for _, name, *_ in WAFER_INFO_FIELDS}
     if containsWafer:
-        metaDataList.append(["Wafers Tested: ", *list(map(str, waferCount)) ])
+        metaDataList.append(["Wafers Tested: ", *list(map(str, waferCount))])
     # display rendered wafer info even if no WIR detected (containsWafer == False).
     for label, name, *_ in WAFER_INFO_FIELDS:
         if any(map(hasDisplayValue, wafer_fields[name])):
-            metaDataList.append([label, *wafer_fields[name] ])
+            metaDataList.append([label, *wafer_fields[name]])
     # append other info: ATR, RDR, SDRs, sort names for better display
     for propertyName in sorted(info.keys()):
-        metaDataList.append([f"{propertyName}: ", *info[propertyName] ])
+        metaDataList.append([f"{propertyName}: ", *info[propertyName]])
 
     return metaDataList
 
@@ -736,23 +912,23 @@ MERGED_WAFER_INDEX = -2
 MERGED_LABEL_SUFFIX = " (Merged)"
 
 
-@lru_cache(maxsize=None)
+@cache
 def parseTestString(test_name_string: str, isWaferName: bool = False) -> tuple:
-    '''
-    Parse string from 
+    """
+    Parse string from
         `TestSelection` UI into (test num, pmr index, test name)
         `WaferSelection` UI into (wafer index, file id, wafer name)
-    
+
     Pure string parsing, so the result is memoized: the same items are parsed
     again on every selection change and once per row during a fail-marker run.
-    '''
+    """
     if isWaferName:
         # split up to 2 elements
         tmpList = test_name_string.split("\t", 1)
         waferIndex = -1
         fid = -1
         wafer_name = tmpList[-1]
-        
+
         if tmpList[0] == "-":
             # stacked wafer, use default value
             pass
@@ -765,9 +941,9 @@ def parseTestString(test_name_string: str, isWaferName: bool = False) -> tuple:
             fileStr, waferindStr = tmpList[0].split("-")
             waferIndex = int(waferindStr.strip("#"))
             fid = int(fileStr.strip("File"))
-            
+
         return (waferIndex, fid, wafer_name)
-    
+
     else:
         # split up to 3 elements
         tmpList = test_name_string.split("\t", 2)
@@ -775,7 +951,7 @@ def parseTestString(test_name_string: str, isWaferName: bool = False) -> tuple:
         # set default PMR index to 0
         pmr = 0
         test_name = tmpList[-1]
-        
+
         if len(tmpList) > 2:
             # a possible MPR test, e.g. [test num, #PMR, test name]
             # try to conver to int
@@ -785,7 +961,7 @@ def parseTestString(test_name_string: str, isWaferName: bool = False) -> tuple:
                 # if failed, means the orignal test name
                 # has the pattern of "#%s\t%s"
                 test_name = f"{tmpList[1]}\t{test_name}"
-                
+
         return (test_num, pmr, test_name)
 
 
@@ -835,52 +1011,43 @@ def waferListWithMerged(completeWaferList: list[str], checkedFiles: set[int]) ->
     return kept
 
 
-def openOrRevealFileInOS(filepath: str, openf = True):
+def openOrRevealFileInOS(filepath: str, openf=True):
     # https://stackoverflow.com/a/435669
     filepath = os.path.normpath(filepath)
     if not os.path.exists(filepath):
         return
 
     flags = 0
-    if platform.system() == 'Darwin':       # macOS
-        args = (
-            ('open', filepath) if openf else 
-            ('open', '-R', filepath)
-            )
-        
-    elif platform.system() == 'Windows':    # Windows
-        args = (
-            f'cmd /c start "" "{filepath}"' if openf else 
-            f'explorer /select,"{filepath}"'
-            )
+    if platform.system() == "Darwin":  # macOS
+        args = ("open", filepath) if openf else ("open", "-R", filepath)
+
+    elif platform.system() == "Windows":  # Windows
+        args = f'cmd /c start "" "{filepath}"' if openf else f'explorer /select,"{filepath}"'
         flags = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS
-        
-    else:                                   # linux variants
-        args = (
-            ('xdg-open', filepath) if openf else 
-            ('xdg-open', os.path.dirname(filepath))
-            )
-        
-    subprocess.call(args, creationflags = flags)    # nosec
+
+    else:  # linux variants
+        args = ("xdg-open", filepath) if openf else ("xdg-open", os.path.dirname(filepath))
+
+    subprocess.call(args, creationflags=flags)  # nosec
 
 
 def get_file_size(p: str) -> str:
     try:
-        return "%.2f MB"%(os.stat(p).st_size / 2**20)
+        return "%.2f MB" % (os.stat(p).st_size / 2**20)
     except Exception:
         return "?? MB"
 
 
 class GeneralWorker(QObject):
     finished = Signal()
-    
+
     def __init__(self, jobFunc, jobArgs: tuple, jobName: str, messageSignal=None):
         super().__init__()
         self.job = jobFunc
         self.jobArgs = jobArgs
         self.name = jobName
         self.msgSignal = messageSignal
-        
+
     def run(self):
         if self.msgSignal:
             self.msgSignal.emit(f"{self.name} started", False, False, False)
@@ -903,15 +1070,15 @@ def runInQThread(jobFunc, args: tuple, jobName: str, messageSignal):
     # let caller hold reference to prevent
     # being garbage collected
     return (worker, thread)
-    
+
 
 def get_png_size(image: io.BytesIO):
-    '''http://coreygoldberg.blogspot.com/2013/01/python-verify-png-file-and-get-image.html '''
+    """http://coreygoldberg.blogspot.com/2013/01/python-verify-png-file-and-get-image.html"""
     image.seek(0)
     data = image.read(24)
-    image.seek(0, 2)    # restore position
-    
-    if data[:8] == b'\211PNG\r\n\032\n'and (data[12:16] == b'IHDR'):
+    image.seek(0, 2)  # restore position
+
+    if data[:8] == b"\211PNG\r\n\032\n" and (data[12:16] == b"IHDR"):
         # is png
         width = int.from_bytes(data[16:20], byteorder="big")
         height = int.from_bytes(data[20:24], byteorder="big")
@@ -949,10 +1116,10 @@ def pyqtGraphPlot2Bytes(chart) -> io.BytesIO:
         buf.open(QtCore.QIODevice.OpenModeFlag.WriteOnly)
         img.save(buf, "PNG")
         return io.BytesIO(ba.data())
-            
+
     elif isinstance(chart, list) and len(chart) > 0:
         return pyqtGraphPlot2Bytes(chart[0])
-    
+
     return None
 
 
@@ -962,15 +1129,15 @@ def showCompleteMessage(transFunc, outPath: str, title=None, infoText=None, icon
         msgbox.setText(transFunc(title))
     else:
         msgbox.setText(transFunc("Completed"))
-    
+
     if infoText:
         msgbox.setInformativeText(transFunc(infoText))
     else:
         msgbox.setInformativeText(transFunc("File is saved in %s") % outPath)
-    
+
     if icon:
         msgbox.setIcon(icon)
-    
+
     revealBtn = msgbox.addButton(transFunc(" Reveal in folder "), QMessageBox.ButtonRole.ApplyRole)
     openBtn = msgbox.addButton(transFunc("Open..."), QMessageBox.ButtonRole.ActionRole)
     okBtn = msgbox.addButton(transFunc("OK"), QMessageBox.ButtonRole.YesRole)
@@ -982,24 +1149,62 @@ def showCompleteMessage(transFunc, outPath: str, title=None, infoText=None, icon
         openOrRevealFileInOS(outPath, True)
 
 
-__all__ = ["SettingParams", "tab", "REC", "symbolName", "symbolChar", "symbolChar2Name", 
-           
-           "getSetting", "updateRecentFolder",
-           "setSettingDefaultColor", "setSettingDefaultSymbol", "loadConfigFile", "dumpConfigFile",
-           "wafer_bin_palette",
-           
-           "WHITE_COLOR", "FAIL_DUT_COLOR", "OVRD_DUT_COLOR", "UNKN_DUT_COLOR", 
-           "LOG_NAME", "FILE_FILTER", "SIMPLE_PROBE", "DUT_SUMMARY_QUERY", "DATALOG_QUERY",
-           "mirFieldNames", "mirDict", "isMac", 
-           
-           "parseTestString", "waferListWithMerged", "MERGED_WAFER_INDEX", "MERGED_LABEL_SUFFIX",
-           "isHexColor", "getProperFontColor", "init_logger", "runInQThread",
-           "loadFonts", "getLoadedFontNames", "rSymbol", "getIcon", "get_png_size", 
-           "calc_cpk", "deleteWidget", "isPass", "isValidSymbol", "pyqtGraphPlot2Bytes", 
-           "showCompleteMessage", "rHEX", "get_file_size", 
-           
-           "translate_const_dicts", "dut_flag_parser", "test_flag_parser", "return_state_parser", 
-           "wafer_direction_name", "buildFileMetaData", "joinFileGroup",
-           "hasDisplayValue", "formatFileGroupValues", "formatFileGroupCompositeValues",
-           "WAFER_INFO_FIELDS"
-           ]
+__all__ = [
+    "SettingParams",
+    "tab",
+    "REC",
+    "symbolName",
+    "symbolChar",
+    "symbolChar2Name",
+    "getSetting",
+    "updateRecentFolder",
+    "setSettingDefaultColor",
+    "setSettingDefaultSymbol",
+    "loadConfigFile",
+    "dumpConfigFile",
+    "wafer_bin_palette",
+    "WHITE_COLOR",
+    "FAIL_DUT_COLOR",
+    "OVRD_DUT_COLOR",
+    "UNKN_DUT_COLOR",
+    "LOG_NAME",
+    "FILE_FILTER",
+    "SIMPLE_PROBE",
+    "DUT_SUMMARY_QUERY",
+    "DATALOG_QUERY",
+    "mirFieldNames",
+    "mirDict",
+    "isMac",
+    "parseTestString",
+    "waferListWithMerged",
+    "MERGED_WAFER_INDEX",
+    "MERGED_LABEL_SUFFIX",
+    "isHexColor",
+    "getProperFontColor",
+    "init_logger",
+    "runInQThread",
+    "loadFonts",
+    "getLoadedFontNames",
+    "rSymbol",
+    "getIcon",
+    "get_png_size",
+    "calc_cpk",
+    "deleteWidget",
+    "isPass",
+    "isValidSymbol",
+    "pyqtGraphPlot2Bytes",
+    "showCompleteMessage",
+    "rHEX",
+    "get_file_size",
+    "translate_const_dicts",
+    "dut_flag_parser",
+    "test_flag_parser",
+    "return_state_parser",
+    "wafer_direction_name",
+    "buildFileMetaData",
+    "joinFileGroup",
+    "hasDisplayValue",
+    "formatFileGroupValues",
+    "formatFileGroupCompositeValues",
+    "WAFER_INFO_FIELDS",
+]

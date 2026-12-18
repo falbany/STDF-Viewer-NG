@@ -211,23 +211,31 @@ APP_QSS = (
     "QSlider::handle:horizontal:hover { background: palette(midlight);"
     " border-color: palette(highlight); }"
     "QSplitter::handle { background: transparent; }"
-    "QSplitter::handle:hover { background: palette(highlight); }"
-    + TOOLBOX_TAB_QSS
-    + SCROLLBAR_QSS
+    "QSplitter::handle:hover { background: palette(highlight); }" + TOOLBOX_TAB_QSS + SCROLLBAR_QSS
 )
 
 # Appended to the generated MainWindow root stylesheet (which overrides the
 # app stylesheet for scrollbars and list rows on its subtree).
-MAIN_WINDOW_QSS = (
-    "QListView::item { height: 24px; }"
-    + SCROLLBAR_QSS
-)
+MAIN_WINDOW_QSS = "QListView::item { height: 24px; }" + SCROLLBAR_QSS
 
 
 def _build_palette(
     *,
-    window, base, alternate_base, button, text, disabled, placeholder,
-    mid, midlight, dark, light, shadow, link, tooltip_base, tooltip_text,
+    window,
+    base,
+    alternate_base,
+    button,
+    text,
+    disabled,
+    placeholder,
+    mid,
+    midlight,
+    dark,
+    light,
+    shadow,
+    link,
+    tooltip_base,
+    tooltip_text,
 ) -> QtGui.QPalette:
     palette = QtGui.QPalette()
     palette.setColor(QtGui.QPalette.Window, QtGui.QColor(window))
@@ -241,8 +249,7 @@ def _build_palette(
     palette.setColor(QtGui.QPalette.Dark, QtGui.QColor(dark))
     palette.setColor(QtGui.QPalette.Light, QtGui.QColor(light))
     palette.setColor(QtGui.QPalette.Shadow, QtGui.QColor(shadow))
-    for role in (QtGui.QPalette.WindowText, QtGui.QPalette.Text,
-                 QtGui.QPalette.ButtonText):
+    for role in (QtGui.QPalette.WindowText, QtGui.QPalette.Text, QtGui.QPalette.ButtonText):
         palette.setColor(role, QtGui.QColor(text))
         # PyQt5's 3-arg overload is setColor(ColorGroup, ColorRole, color)
         palette.setColor(QtGui.QPalette.Disabled, role, QtGui.QColor(disabled))
@@ -376,7 +383,9 @@ def _windows_mode() -> str:
 def _macos_mode() -> str:
     result = subprocess.run(
         ["defaults", "read", "-g", "AppleInterfaceStyle"],
-        capture_output=True, text=True, timeout=5,
+        capture_output=True,
+        text=True,
+        timeout=5,
     )
     if result.returncode == 0 and "Dark" in result.stdout:
         return "Dark"
@@ -386,7 +395,9 @@ def _macos_mode() -> str:
 def _linux_mode() -> str:
     result = subprocess.run(
         ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
-        capture_output=True, text=True, timeout=5,
+        capture_output=True,
+        text=True,
+        timeout=5,
     )
     if result.returncode == 0 and "prefer-dark" in result.stdout:
         return "Dark"

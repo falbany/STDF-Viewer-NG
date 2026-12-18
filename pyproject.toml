@@ -53,7 +53,7 @@ testpaths = ["tests"]
 # Ruff — scoped to deps/exporter (fork-owned files only)
 # ============================================
 [tool.ruff]
-include = ["deps/exporter/**/*.py", "deps/ui/**/*.py"]
+include = ["deps/exporter/**/*.py", "deps/ui/**/*.py", "deps/**/*.py"]
 target-version = "py313"
 line-length = 100
 

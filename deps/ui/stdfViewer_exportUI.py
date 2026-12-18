@@ -1,4 +1,3 @@
-
 #
 # Created by: PyQt5 UI code generator 5.15.4
 #

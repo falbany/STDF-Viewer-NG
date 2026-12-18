@@ -46,7 +46,7 @@ jobs:
         run: uv run pytest --cov=deps/exporter --cov-report=term --cov-fail-under=95
 
       - name: Ruff lint check
-        run: uv run ruff check deps/exporter
+        run: uv run ruff check deps/exporter deps/ui
 
       - name: Pylint (score >= 10.0)
         run: uv run pylint deps/exporter --fail-under=10.0

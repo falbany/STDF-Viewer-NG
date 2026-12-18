@@ -78,7 +78,9 @@ class DutRecord:
     stdf_superseded: bool
     raw_status: str = "Unknown"  # "Pass" | "Failed" | "Unknown" (decoded from PRR.PART_FLG)
     aborted: bool = False  # PRR.PART_FLG bit 2: abnormal end of testing
-    temperature: float | None = None  # resolved °C (issue #30): Part-ID tag wins, file TST_TEMP fallback
+    temperature: float | None = (
+        None  # resolved °C (issue #30): Part-ID tag wins, file TST_TEMP fallback
+    )
 
 
 def normalize_stdf_timestamp(value: str | None) -> str:
@@ -232,7 +234,9 @@ def parse_dut_record(
     raw_wafer_id = info[8] if len(info) > 8 else None
     wafer_id = str(raw_wafer_id) if raw_wafer_id else None
     x, y = _parse_xy(info[9] if len(info) > 9 else None)
-    status, stdf_superseded, raw_status, aborted = _parse_status(info[10] if len(info) > 10 else None)
+    status, stdf_superseded, raw_status, aborted = _parse_status(
+        info[10] if len(info) > 10 else None
+    )
     return DutRecord(
         fid=int(fid),
         dut_index=int(dut_index),
@@ -275,7 +279,7 @@ def build_dut_records(
     wafer_index_map: Mapping[tuple[int, int], int] | None = None,
     wafer_info_dict: Mapping[tuple[int, int], Mapping[str, Any]] | None = None,
     file_temperatures: Mapping[int, float | None] | None = None,
-    part_id_pattern: "re.Pattern | None" = None,
+    part_id_pattern: re.Pattern | None = None,
 ) -> dict[int, list[DutRecord]]:
     """Convert `{fid: {dutIndex: full_info_seq}}` into sorted `{fid: [DutRecord]}`.
 
@@ -406,9 +410,7 @@ def compute_result_exclusions(
             if exclude_aborted and (rec.aborted or status == "Unknown"):
                 excluded.setdefault(fid, set()).add(rec.dut_index)
                 continue
-            if mode == ResultMode.PASS_ONLY and status != "Pass":
-                excluded.setdefault(fid, set()).add(rec.dut_index)
-            elif mode == ResultMode.FAIL_ONLY and status != "Failed":
+            if mode == ResultMode.PASS_ONLY and status != "Pass" or mode == ResultMode.FAIL_ONLY and status != "Failed":
                 excluded.setdefault(fid, set()).add(rec.dut_index)
     return excluded
 
@@ -478,9 +480,8 @@ def compute_dut_counts(
     for fid in range(num_files):
         for rec in records_by_fid.get(fid, ()):
             total[fid] += 1
-            if (
-                rec.dut_index in res_dropped.get(fid, ())
-                or rec.dut_index in man_dropped.get(fid, ())
+            if rec.dut_index in res_dropped.get(fid, ()) or rec.dut_index in man_dropped.get(
+                fid, ()
             ):
                 # hidden by the issue #210 filters, not by the supersede policy
                 excluded[fid] += 1
@@ -539,9 +540,8 @@ def compute_dut_counts_on_conditions(
                 continue
             if wafer_index not in (-1, rec.wafer_index):
                 continue
-            if (
-                rec.dut_index in res_dropped.get(cur_fid, ())
-                or rec.dut_index in man_dropped.get(cur_fid, ())
+            if rec.dut_index in res_dropped.get(cur_fid, ()) or rec.dut_index in man_dropped.get(
+                cur_fid, ()
             ):
                 # hidden by the issue #210 filters, not by the supersede policy
                 excluded += 1
@@ -617,10 +617,7 @@ def compute_wafer_coords(
         xs.append(rec.x)
         ys.append(rec.y)
 
-    return {
-        sbin: {"x": np.array(xs), "y": np.array(ys)}
-        for sbin, (xs, ys) in grouped.items()
-    }
+    return {sbin: {"x": np.array(xs), "y": np.array(ys)} for sbin, (xs, ys) in grouped.items()}
 
 
 def compute_stacked_wafer(
@@ -661,7 +658,4 @@ def compute_stacked_wafer(
         xs.append(x)
         ys.append(y)
 
-    return {
-        count: {"x": np.array(xs), "y": np.array(ys)}
-        for count, (xs, ys) in grouped.items()
-    }
+    return {count: {"x": np.array(xs), "y": np.array(ys)} for count, (xs, ys) in grouped.items()}

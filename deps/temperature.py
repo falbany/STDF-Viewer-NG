@@ -122,7 +122,9 @@ def parse_temperature(part_id: str | None, pattern: re.Pattern | None = None) ->
         last = match
     if last is None or _CUSTOM_REQUIRED_GROUP not in regex.groupindex:
         return None
-    return _to_celsius(float(last.group(_CUSTOM_REQUIRED_GROUP)), last.groupdict().get(_CUSTOM_OPTIONAL_GROUP))
+    return _to_celsius(
+        float(last.group(_CUSTOM_REQUIRED_GROUP)), last.groupdict().get(_CUSTOM_OPTIONAL_GROUP)
+    )
 
 
 def parse_temperature_text(value) -> float | None:
