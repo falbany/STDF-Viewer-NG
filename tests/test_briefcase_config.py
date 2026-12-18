@@ -5,6 +5,7 @@ comments next to ``[tool.briefcase]`` in pyproject.toml.
 """
 
 import importlib.util
+import re
 import runpy
 import sys
 import tomllib
@@ -123,7 +124,8 @@ class TestPlatforms:
         found = [name + suffix for name in names for suffix in ("", ".md", ".rst", ".txt") if (ROOT / (name + suffix)).is_file()]
         assert found == ["CHANGELOG.md"]
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        assert text.startswith("# Changelog") and "## [Unreleased]" in text
+        assert text.startswith("# Changelog")
+        assert re.search(r"^## \[\d+\.\d+\.\d+\] - \d{4}-\d{2}-\d{2}$", text, re.MULTILINE)
 
 
 class TestIcons:
