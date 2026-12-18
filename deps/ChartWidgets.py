@@ -40,6 +40,11 @@ from deps.temperature import (  # fork(falbany): issue #30 — shared grammar
     format_temperature_group,
     temperature_sort_key,
 )
+from deps.theme import (  # fork(falbany): issue #52 — interaction/chart tokens
+    CHART_PENS,
+    PICK_HIGHLIGHT,
+    PICK_SELECTION,
+)
 
 
 def _panelSortKey(key):
@@ -676,8 +681,8 @@ class TrendViewBox(StdfViewrViewBox):
         super().__init__(*args, **kargs)
         # add scatter item for displaying
         # highlighted and selected points in pick mode
-        self.hlpoints = pg.ScatterPlotItem(brush="#111111", size=10, name="_highlight")
-        self.slpoints = pg.ScatterPlotItem(brush="#CC0000", size=10, name="_selection")
+        self.hlpoints = pg.ScatterPlotItem(brush=PICK_HIGHLIGHT, size=10, name="_highlight")
+        self.slpoints = pg.ScatterPlotItem(brush=PICK_SELECTION, size=10, name="_selection")
         # set z value for them stay at the top
         self.hlpoints.setZValue(1000)
         self.slpoints.setZValue(999)
@@ -836,10 +841,10 @@ class RectItem(pg.GraphicsObject):
 class SVBarViewBox(StdfViewrViewBox):
     def __init__(self, *args, **kargs):
         super().__init__(*args, **kargs)
-        self.hlbars = RectItem(pen="#111111",
-                               brush="#111111",
+        self.hlbars = RectItem(pen=PICK_HIGHLIGHT,
+                               brush=PICK_HIGHLIGHT,
                                name="_highlight")
-        self.slbars = RectItem(pen={"color": "#CC0000", 
+        self.slbars = RectItem(pen={"color": PICK_SELECTION,
                                     "width": 5},
                                brush=None,
                                name="_selection")
@@ -943,13 +948,13 @@ class WaferViewBox(TrendViewBox):
                                            pen=None, 
                                            size=0.95, 
                                            pxMode=False, 
-                                           brush="#111111", 
+                                           brush=PICK_HIGHLIGHT,
                                            name="_highlight")
         self.slpoints = pg.ScatterPlotItem(symbol="h", 
                                            pen=None, 
                                            size=0.95, 
                                            pxMode=False, 
-                                           brush="#CC0000",
+                                           brush=PICK_SELECTION,
                                            name="_selection")
         # set z value for them stay at the top
         self.hlpoints.setZValue(1000)
@@ -1020,12 +1025,12 @@ class HistoLineGroup(QtWidgets.QGraphicsItemGroup):
 class TrendChart(GraphicViewWithMenu):
     def __init__(self):
         super().__init__(800, 400)
-        self.meanPen = pg.mkPen({"color": "orange", "width": 1})
-        self.medianPen = pg.mkPen({"color": "k", "width": 1})
-        self.lolimitPen = pg.mkPen({"color": "#0000ff", "width": 3.5})
-        self.hilimitPen = pg.mkPen({"color": "#ff0000", "width": 3.5})
-        self.lospecPen = pg.mkPen({"color": "#000080", "width": 3.5})
-        self.hispecPen = pg.mkPen({"color": "#8b0000", "width": 3.5})
+        self.meanPen = pg.mkPen(CHART_PENS["mean"])
+        self.medianPen = pg.mkPen(CHART_PENS["median"])
+        self.lolimitPen = pg.mkPen(CHART_PENS["low_limit"])
+        self.hilimitPen = pg.mkPen(CHART_PENS["high_limit"])
+        self.lospecPen = pg.mkPen(CHART_PENS["low_spec"])
+        self.hispecPen = pg.mkPen(CHART_PENS["high_spec"])
         self.testInfo = {}
         self.testData = {}
         self.test_num = -9999

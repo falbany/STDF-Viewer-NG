@@ -39,6 +39,24 @@ ACCENT = "#009DEB"
 HIGHLIGHT = "#0077B6"
 HIGHLIGHTED_TEXT = "#FFFFFF"
 
+# Interaction colors (issue #52): the table/list selection delegate mixes row
+# colors toward SELECTION_TINT, so it shares the app accent blue. Pick-mode
+# chart overlays use their own tokens; the dark-chart work re-maps them here.
+SELECTION_TINT = ACCENT
+PICK_SELECTION = "#CC0000"
+PICK_HIGHLIGHT = "#111111"
+
+# Semantic chart pens (issue #52): trend mean/median and limit/spec lines.
+# Colors are semantic and stay fixed across the app's UI themes.
+CHART_PENS = {
+    "mean": {"color": "orange", "width": 1},
+    "median": {"color": "k", "width": 1},
+    "low_limit": {"color": "#0000ff", "width": 3.5},
+    "high_limit": {"color": "#ff0000", "width": 3.5},
+    "low_spec": {"color": "#000080", "width": 3.5},
+    "high_spec": {"color": "#8b0000", "width": 3.5},
+}
+
 # Modern light palette: slate-tinted surfaces, dark slate text, visible borders
 LIGHT_WINDOW = "#F3F5F9"
 LIGHT_BASE = "#FFFFFF"
