@@ -988,6 +988,26 @@ class TestTemperatureSelectionGroupBox:
         assert g.maximumHeight() == g.sizeHint().height()
         holder.ui.Selection_splitter.deleteLater()
 
+    def test_group_box_content_margins_match_file_selection(self, qapp, main_window_module):
+        # the checkboxes used to sit flush against the group box border
+        # because the dynamic layout forced zero contents margins
+        from unittest.mock import MagicMock
+
+        di = MagicMock()
+        groups = [-85.0, -5.0, 25.0, 85.0]
+        di.getTemperatureGroups.return_value = groups
+        di.getTemperatureGroupCounts.return_value = {g: 1 for g in groups}
+        holder = self._holder(main_window_module, di)
+        main_window_module.MyWindow.refreshTemperatureCheckbox(holder)
+        margins = holder.verticalLayout_temp.contentsMargins()
+        reference = holder.ui.verticalLayout_19.contentsMargins()
+        assert margins == reference
+        assert margins.left() > 0
+        assert margins.top() > 0
+        assert margins.right() > 0
+        assert margins.bottom() > 0
+        holder.ui.Selection_splitter.deleteLater()
+
 
 class TestFileInfoRowHeight:
     """fork(falbany): issue #22 — the File Info rows must hug their natural
