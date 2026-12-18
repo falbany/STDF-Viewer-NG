@@ -29,6 +29,7 @@ from PyQt5.QtWidgets import QStyledItemDelegate
 from PyQt5.QtCore import Qt, QModelIndex, QSortFilterProxyModel, QAbstractProxyModel
 from deps.SharedSrc import *
 from deps.temperature import format_temperature_label  # fork(falbany) issue #30
+from deps.theme import SELECTION_TINT  # fork(falbany): issue #52 — themed selection highlight
 from enum import IntEnum
 import numpy as np
 
@@ -42,7 +43,7 @@ class StyleDelegateForTable_List(QStyledItemDelegate):
     def __init__(self, parent):
         super().__init__()
         self.parentWidget = parent
-        self.highlightColor = QtGui.QColor("#0096FF")
+        self.highlightColor = QtGui.QColor(SELECTION_TINT)  # fork(falbany): issue #52
 
     def paint(self, painter, option: QtWidgets.QStyleOptionViewItem, index):
         # this line causes text color flicking

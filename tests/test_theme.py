@@ -716,3 +716,88 @@ class TestChangelog:
         unreleased = changelog.split("## [0.0.1]")[0]
         assert "theme" in unreleased.lower()
         assert "Light" in unreleased and "Dark" in unreleased and "Auto" in unreleased
+
+
+# ---------------------------------------------------------------------------
+# Interaction colors and chart pens read theme tokens (issue #52)
+# ---------------------------------------------------------------------------
+
+
+class TestInteractionColorTokens:
+    def test_selection_tint_is_derived_from_the_accent(self):
+        from deps.theme import PICK_HIGHLIGHT, PICK_SELECTION, SELECTION_TINT
+
+        assert SELECTION_TINT == ACCENT
+        assert PICK_SELECTION == "#CC0000"
+        assert PICK_HIGHLIGHT == "#111111"
+
+    def test_table_list_delegate_mixes_toward_the_selection_tint(self, qapp):
+        from deps.customizedQtClass import StyleDelegateForTable_List
+        from deps.theme import SELECTION_TINT
+
+        delegate = StyleDelegateForTable_List(QtWidgets.QWidget())
+        assert delegate.highlightColor.name() == QtGui.QColor(SELECTION_TINT).name()
+        # the old, unthemed blue must be gone
+        assert delegate.highlightColor.name() != "#0096ff"
+
+
+class TestChartColorTokens:
+    def test_chart_pen_tokens_cover_the_semantic_lines(self):
+        from deps.theme import CHART_PENS
+
+        assert CHART_PENS == {
+            "mean": {"color": "orange", "width": 1},
+            "median": {"color": "k", "width": 1},
+            "low_limit": {"color": "#0000ff", "width": 3.5},
+            "high_limit": {"color": "#ff0000", "width": 3.5},
+            "low_spec": {"color": "#000080", "width": 3.5},
+            "high_spec": {"color": "#8b0000", "width": 3.5},
+        }
+
+    def test_trend_chart_pens_read_the_tokens(self, qapp):
+        from deps.ChartWidgets import TrendChart
+        from deps.theme import CHART_PENS
+
+        chart = TrendChart()
+        try:
+            for attr, token in (
+                ("meanPen", "mean"),
+                ("medianPen", "median"),
+                ("lolimitPen", "low_limit"),
+                ("hilimitPen", "high_limit"),
+                ("lospecPen", "low_spec"),
+                ("hispecPen", "high_spec"),
+            ):
+                pen = getattr(chart, attr)
+                spec = CHART_PENS[token]
+                assert pen.color().name() == QtGui.QColor(spec["color"]).name()
+                assert pen.widthF() == spec["width"]
+        finally:
+            chart.deleteLater()
+
+
+class TestPickModeColorTokens:
+    def test_trend_points_use_the_pick_tokens(self, qapp):
+        from deps.ChartWidgets import TrendViewBox
+        from deps.theme import PICK_HIGHLIGHT, PICK_SELECTION
+
+        box = TrendViewBox()
+        assert box.hlpoints.opts["brush"].color().name() == QtGui.QColor(PICK_HIGHLIGHT).name()
+        assert box.slpoints.opts["brush"].color().name() == QtGui.QColor(PICK_SELECTION).name()
+
+    def test_wafer_points_use_the_pick_tokens(self, qapp):
+        from deps.ChartWidgets import WaferViewBox
+        from deps.theme import PICK_HIGHLIGHT, PICK_SELECTION
+
+        box = WaferViewBox()
+        assert box.hlpoints.opts["brush"].color().name() == QtGui.QColor(PICK_HIGHLIGHT).name()
+        assert box.slpoints.opts["brush"].color().name() == QtGui.QColor(PICK_SELECTION).name()
+
+    def test_bar_overlays_use_the_pick_tokens(self, qapp):
+        from deps.ChartWidgets import SVBarViewBox
+        from deps.theme import PICK_HIGHLIGHT, PICK_SELECTION
+
+        box = SVBarViewBox()
+        assert box.hlbars.opts["pen"] == PICK_HIGHLIGHT
+        assert box.hlbars.opts["brush"] == PICK_HIGHLIGHT
+        assert box.slbars.opts["pen"] == {"color": PICK_SELECTION, "width": 5}

@@ -40,6 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Interaction colors follow the theme tokens** (#52): the table/list
+  selection highlight now mixes toward the app accent blue (`#009DEB`) instead
+  of a separate `#0096FF`, and the pick-mode overlay colors plus the trend
+  mean/median/limit/spec pens are named tokens in `deps/theme.py` rather than
+  per-class literals.
 - **Modern theme styling** (#22): both Light and Dark use refined slate-tinted
   surfaces with WCAG-readable text, rounded buttons/inputs/tabs/group boxes,
   a underlined tab bar, modern table headers and rounded scrollbars, all driven
