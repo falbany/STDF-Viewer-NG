@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 
 #
 # Created by: PyQt5 UI code generator 5.15.4
@@ -10,7 +9,7 @@
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 
-class Ui_Setting(object):
+class Ui_Setting:
     def setupUi(self, Setting):
         Setting.setObjectName("Setting")
         Setting.resize(655, 348)
@@ -20,18 +19,20 @@ class Ui_Setting(object):
         self.horizontalLayout = QtWidgets.QHBoxLayout()
         self.horizontalLayout.setObjectName("horizontalLayout")
         self.frame = QtWidgets.QFrame(Setting)
-        self.frame.setStyleSheet("QPushButton {\n"
-"color: black;\n"
-"background-color: #BEBDBF; \n"
-"border-radius: 5px;\n"
-"padding-left: 10px;\n"
-"padding-right: 10px;}\n"
-"\n"
-"QPushButton:pressed,\n"
-"QPushButton:checked {\n"
-"color: white;\n"
-"background-color: #009DEB; \n"
-"border: 1px solid rgb(0, 50, 0);}")
+        self.frame.setStyleSheet(
+            "QPushButton {\n"
+            "color: black;\n"
+            "background-color: #BEBDBF; \n"
+            "border-radius: 5px;\n"
+            "padding-left: 10px;\n"
+            "padding-right: 10px;}\n"
+            "\n"
+            "QPushButton:pressed,\n"
+            "QPushButton:checked {\n"
+            "color: white;\n"
+            "background-color: #009DEB; \n"
+            "border: 1px solid rgb(0, 50, 0);}"
+        )
         self.frame.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.frame.setObjectName("frame")
         self.verticalLayout = QtWidgets.QVBoxLayout(self.frame)
@@ -39,7 +40,9 @@ class Ui_Setting(object):
         self.verticalLayout.setSpacing(9)
         self.verticalLayout.setObjectName("verticalLayout")
         self.generalBtn = QtWidgets.QPushButton(self.frame)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.generalBtn.sizePolicy().hasHeightForWidth())
@@ -55,7 +58,9 @@ class Ui_Setting(object):
         self.generalBtn.setObjectName("generalBtn")
         self.verticalLayout.addWidget(self.generalBtn)
         self.trendBtn = QtWidgets.QPushButton(self.frame)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.trendBtn.sizePolicy().hasHeightForWidth())
@@ -71,7 +76,9 @@ class Ui_Setting(object):
         self.trendBtn.setObjectName("trendBtn")
         self.verticalLayout.addWidget(self.trendBtn)
         self.histoBtn = QtWidgets.QPushButton(self.frame)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.histoBtn.sizePolicy().hasHeightForWidth())
@@ -87,7 +94,9 @@ class Ui_Setting(object):
         self.histoBtn.setObjectName("histoBtn")
         self.verticalLayout.addWidget(self.histoBtn)
         self.ppqqBtn = QtWidgets.QPushButton(self.frame)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.ppqqBtn.sizePolicy().hasHeightForWidth())
@@ -103,7 +112,9 @@ class Ui_Setting(object):
         self.ppqqBtn.setObjectName("ppqqBtn")
         self.verticalLayout.addWidget(self.ppqqBtn)
         self.colorBtn = QtWidgets.QPushButton(self.frame)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.colorBtn.sizePolicy().hasHeightForWidth())
@@ -148,7 +159,9 @@ class Ui_Setting(object):
         self.label_6.setObjectName("label_6")
         self.gridLayout.addWidget(self.label_6, 3, 0, 1, 1)
         self.langCombobox = QtWidgets.QComboBox(self.scrollAreaWidgetContents_3)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.langCombobox.sizePolicy().hasHeightForWidth())
@@ -159,7 +172,9 @@ class Ui_Setting(object):
         self.langCombobox.addItem("")
         self.gridLayout.addWidget(self.langCombobox, 0, 1, 1, 1)
         self.sortTestListComboBox = QtWidgets.QComboBox(self.scrollAreaWidgetContents_3)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.sortTestListComboBox.sizePolicy().hasHeightForWidth())
@@ -172,13 +187,17 @@ class Ui_Setting(object):
         self.label_lang = QtWidgets.QLabel(self.scrollAreaWidgetContents_3)
         self.label_lang.setObjectName("label_lang")
         self.gridLayout.addWidget(self.label_lang, 0, 0, 1, 1)
-        spacerItem = QtWidgets.QSpacerItem(20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        spacerItem = QtWidgets.QSpacerItem(
+            20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         self.gridLayout.addItem(spacerItem, 6, 0, 1, 1)
         self.label_3 = QtWidgets.QLabel(self.scrollAreaWidgetContents_3)
         self.label_3.setObjectName("label_3")
         self.gridLayout.addWidget(self.label_3, 1, 0, 1, 1)
         self.notationCombobox = QtWidgets.QComboBox(self.scrollAreaWidgetContents_3)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.notationCombobox.sizePolicy().hasHeightForWidth())
@@ -189,7 +208,9 @@ class Ui_Setting(object):
         self.notationCombobox.addItem("")
         self.gridLayout.addWidget(self.notationCombobox, 1, 1, 1, 1)
         self.checkCpkcomboBox = QtWidgets.QComboBox(self.scrollAreaWidgetContents_3)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.checkCpkcomboBox.sizePolicy().hasHeightForWidth())
@@ -208,20 +229,22 @@ class Ui_Setting(object):
         self.label_5.setObjectName("label_5")
         self.horizontalLayout_10.addWidget(self.label_5)
         self.precisionSlider = QtWidgets.QSlider(self.scrollAreaWidgetContents_3)
-        self.precisionSlider.setStyleSheet("QSlider::groove:horizontal {\n"
-"    border: 0px;\n"
-"    height: 6px; /* the groove expands to the size of the slider by default. by giving it a height, it has a fixed size */\n"
-"    background: rgb(173, 173, 173);\n"
-"    margin: 2px 0;\n"
-"}\n"
-"\n"
-"QSlider::handle:horizontal {\n"
-"    background: rgb(153, 153, 153);\n"
-"    border: 1px solid #5c5c5c;\n"
-"    width: 18px;\n"
-"    margin: -2px 0; /* handle is placed by default on the contents rect of the groove. Expand outside the groove */\n"
-"    border-radius: 3px;\n"
-"}")
+        self.precisionSlider.setStyleSheet(
+            "QSlider::groove:horizontal {\n"
+            "    border: 0px;\n"
+            "    height: 6px; /* the groove expands to the size of the slider by default. by giving it a height, it has a fixed size */\n"
+            "    background: rgb(173, 173, 173);\n"
+            "    margin: 2px 0;\n"
+            "}\n"
+            "\n"
+            "QSlider::handle:horizontal {\n"
+            "    background: rgb(153, 153, 153);\n"
+            "    border: 1px solid #5c5c5c;\n"
+            "    width: 18px;\n"
+            "    margin: -2px 0; /* handle is placed by default on the contents rect of the groove. Expand outside the groove */\n"
+            "    border-radius: 3px;\n"
+            "}"
+        )
         self.precisionSlider.setMaximum(12)
         self.precisionSlider.setPageStep(3)
         self.precisionSlider.setProperty("value", 3)
@@ -246,7 +269,9 @@ class Ui_Setting(object):
         self.lineEdit_cpk.setObjectName("lineEdit_cpk")
         self.gridLayout.addWidget(self.lineEdit_cpk, 3, 3, 1, 1)
         self.fontComboBox = QtWidgets.QComboBox(self.scrollAreaWidgetContents_3)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.fontComboBox.sizePolicy().hasHeightForWidth())
@@ -288,7 +313,9 @@ class Ui_Setting(object):
         self.showHL_trend.setChecked(True)
         self.showHL_trend.setObjectName("showHL_trend")
         self.gridLayout_2.addWidget(self.showHL_trend, 0, 0, 1, 1)
-        spacerItem1 = QtWidgets.QSpacerItem(20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        spacerItem1 = QtWidgets.QSpacerItem(
+            20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         self.gridLayout_2.addItem(spacerItem1, 6, 0, 1, 1)
         self.showHSpec_trend = QtWidgets.QCheckBox(self.scrollAreaWidgetContents)
         self.showHSpec_trend.setChecked(True)
@@ -329,7 +356,9 @@ class Ui_Setting(object):
         self.showMean_histo.setChecked(True)
         self.showMean_histo.setObjectName("showMean_histo")
         self.gridLayout_3.addWidget(self.showMean_histo, 7, 1, 1, 1)
-        spacerItem2 = QtWidgets.QSpacerItem(20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        spacerItem2 = QtWidgets.QSpacerItem(
+            20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         self.gridLayout_3.addItem(spacerItem2, 17, 0, 1, 1)
         self.showHSpec_histo = QtWidgets.QCheckBox(self.scrollAreaWidgetContents_2)
         self.showHSpec_histo.setChecked(True)
@@ -357,7 +386,9 @@ class Ui_Setting(object):
         self.label_8.setObjectName("label_8")
         self.horizontalLayout_7.addWidget(self.label_8)
         self.sigmaCombobox = QtWidgets.QComboBox(self.scrollAreaWidgetContents_2)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.sigmaCombobox.sizePolicy().hasHeightForWidth())
@@ -375,7 +406,9 @@ class Ui_Setting(object):
         self.label_2.setObjectName("label_2")
         self.horizontalLayout_4.addWidget(self.label_2)
         self.lineEdit_binCount = QtWidgets.QLineEdit(self.scrollAreaWidgetContents_2)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.lineEdit_binCount.sizePolicy().hasHeightForWidth())
@@ -422,7 +455,9 @@ class Ui_Setting(object):
         self.label_10.setObjectName("label_10")
         self.horizontalLayout_2.addWidget(self.label_10)
         self.axisModeCombobox = QtWidgets.QComboBox(self.scrollAreaWidgetContents_5)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.axisModeCombobox.sizePolicy().hasHeightForWidth())
@@ -432,7 +467,9 @@ class Ui_Setting(object):
         self.axisModeCombobox.addItem("")
         self.horizontalLayout_2.addWidget(self.axisModeCombobox)
         self.gridLayout_4.addLayout(self.horizontalLayout_2, 2, 0, 1, 2)
-        spacerItem3 = QtWidgets.QSpacerItem(20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding)
+        spacerItem3 = QtWidgets.QSpacerItem(
+            20, 40, QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Expanding
+        )
         self.gridLayout_4.addItem(spacerItem3, 4, 0, 1, 1)
         self.showRefLine = QtWidgets.QCheckBox(self.scrollAreaWidgetContents_5)
         self.showRefLine.setObjectName("showRefLine")
@@ -481,7 +518,9 @@ class Ui_Setting(object):
         self.horizontalLayout_3.setSpacing(20)
         self.horizontalLayout_3.setObjectName("horizontalLayout_3")
         self.Confirm = QtWidgets.QPushButton(Setting)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.Confirm.sizePolicy().hasHeightForWidth())
@@ -491,19 +530,23 @@ class Ui_Setting(object):
         font.setBold(True)
         font.setWeight(75)
         self.Confirm.setFont(font)
-        self.Confirm.setStyleSheet("QPushButton {\n"
-"color: white;\n"
-"background-color: rgb(0, 120, 0); \n"
-"border: 1px solid rgb(0, 120, 0); \n"
-"border-radius: 5px;}\n"
-"\n"
-"QPushButton:pressed {\n"
-"background-color: rgb(0, 50, 0); \n"
-"border: 1px solid rgb(0, 50, 0);}")
+        self.Confirm.setStyleSheet(
+            "QPushButton {\n"
+            "color: white;\n"
+            "background-color: rgb(0, 120, 0); \n"
+            "border: 1px solid rgb(0, 120, 0); \n"
+            "border-radius: 5px;}\n"
+            "\n"
+            "QPushButton:pressed {\n"
+            "background-color: rgb(0, 50, 0); \n"
+            "border: 1px solid rgb(0, 50, 0);}"
+        )
         self.Confirm.setObjectName("Confirm")
         self.horizontalLayout_3.addWidget(self.Confirm)
         self.Cancel = QtWidgets.QPushButton(Setting)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Fixed
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.Cancel.sizePolicy().hasHeightForWidth())
@@ -513,15 +556,17 @@ class Ui_Setting(object):
         font.setBold(True)
         font.setWeight(75)
         self.Cancel.setFont(font)
-        self.Cancel.setStyleSheet("QPushButton {\n"
-"color: white;\n"
-"background-color: rgb(120, 120, 120); \n"
-"border: 1px solid rgb(120, 120, 120); \n"
-"border-radius: 5px;}\n"
-"\n"
-"QPushButton:pressed {\n"
-"background-color: rgb(50, 50, 50); \n"
-"border: 1px solid rgb(50, 50, 50);}")
+        self.Cancel.setStyleSheet(
+            "QPushButton {\n"
+            "color: white;\n"
+            "background-color: rgb(120, 120, 120); \n"
+            "border: 1px solid rgb(120, 120, 120); \n"
+            "border-radius: 5px;}\n"
+            "\n"
+            "QPushButton:pressed {\n"
+            "background-color: rgb(50, 50, 50); \n"
+            "border: 1px solid rgb(50, 50, 50);}"
+        )
         self.Cancel.setObjectName("Cancel")
         self.horizontalLayout_3.addWidget(self.Cancel)
         self.verticalLayout_2.addLayout(self.horizontalLayout_3)
@@ -529,9 +574,9 @@ class Ui_Setting(object):
         self.retranslateUi(Setting)
         self.stackedWidget.setCurrentIndex(0)
         self.axisModeCombobox.setCurrentIndex(0)
-        self.showBoxp_histo.toggled['bool'].connect(self.showBpOutlier_histo.setEnabled)
-        self.showBar_histo.toggled['bool'].connect(self.lineEdit_binCount.setEnabled)
-        self.precisionSlider.sliderMoved['int'].connect(self.label_5.setNum)
+        self.showBoxp_histo.toggled["bool"].connect(self.showBpOutlier_histo.setEnabled)
+        self.showBar_histo.toggled["bool"].connect(self.lineEdit_binCount.setEnabled)
+        self.precisionSlider.sliderMoved["int"].connect(self.label_5.setNum)
         QtCore.QMetaObject.connectSlotsByName(Setting)
 
     def retranslateUi(self, Setting):

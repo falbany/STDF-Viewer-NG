@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 
 #
 # Created by: PyQt5 UI code generator 5.15.2
@@ -10,7 +9,7 @@
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 
-class Ui_dutData(object):
+class Ui_dutData:
     def setupUi(self, dutData):
         dutData.setObjectName("dutData")
         dutData.resize(993, 385)
@@ -28,15 +27,17 @@ class Ui_dutData(object):
         font.setBold(True)
         font.setWeight(75)
         self.save.setFont(font)
-        self.save.setStyleSheet("QPushButton {\n"
-"color: white;\n"
-"background-color: rgb(0, 100, 200); \n"
-"border: 1px solid rgb(0, 100, 200); \n"
-"border-radius: 5px;}\n"
-"\n"
-"QPushButton:pressed {\n"
-"background-color: rgb(0, 50, 100); \n"
-"border: 1px solid rgb(0, 50, 100);}")
+        self.save.setStyleSheet(
+            "QPushButton {\n"
+            "color: white;\n"
+            "background-color: rgb(0, 100, 200); \n"
+            "border: 1px solid rgb(0, 100, 200); \n"
+            "border-radius: 5px;}\n"
+            "\n"
+            "QPushButton:pressed {\n"
+            "background-color: rgb(0, 50, 100); \n"
+            "border: 1px solid rgb(0, 50, 100);}"
+        )
         self.save.setObjectName("save")
         self.horizontalLayout.addWidget(self.save)
         self.save_xlsx = QtWidgets.QPushButton(dutData)
@@ -46,15 +47,17 @@ class Ui_dutData(object):
         font.setBold(True)
         font.setWeight(75)
         self.save_xlsx.setFont(font)
-        self.save_xlsx.setStyleSheet("QPushButton {\n"
-"color: white;\n"
-"background-color: rgb(0, 120, 0); \n"
-"border: 1px solid rgb(0, 120, 0); \n"
-"border-radius: 5px;}\n"
-"\n"
-"QPushButton:pressed {\n"
-"background-color: rgb(0, 50, 0); \n"
-"border: 1px solid rgb(0, 50, 0);}")
+        self.save_xlsx.setStyleSheet(
+            "QPushButton {\n"
+            "color: white;\n"
+            "background-color: rgb(0, 120, 0); \n"
+            "border: 1px solid rgb(0, 120, 0); \n"
+            "border-radius: 5px;}\n"
+            "\n"
+            "QPushButton:pressed {\n"
+            "background-color: rgb(0, 50, 0); \n"
+            "border: 1px solid rgb(0, 50, 0);}"
+        )
         self.save_xlsx.setObjectName("save_xlsx")
         self.horizontalLayout.addWidget(self.save_xlsx)
         self.close = QtWidgets.QPushButton(dutData)
@@ -64,15 +67,17 @@ class Ui_dutData(object):
         font.setBold(True)
         font.setWeight(75)
         self.close.setFont(font)
-        self.close.setStyleSheet("QPushButton {\n"
-"color: white;\n"
-"background-color: rgb(120, 120, 120); \n"
-"border: 1px solid rgb(120, 120, 120); \n"
-"border-radius: 5px;}\n"
-"\n"
-"QPushButton:pressed {\n"
-"background-color: rgb(50, 50, 50); \n"
-"border: 1px solid rgb(50, 50, 50);}")
+        self.close.setStyleSheet(
+            "QPushButton {\n"
+            "color: white;\n"
+            "background-color: rgb(120, 120, 120); \n"
+            "border: 1px solid rgb(120, 120, 120); \n"
+            "border-radius: 5px;}\n"
+            "\n"
+            "QPushButton:pressed {\n"
+            "background-color: rgb(50, 50, 50); \n"
+            "border: 1px solid rgb(50, 50, 50);}"
+        )
         self.close.setObjectName("close")
         self.horizontalLayout.addWidget(self.close)
         self.verticalLayout.addLayout(self.horizontalLayout)

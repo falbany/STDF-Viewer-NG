@@ -8,7 +8,7 @@ UV := uv
 BRIEFCASE := $(UV) run briefcase
 
 # Files and folders the Python quality gates process (override on the command line).
-PATHS ?= deps/exporter
+PATHS ?= deps/
 COVERAGE := $(foreach path,$(PATHS),--cov=$(path))
 
 # Rust helper crate and wheelhouse used by the Briefcase installers.

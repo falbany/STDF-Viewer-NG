@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 
 #
 # Created by: PyQt5 UI code generator 5.15.2
@@ -10,7 +9,7 @@
 from PyQt5 import QtCore, QtWidgets
 
 
-class Ui_loadingUI(object):
+class Ui_loadingUI:
     def setupUi(self, loadingUI):
         loadingUI.setObjectName("loadingUI")
         loadingUI.resize(308, 50)
