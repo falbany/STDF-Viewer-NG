@@ -1991,7 +1991,8 @@ class WaferMap(GraphicViewWithMenu):
             # for stack map, num = fail counts
             # for wafer map, num = sbin number
             if waferInd == -1:
-                color = stackColorMap.mapToQColor(num / sortedKeys[-1])
+                maxFailures = sortedKeys[-1]
+                color = stackColorMap.mapToQColor(num / maxFailures if maxFailures else 0.0)
                 tipFunc = f"XY: ({{x:.0f}}, {{y:.0f}})\nFail Count: {num}".format
                 legendString = f"Fail Count: {num}"
             else:
