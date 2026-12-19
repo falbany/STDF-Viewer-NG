@@ -181,3 +181,104 @@ def test_picker_change_triggers_rebuild(main_window_module, corr_host):
     corr_host.data_interface = None
     mod.MyWindow._onCorrelationPickerChanged(corr_host)
     assert calls == ["rebuilt"]  # no data loaded -> no rebuild
+
+
+# ---------------------------------------------------------------- Task 5
+
+
+class _Sig:
+    def __init__(self):
+        self.emitted = []
+
+    def emit(self, payload):
+        self.emitted.append(payload)
+
+
+def _trend_payload(fid, site, duts, vals):
+    return {"TestInfo": {fid: {"TEST_NUM": 1, "TEST_NAME": "x"}},
+            "Data": {fid: {site: {"dataList": vals, "dutList": duts}}}}
+
+
+class _CorrStubDI:
+    """getTrendChartData stub counting calls per test tuple (A = num 1..3,
+    B = num 7 with twice the A values so the OLS slope is 2.0)."""
+
+    def __init__(self, duts, vals):
+        self.a_payload = _trend_payload(0, 0, duts, vals)
+        self.b_payload = _trend_payload(0, 0, duts, vals * 2)
+        self.calls = []
+
+    def getTrendChartData(self, testTuple, head, sites, files,
+                          dut_exclusion=None, include_superseded=False,
+                          select_temps=None):
+        self.calls.append(testTuple[0])
+        return self.b_payload if testTuple[0] == 7 else self.a_payload
+
+    def getFileNames(self):
+        return ["a.stdf"]
+
+
+def _corr_stub_host(di):
+    import types
+
+    ctx = {"_corrB": (7, 0, "Freq_Core"), "_corrBCache": {}}
+    return types.SimpleNamespace(
+        data_interface=di,
+        signals=types.SimpleNamespace(
+            showDutDataSignal_TrendHisto=_Sig(), excludeDutDataSignal_TrendHisto=_Sig()
+        ),
+        correlationIdentityCb=types.SimpleNamespace(isChecked=lambda: True),
+        correlationFitCb=types.SimpleNamespace(isChecked=lambda: True),
+        getCheckedHeads=lambda: [0],
+        _chartBuildCtx=ctx,
+        _correlationStatsRows=[],
+    )
+
+
+def test_b_fetched_once_for_many_pairs(main_window_module, qapp):
+    import numpy as np
+
+    mod = main_window_module
+    di = _CorrStubDI(np.array([10, 11, 12]), np.array([1.0, 2.0, 3.0]))
+    host = _corr_stub_host(di)
+    for num in (1, 2, 3):
+        chart = mod.MyWindow.genPlot(
+            host, (num, 0, f"T{num}"), 0, [0], mod.tab.Correlate, [0],
+            dut_exclusion=None, include_superseded=False, select_temps=None,
+        )
+        assert chart is not None and chart.validData
+    # one B fetch (num 7), three A fetches (num 1..3)
+    assert di.calls.count(7) == 1
+    assert [c for c in di.calls if c != 7] == [1, 2, 3]
+
+
+def test_stats_rows_appended_per_pair(main_window_module, qapp):
+    import numpy as np
+
+    mod = main_window_module
+    di = _CorrStubDI(np.array([10, 11, 12]), np.array([1.0, 2.0, 3.0]))
+    host = _corr_stub_host(di)
+    for num in (1, 2, 3):
+        mod.MyWindow.genPlot(
+            host, (num, 0, f"T{num}"), 0, [0], mod.tab.Correlate, [0],
+            dut_exclusion=None, include_superseded=False, select_temps=None,
+        )
+    assert len(host._correlationStatsRows) == 3
+    label, stats = host._correlationStatsRows[0]
+    assert "T1" in label and "Freq_Core" in label
+    assert stats.n == 3 and stats.slope == 2.0
+
+
+def test_no_b_selection_builds_nothing(main_window_module, qapp):
+    import numpy as np
+
+    mod = main_window_module
+    di = _CorrStubDI(np.array([10]), np.array([1.0]))
+    host = _corr_stub_host(di)
+    host._chartBuildCtx = {"_corrB": None, "_corrBCache": {}}
+    chart = mod.MyWindow.genPlot(
+        host, (1, 0, "T1"), 0, [0], mod.tab.Correlate, [0],
+        dut_exclusion=None, include_superseded=False, select_temps=None,
+    )
+    assert chart is None
+    assert di.calls == []

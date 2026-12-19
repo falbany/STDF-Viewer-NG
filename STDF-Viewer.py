@@ -49,10 +49,12 @@ from deps.app_version import (
 )  # fork(falbany): NG#3 — the git tag is the version's only source
 from deps.ChartWidgets import (
     BinChartGenerator,
+    CorrelationChart,
     HistoChart,
     TrendChart,
     WaferMap,
 )
+from deps.correlation import align_on_dut, correlation_stats
 from deps.customizedQtClass import (
     BinWaferTableModel,
     ColorSqlQueryModel,
@@ -315,6 +317,8 @@ class MyWindow(QtWidgets.QMainWindow):
         self._chartBuildCtx = None
         self._chartBuildTotal = 0
         self._chartBuildBuilt = 0
+        # issue #54: one (label, CorrStats) row per built correlation pair
+        self._correlationStatsRows = []
         # dict to store site/head checkbox objects
         self.site_cb_dict = {}
         self.head_cb_dict = {}
@@ -2100,6 +2104,14 @@ class MyWindow(QtWidgets.QMainWindow):
         # BinChart is irrelevant to tests, fake a list with only one element;
         # Correlate uses the checked tests as the "A" side (issue #54)
         selTests = [""] if tabType in [tab.Bin] else self.getSelectedTests()
+        # issue #54: the correlation "B" test comes from the picker bar;
+        # its vectors are fetched once per head and cached for the batch
+        bTuple = None
+        if tabType == tab.Correlate:
+            self._correlationStatsRows = []
+            bText = self.correlationTestBCombo.currentText()
+            if bText:
+                bTuple = parseTestString(bText)
         # clean all plots in the current layout
         self.clearCurrentTab(tabType)
         tabLayout: QtWidgets.QVBoxLayout = self.tab_dict[tabType]["layout"]
@@ -2109,6 +2121,10 @@ class MyWindow(QtWidgets.QMainWindow):
             "selFiles": selFiles,
             "excl": excl,
             "keepAll": keepAll,
+            # issue #54: the correlation "B" tuple + its per-head vector
+            # cache (one fetch per head for the whole batch)
+            "_corrB": bTuple,
+            "_corrBCache": {},
             # issue #30: interactive Trend/Histo split by the viewer's
             # checked temperature groups (None = no split, legacy shape)
             "selectTemps": (
@@ -2412,6 +2428,78 @@ class MyWindow(QtWidgets.QMainWindow):
                 wchart.setShowDutSignal(self.signals.showDutDataSignal_Wafer)
                 wchart.setExcludeDutSignal(self.signals.excludeDutDataSignal_Wafer)
                 return wchart
+
+        elif tabType == tab.Correlate:
+            # issue #54: A×B value scatter — the checked test is the "A"
+            # side; the "B" test comes from the picker bar via ctx and is
+            # fetched ONCE per head per batch, every pair joining per-DUT
+            # against the cached vectors
+            bctx = getattr(self, "_chartBuildCtx", None)
+            bTuple = bctx.get("_corrB") if bctx else None
+            if bTuple is None:
+                return None
+            if head not in bctx["_corrBCache"]:
+                bctx["_corrBCache"][head] = self.data_interface.getTrendChartData(
+                    bTuple,
+                    head,
+                    selectSites,
+                    selectFiles,
+                    dut_exclusion=dut_exclusion,
+                    include_superseded=include_superseded,
+                )
+            bdata = bctx["_corrBCache"][head]
+            adata = self.data_interface.getTrendChartData(
+                testTuple,
+                head,
+                selectSites,
+                selectFiles,
+                dut_exclusion=dut_exclusion,
+                include_superseded=include_superseded,
+            )
+            # per-DUT inner join within the same (fid, head, site)
+            joined: dict = {}
+            for fid, sitesA in adata["Data"].items():
+                sitesB = bdata["Data"].get(fid)
+                if not sitesB:
+                    continue
+                fdict = {}
+                for site, dA in sitesA.items():
+                    dB = sitesB.get(site)
+                    if not dB:
+                        continue
+                    aV, bV, duts = align_on_dut(
+                        dA["dutList"], dA["dataList"], dB["dutList"], dB["dataList"]
+                    )
+                    if len(duts):
+                        fdict[site] = (aV, bV, duts)
+                if fdict:
+                    joined[fid] = fdict
+            cchart = CorrelationChart()
+            cchart.setFileNames(self.data_interface.getFileNames())
+            cchart.setLineToggles(
+                self.correlationIdentityCb.isChecked(),
+                self.correlationFitCb.isChecked(),
+            )
+            cchart.setData(
+                {
+                    "testA": testTuple,
+                    "testB": bTuple,
+                    "head": head,
+                    "showHead": len(self.getCheckedHeads()) > 1,
+                    "data": joined,
+                }
+            )
+            if cchart.validData:
+                # one stats row per (A test, head) pair, over all files/sites
+                aAll = np.concatenate([a for fd in joined.values() for a, _, _ in fd.values()])
+                bAll = np.concatenate([b for fd in joined.values() for _, b, _ in fd.values()])
+                label = f"{testTuple[0]} {testTuple[2]} × {bTuple[0]} {bTuple[2]}"
+                if len(self.getCheckedHeads()) > 1:
+                    label = f"{label} · H{head}"
+                self._correlationStatsRows.append((label, correlation_stats(aAll, bAll)))
+                cchart.setShowDutSignal(self.signals.showDutDataSignal_TrendHisto)
+                cchart.setExcludeDutSignal(self.signals.excludeDutDataSignal_TrendHisto)
+                return cchart
 
         elif tabType == tab.Bin:
             bcharts = []
