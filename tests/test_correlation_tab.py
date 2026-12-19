@@ -9,6 +9,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PyQt5 import QtWidgets
 from PyQt5.QtWidgets import QApplication
 
 
@@ -115,3 +116,68 @@ def test_fit_line_present_when_defined(qapp):
     c.setData(_chart_data())
     assert any(getattr(it, "_is_corr_fit", False) for it in c.view_list[0].addedItems)
     assert any(getattr(it, "_is_corr_identity", False) for it in c.view_list[0].addedItems)
+
+
+# ---------------------------------------------------------------- Task 4
+
+
+@pytest.fixture(scope="module")
+def corr_host(qapp):
+    """Minimal host carrying the real generated main-window form so
+    MyWindow methods run unbound — the house pattern (no test builds a
+    live MyWindow; the wafer tests call genPlot on stubs the same way)."""
+    import types
+
+    from deps.ui.stdfViewer_MainWindows import Ui_MainWindow
+
+    w = QtWidgets.QMainWindow()
+    ui = Ui_MainWindow()
+    ui.setupUi(w)
+    host = types.SimpleNamespace(ui=ui, data_interface=None, tr=lambda s, *a: s)
+    yield host
+    w.deleteLater()
+
+
+def test_picker_bar_builds_with_defaults(main_window_module, corr_host):
+    mod = main_window_module
+    mod.MyWindow._buildCorrelationPickerUI(corr_host)
+    assert corr_host.correlationTestBCombo is not None
+    assert corr_host.correlationIdentityCb.isChecked()
+    assert corr_host.correlationFitCb.isChecked()
+
+
+def test_correlate_tab_visible_flip(main_window_module, corr_host):
+    mod = main_window_module
+    mod.MyWindow._setCorrelationTabVisible(corr_host, True)
+    idx = corr_host.ui.tabControl.indexOf(corr_host.ui.correlation_tab)
+    assert corr_host.ui.tabControl.isTabVisible(idx)
+
+
+def test_correlate_keeps_test_list_enabled(main_window_module, corr_host):
+    mod = main_window_module
+    corr_host._syncDutSelectionWidgets = lambda: None
+    corr_host.ui.tabControl.setCurrentIndex(
+        corr_host.ui.tabControl.indexOf(corr_host.ui.correlation_tab)
+    )
+    mod.MyWindow.onSelect(corr_host)
+    assert corr_host.ui.TestList.isEnabled()
+
+
+def test_bin_still_disables_test_list(main_window_module, corr_host):
+    mod = main_window_module
+    corr_host._syncDutSelectionWidgets = lambda: None
+    corr_host.ui.tabControl.setCurrentIndex(corr_host.ui.tabControl.indexOf(corr_host.ui.bin_tab))
+    mod.MyWindow.onSelect(corr_host)
+    assert not corr_host.ui.TestList.isEnabled()
+
+
+def test_picker_change_triggers_rebuild(main_window_module, corr_host):
+    mod = main_window_module
+    corr_host.updateTabContent = lambda: calls.append("rebuilt")
+    calls = []
+    corr_host.data_interface = object()
+    mod.MyWindow._onCorrelationPickerChanged(corr_host)
+    assert calls == ["rebuilt"]
+    corr_host.data_interface = None
+    mod.MyWindow._onCorrelationPickerChanged(corr_host)
+    assert calls == ["rebuilt"]  # no data loaded -> no rebuild
