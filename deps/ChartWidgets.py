@@ -985,6 +985,30 @@ class WaferViewBox(TrendViewBox):
         return list(dataSet)
 
 
+class CorrelationViewBox(TrendViewBox):
+    """Scatter of one A×B pair (issue #54): the x coordinate is the A
+    VALUE, not a DUTIndex, so pick-mode resolves selections through a
+    coord -> DUT-list map built from the exact drawn arrays (the
+    WaferViewBox.owners precedent). Quantized/clamped tests put several
+    DUTs on one coordinate — a selection reports ALL of them."""
+
+    def __init__(self, *args, **kargs):
+        super().__init__(*args, **kargs)
+        # (x, y) of drawn points -> every DUT sharing that exact coordinate
+        self.dutAt: dict[tuple[float, float], list[int]] = {}
+
+    def setDutAtMap(self, mapping: dict):
+        self.dutAt = mapping or {}
+
+    def getSelectedDataForDutTable(self):
+        dataSet = set()
+        xData, yData = self.slpoints.getData()
+        for x, y in zip(xData, yData, strict=False):
+            for dut in self.dutAt.get((float(x), float(y)), ()):
+                dataSet.add((self.fileID, int(dut)))
+        return list(dataSet)
+
+
 class HistoLineGroup(QtWidgets.QGraphicsItemGroup):
     """
     Draw finite lines that are perpendicular to axis for histogram, such as mean, median and sigma lines.
