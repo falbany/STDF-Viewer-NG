@@ -282,3 +282,70 @@ def test_no_b_selection_builds_nothing(main_window_module, qapp):
     )
     assert chart is None
     assert di.calls == []
+
+
+# ---------------------------------------------------------------- Task 6
+
+
+def _stats_host(corr_host):
+    """corr_host + the real bwmodel + stubbed selection helpers so
+    updateStatTableContent runs unbound (house pattern)."""
+    from deps.customizedQtClass import BinWaferTableModel
+
+    corr_host.bwmodel = BinWaferTableModel()
+    corr_host.data_interface = object()  # stats guard only; Correlate branch never calls it
+    corr_host.getSelectedTests = lambda: []
+    corr_host.getCheckedFiles = lambda: []
+    corr_host._activeDutExclusion = lambda f: None
+    corr_host._activeResultExclusion = lambda f: None
+    corr_host._activeManualExclusion = lambda f: None
+    corr_host.isKeepAllRuns = lambda: False
+    corr_host.ui.tabControl.setCurrentIndex(
+        corr_host.ui.tabControl.indexOf(corr_host.ui.correlation_tab)
+    )
+    return corr_host
+
+
+def test_stats_row_formats_degenerate_as_emdash(main_window_module, corr_host):
+    from deps.correlation import CorrStats
+
+    mod = main_window_module
+    host = _stats_host(corr_host)
+    host._correlationStatsRows = [
+        (
+            "1 Cont_VDD × 7 Freq_Core",
+            CorrStats(n=5, pearson=float("nan"), spearman=0.9, slope=0.31, intercept=-2.7),
+        )
+    ]
+    mod.MyWindow.updateStatTableContent(host)
+    assert host.ui.dataTable.model() is host.bwmodel
+    assert [cell[0] for cell in host.bwmodel.content[0]] == ["5", "—", "0.9", "0.31", "-2.7"]
+    assert host.bwmodel.vheader[0] == "1 Cont_VDD × 7 Freq_Core"
+
+
+def test_stats_empty_rows_clear_table(main_window_module, corr_host):
+    mod = main_window_module
+    host = _stats_host(corr_host)
+    host._correlationStatsRows = []
+    mod.MyWindow.updateStatTableContent(host)
+    assert host.ui.dataTable.model() is host.bwmodel
+    assert host.bwmodel.content == []
+
+
+def test_finish_build_refreshes_stats(main_window_module, corr_host):
+    mod = main_window_module
+    host = _stats_host(corr_host)
+    calls = []
+    host.updateStatTableContent = lambda: calls.append("stats")
+    host.ui.loaderProgress.hide = lambda: None
+    host.ui.stopLoadButton.hide = lambda: None
+    host._chartBuildQueue = ["leftover"]
+    host._chartBuildCtx = {"tabType": mod.tab.Correlate}
+    host._chartBuildGen = 0
+    mod.MyWindow._finishChartBuild(host)
+    assert calls == ["stats"]
+    # a Trend batch must not touch the correlation stats
+    host._chartBuildQueue = ["leftover"]
+    host._chartBuildCtx = {"tabType": mod.tab.Trend}
+    mod.MyWindow._finishChartBuild(host)
+    assert calls == ["stats"]

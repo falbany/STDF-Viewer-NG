@@ -2218,11 +2218,16 @@ class MyWindow(QtWidgets.QMainWindow):
             self._finishChartBuild()
 
     def _finishChartBuild(self):
+        finishedCtx = self._chartBuildCtx
         self._chartBuildActive = False
         self._chartBuildQueue = []
         self._chartBuildLayout = None
         self._chartBuildCtx = None
         self._chartBuildGen += 1
+        # issue #54: the stats rows were collected during the batch —
+        # publish them now that every pair is in
+        if finishedCtx is not None and finishedCtx.get("tabType") == tab.Correlate:
+            self.updateStatTableContent()
         if not getattr(self, "_fileLoading", False):
             self.ui.loaderProgress.hide()
             self.ui.stopLoadButton.hide()
@@ -2293,8 +2298,54 @@ class MyWindow(QtWidgets.QMainWindow):
             self.tmodel.layoutChanged.emit()
 
         elif tabType == tab.Correlate:
-            # TODO
-            pass
+            # issue #54: one row per built pair — n, Pearson r,
+            # Spearman rho, slope, intercept; NaN renders as an em-dash
+            # (degenerate pair: constant test or n < 2)
+            rows = getattr(self, "_correlationStatsRows", [])
+            ffmt = settings.getFloatFormat()
+
+            def _fmt(v):
+                return "—" if v is None or np.isnan(v) else ffmt % v
+
+            grid = []
+            vheader = []
+            for label, stats in rows:
+                vheader.append(label)
+                grid.append(
+                    [
+                        (str(stats.n), -1, False),
+                        (_fmt(stats.pearson), -1, False),
+                        (_fmt(stats.spearman), -1, False),
+                        (_fmt(stats.slope), -1, False),
+                        (_fmt(stats.intercept), -1, False),
+                    ]
+                )
+            if grid:
+                self.bwmodel.setContent(grid)
+                self.bwmodel.setColumnCount(5)
+                self.bwmodel.setHHeader(
+                    [
+                        self.tr("n"),
+                        self.tr("Pearson r"),
+                        self.tr("Spearman ρ"),
+                        self.tr("slope"),
+                        self.tr("intercept"),
+                    ]
+                )
+            else:
+                # no pairs built — show an empty table, never stale stats
+                self.bwmodel.setContent([])
+                self.bwmodel.setColumnCount(0)
+                self.bwmodel.setHHeader([])
+            self.bwmodel.setVHeader(vheader)
+            self.bwmodel.setColorDict(settings.color.hbin_colors, settings.color.sbin_colors)
+            horizontalHeader.setVisible(bool(grid))
+            verticalHeader.setVisible(True)
+            verticalHeader.setDefaultSectionSize(25)
+            verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
+            # activate bin wafer model
+            self.ui.dataTable.setModel(self.bwmodel)
+            self.bwmodel.layoutChanged.emit()
 
         else:
             if tabType == tab.Bin:
