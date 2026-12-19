@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  :root{--bg:#11151B;--base:#1A2029;--alt:#1F2630;--panel:#151A21;--btn:#232B36;--text:#E7ECF3;
+    --muted:#94A3B8;--dim:#7C8797;--border:#2B3440;--accent:#009DEB}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1440px;height:468px;overflow:hidden;background:#0C1015;color:var(--text);
+    font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+    font-size:13px;padding:20px 24px;display:flex;flex-direction:column;gap:14px}
+  h1{font-size:15px;font-weight:700;color:#F0F5FB}
+  h1 span{color:var(--muted);font-weight:400;font-size:12.5px;margin-left:10px}
+  .card{border:1px solid var(--border);border-radius:10px;background:var(--panel);overflow:hidden}
+  .cap{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;
+    letter-spacing:.8px;text-transform:uppercase;color:var(--dim);height:26px;padding:0 12px;
+    border-bottom:1px solid var(--border);background:var(--base)}
+  .tag{font-size:9.5px;padding:1px 6px;border-radius:4px;letter-spacing:.6px}
+  .before .tag{background:rgba(214,69,69,.15);color:#D64545;border:1px solid rgba(214,69,69,.3)}
+  .after .tag{background:rgba(52,199,89,.13);color:#7BE39A;border:1px solid rgba(52,199,89,.3)}
+
+  table{width:100%;border-collapse:collapse;table-layout:fixed}
+  th,td{text-align:left;padding:0 8px;white-space:nowrap;overflow:hidden}
+  /* BEFORE */
+  .before th{height:24px;font-size:11.5px;font-weight:600;color:#A9B5C3;background:var(--btn);
+    border-right:1px solid var(--border);border-bottom:1px solid var(--border)}
+  .before td{height:24px;font-size:12px;border-bottom:none}
+  .before tr:nth-child(even) td{background:#242E3A}
+  .before .dead{color:transparent}
+  /* AFTER */
+  .after th{height:30px;font-size:10.5px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;
+    color:#8A94A6;border-bottom:1px solid var(--border)}
+  .after td{height:30px;font-size:12px;border-bottom:1px solid rgba(43,52,64,.55);color:#D6DEEA}
+  .after tr:last-child td{border-bottom:none}
+  th.r,td.r{text-align:right}
+  td.r{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;
+    font-size:11.5px;color:#C3CDDA}
+  .statshead{height:36px;display:flex;align-items:center;padding:0 14px;
+    border-bottom:1px solid var(--border);gap:8px}
+  .statshead .t{font-size:12px;font-weight:600;color:#D6DEEA}
+  .statshead .count{font-size:10.5px;color:var(--muted);background:var(--btn);
+    border:1px solid var(--border);border-radius:999px;padding:1px 7px}
+  .statshead .tools{margin-left:auto;display:flex;gap:2px}
+  .statshead .tools i{width:26px;height:26px;display:flex;align-items:center;justify-content:center;
+    border-radius:6px;color:var(--muted)}
+  .statshead .tools svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.6;
+    stroke-linecap:round;stroke-linejoin:round}
+  .tcell{display:flex;flex-direction:column;justify-content:center;line-height:1.15}
+  .tcell b{font-size:12px;font-weight:600;color:#EDF3FA}
+  .tcell span{font-size:10.5px;color:var(--dim)}
+  .pill{display:inline-flex;align-items:center;font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:10.5px;font-weight:600;color:#7BE39A;background:rgba(52,199,89,.13);
+    border:1px solid rgba(52,199,89,.3);border-radius:999px;padding:1px 7px}
+  .caret{font-size:9px;color:#5E6A7A;margin-left:3px}
+  .note{font-size:11px;color:var(--dim);line-height:1.5}
+</style></head><body>
+<h1>P5 · Test Statistics table<span>alignment · identity cell · density · header · Cpk encoding · toolbar · dead space</span></h1>
+
+<div class="card before">
+  <div class="cap"><span class="tag">BEFORE</span> current — proportional left-aligned figures, 4 facts in one cell, zebra-only, dead space right of last column</div>
+  <table>
+    <colgroup><col style="width:330px"><col style="width:60px"><col style="width:100px"><col style="width:100px">
+      <col style="width:90px"><col style="width:80px"><col style="width:100px"><col style="width:100px"><col></colgroup>
+    <thead><tr><th>1136 / Head1 / All Sites / File0</th><th>Test Name</th><th>Unit</th><th>Low Limit</th><th>High Limit</th><th>Fail Num</th><th>Cpk</th><th>Average</th><th>Median&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th></tr></thead>
+    <tbody>
+      <tr><td>1136 / Head1 / All Sites / File0</td><td>sim3 ref ◁ Simule_3</td><td>v</td><td>3.16</td><td>3.6</td><td>0</td><td>4.14</td><td>3.32</td><td>3.32</td></tr>
+      <tr><td>1136 / Head1 / All Sites / File1</td><td>sim3 ref ◁ Simule_3</td><td>v</td><td>3.16</td><td>3.6</td><td>0</td><td>4.14</td><td>3.32</td><td>3.32</td></tr>
+    </tbody>
+  </table>
+  <div class="note" style="padding:8px 12px">St. Dev. column clipped — horizontal scrollbar required;
+    decimal points never align vertically between rows; row identity repeated twice on screen.</div>
+</div>
+
+<div class="card after">
+  <div class="cap"><span class="tag">AFTER</span> right-aligned tabular figures · two-line identity · 28 px rows · sortable header · Cpk chip · toolbar · columns fill width</div>
+  <div class="statshead">
+    <span class="t">Test Statistics</span><span class="count">2 rows</span>
+    <div class="tools">
+      <i><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></i>
+      <i><svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="M8 7l4-3 4 3"/><path d="M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14"/></svg></i>
+      <i><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16"/><path d="M10 10v9"/></svg></i>
+      <i><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></i>
+    </div>
+  </div>
+  <table>
+    <colgroup><col style="width:280px"><col style="width:56px"><col style="width:84px"><col style="width:84px">
+      <col style="width:72px"><col style="width:78px"><col style="width:92px"><col style="width:92px"><col></colgroup>
+    <thead><tr>
+      <th>Test<span class="caret">▲</span></th><th>Unit</th>
+      <th class="r">Low limit</th><th class="r">High limit</th><th class="r">Fails</th>
+      <th class="r">Cpk</th><th class="r">Average</th><th class="r">Median</th><th class="r" style="padding-right:14px">St dev</th>
+    </tr></thead>
+    <tbody>
+      <tr>
+        <td><div class="tcell"><b>1136 · sim3 ref → Simule_3</b><span>Head 1 · All Sites · File 0</span></div></td>
+        <td>V</td><td class="r">3.160</td><td class="r">3.600</td><td class="r">0</td>
+        <td class="r"><span class="pill">4.14</span></td><td class="r">3.320</td><td class="r">3.320</td><td class="r" style="padding-right:14px">0.0128</td>
+      </tr>
+      <tr>
+        <td><div class="tcell"><b>1136 · sim3 ref → Simule_3</b><span>Head 1 · All Sites · File 1</span></div></td>
+        <td>V</td><td class="r">3.160</td><td class="r">3.600</td><td class="r">0</td>
+        <td class="r"><span class="pill">4.14</span></td><td class="r">3.320</td><td class="r">3.320</td><td class="r" style="padding-right:14px">0.0128</td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="note" style="padding:8px 12px">Cpk chip thresholds follow the existing setting
+    (<code style="color:#9EDCF9">cpk_thrsh</code>, STDF-Viewer.py:2196): ≥ threshold neutral,
+    between amber, below red — always with the value printed, never colour alone.</div>
+</div>
+</body></html>

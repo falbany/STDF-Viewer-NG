@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  :root{--bg:#11151B;--base:#1A2029;--panel:#151A21;--btn:#232B36;--text:#E7ECF3;
+    --muted:#94A3B8;--dim:#7C8797;--border:#2B3440;--accent:#009DEB;
+    --accent-soft:rgba(0,157,235,.16);--accent-line:rgba(0,157,235,.42)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1440px;height:368px;overflow:hidden;background:#0C1015;color:var(--text);
+    font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+    font-size:13px;padding:20px 24px;display:flex;flex-direction:column;gap:16px}
+  h1{font-size:15px;font-weight:700;color:#F0F5FB}
+  h1 span{color:var(--muted);font-weight:400;font-size:12.5px;margin-left:10px}
+  .strip{border:1px solid var(--border);border-radius:10px;background:var(--panel);overflow:hidden}
+  .cap{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;
+    letter-spacing:.8px;text-transform:uppercase;color:var(--dim);height:26px;padding:0 12px;
+    border-bottom:1px solid var(--border);background:var(--base)}
+  .cap .tag{font-size:9.5px;padding:1px 6px;border-radius:4px;letter-spacing:.6px}
+  .before .tag{background:rgba(214,69,69,.15);color:#D64545;border:1px solid rgba(214,69,69,.3)}
+  .after .tag{background:rgba(52,199,89,.13);color:#7BE39A;border:1px solid rgba(52,199,89,.3)}
+  .bar{height:44px;display:flex;align-items:center;gap:4px;padding:0 12px;background:var(--panel)}
+
+  .tab{display:flex;align-items:center;gap:7px;height:30px;padding:0 12px;border-radius:7px;
+    font-size:12.5px;font-weight:500;position:relative;white-space:nowrap}
+  .sw{width:15px;height:15px;border-radius:4px;flex:0 0 15px}
+  /* BEFORE: dim labels, underline only, colored icons, clipped overflow */
+  .b .tab{color:#A9B5C3}
+  .b .tab.on{color:#E7ECF3}
+  .b .tab.on::after{content:"";position:absolute;left:12px;right:12px;bottom:-8px;height:2px;background:var(--accent)}
+  .b .clip{position:relative;flex:1;height:100%;overflow:hidden}
+  .b .cliptxt{position:absolute;right:0;top:50%;transform:translateY(-50%);
+    color:#4A5563;font-size:12.5px;font-weight:500;padding-left:26px;
+    background:linear-gradient(90deg,transparent,var(--panel) 24px)}
+  /* AFTER: pill + underline, brighter labels, mono icons, overflow chevron, tooltip */
+  .a .tab{color:#C3CDDA}
+  .a .tab:hover{background:var(--btn)}
+  .a .tab.on{color:#EAF6FF;background:var(--accent-soft)}
+  .a .tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:-8px;height:2px;
+    background:var(--accent);border-radius:2px}
+  .a .tab svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.7;
+    stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+  .chev{width:26px;height:26px;display:flex;align-items:center;justify-content:center;
+    border:1px solid var(--border);border-radius:7px;color:var(--muted);font-size:13px;margin-left:6px;
+    background:var(--btn)}
+  .strip.after{position:relative;padding-bottom:34px}
+  .tooltip{position:absolute;left:168px;top:76px;z-index:5}
+  .tipbox{display:inline-flex;align-items:center;gap:6px;background:#232B36;border:1px solid #3E4856;
+    border-radius:7px;padding:5px 9px;font-size:11.5px;color:#E7ECF3;box-shadow:0 4px 14px rgba(0,0,0,.4);
+    position:relative}
+  .tipbox::before{content:"";position:absolute;top:-5px;left:34px;width:9px;height:9px;
+    background:#232B36;border-left:1px solid #3E4856;border-top:1px solid #3E4856;transform:rotate(45deg)}
+  .tipbox kbd{font-size:10px;color:#94A3B8;border:1px solid #3E4856;border-radius:4px;padding:0 4px}
+  .note{font-size:11px;color:var(--dim);margin-top:2px}
+  .grow{flex:1}
+</style></head><body>
+<h1>P3 · Tab bar<span>selected-state affordance · inactive contrast · overflow · accelerators</span></h1>
+
+<div class="strip before">
+  <div class="cap"><span class="tag">BEFORE</span> current — underline-only selection, dim inactive labels, 2 tabs clip with no overflow affordance</div>
+  <div class="bar b">
+    <div class="tab"><span class="sw" style="background:#3B82F6"></span>Detailed Info</div>
+    <div class="tab on"><span class="sw" style="background:#EF4444"></span>Trend Chart</div>
+    <div class="tab"><span class="sw" style="background:#22C55E"></span>Histogram</div>
+    <div class="tab"><span class="sw" style="background:#A855F7"></span>Bin Summary</div>
+    <div class="tab"><span class="sw" style="background:conic-gradient(#EF4444,#F59E0B,#22C55E,#3B82F6,#A855F7)"></span>Wafer Map</div>
+    <div class="clip"><div class="cliptxt">P-P/Q-Q Plot&nbsp;</div></div>
+  </div>
+</div>
+
+<div class="strip after">
+  <div class="cap"><span class="tag">AFTER</span> pill + accent underline · brighter inactive labels · monochrome icons · overflow chevron · Cmd+1…Cmd+7</div>
+  <div class="bar a">
+    <div class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 8.2v.1"/></svg>Detailed Info</div>
+    <div class="tab on"><svg viewBox="0 0 24 24"><path d="M4 18l5-6 4 3 6-8"/></svg>Trend Chart</div>
+    <div class="tab"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Histogram</div>
+    <div class="tab"><svg viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="16" y="14" width="4" height="6" rx="1"/></svg>Bin Summary</div>
+    <div class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/></svg>Wafer Map</div>
+    <div class="grow"></div>
+    <div class="chev">»</div>
+  </div>
+  <div class="tooltip"><div class="tipbox">Trend Chart <kbd>Cmd+2</kbd></div></div>
+</div>
+
+<div class="note">Tabs shown are the 5 always-visible ones; P-P/Q-Q and Correlation exist in code
+(deps/SharedSrc.py:422, shown conditionally in STDF-Viewer.py:446–447) and clip silently today.</div>
+</body></html>
