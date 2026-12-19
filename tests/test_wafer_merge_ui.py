@@ -223,6 +223,24 @@ def _scatter_items(wchart):
     return out
 
 
+@pytest.mark.parametrize("counts", [(0,), (0, 1, 2)])
+def test_stacked_wafer_fail_count_colors(qapp, counts):
+    from deps.ChartWidgets import WaferMap
+
+    chart = WaferMap()
+    chart.setWaferData({
+        **MERGED_WAFER_DATA,
+        "ID": (-1, -1),
+        "Data": {n: {"x": [n], "y": [0]} for n in counts},
+        "Statistic": {n: n for n in counts},
+    })
+    colors = {item.name(): item.points()[0].brush().color().name() for item in _scatter_items(chart)}
+    assert colors["Fail Count: 0"] == "#00ee00"
+    if len(counts) > 1:
+        assert colors["Fail Count: 1"] == "#eeee00"
+        assert colors["Fail Count: 2"] == "#ee0000"
+
+
 def test_superseded_overlay_drawn(qapp):
     from deps.ChartWidgets import WaferMap
     from deps.SharedSrc import getSetting
