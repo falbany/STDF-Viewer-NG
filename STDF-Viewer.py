@@ -333,6 +333,12 @@ class MyWindow(QtWidgets.QMainWindow):
         self._buildTemperatureSelectionUI()
         self.temp_cb_dict = {}
         self.temperature_selection.hide()
+        # issue #54: Correlate tab picker bar (single "B" combo + overlay
+        # toggles); the TestList itself stays active and drives the "A" side
+        self._buildCorrelationPickerUI()
+        self.correlationTestBCombo.currentTextChanged.connect(self._onCorrelationPickerChanged)
+        self.correlationIdentityCb.toggled.connect(self._onCorrelationPickerChanged)
+        self.correlationFitCb.toggled.connect(self._onCorrelationPickerChanged)
         # track widgets whose click signal has already been connected
         self._connectedCbs = set()
         # fork(falbany): issue #208 track whether pending load came from MergePanel
@@ -444,7 +450,8 @@ class MyWindow(QtWidgets.QMainWindow):
         self.restorePreviousSession()
         # hide unfinished feature
         self.ui.tabControl.setTabVisible(tab.PPQQ, False)
-        self.ui.tabControl.setTabVisible(tab.Correlate, False)
+        # issue #54: the Correlate tab ships for real
+        self._setCorrelationTabVisible(True)
 
     def checkNewVersion(self):
         try:
@@ -1809,7 +1816,9 @@ class MyWindow(QtWidgets.QMainWindow):
         else:
             self.ui.Selection_stackedWidget.setCurrentIndex(0)
 
-        if currentTab in [tab.Bin, tab.Correlate]:
+        # issue #54: Correlate now behaves like Trend — the TestList
+        # selects the "A" tests; only Bin still disables it
+        if currentTab in [tab.Bin]:
             self.ui.TestList.setDisabled(True)
             self.ui.SearchBox.setDisabled(True)
             self.ui.ClearButton.setDisabled(True)
@@ -1957,17 +1966,68 @@ class MyWindow(QtWidgets.QMainWindow):
         if self.data_interface is None:
             return
 
+        self.updateModelContent(self.sim_list, self._sortedTestList())
+        # issue #54: keep the correlation "B" picker in sync with the list
+        self.refreshCorrelationCombo()
+
+    def _sortedTestList(self) -> list:
+        """Shared ordering for the TestList model and the correlation
+        "B" picker (Number/Name/unsorted, per the sort_tlist setting)."""
         testSortMethod = getSetting().gen.sort_tlist
         if testSortMethod == "Number":
-            self.updateModelContent(
-                self.sim_list, sorted(self.completeTestList, key=lambda x: parseTestString(x)[0])
-            )
-        elif testSortMethod == "Name":
-            self.updateModelContent(
-                self.sim_list, sorted(self.completeTestList, key=lambda x: x.split("\t")[-1])
-            )
-        else:
-            self.updateModelContent(self.sim_list, self.completeTestList)
+            return sorted(self.completeTestList, key=lambda x: parseTestString(x)[0])
+        if testSortMethod == "Name":
+            return sorted(self.completeTestList, key=lambda x: x.split("\t")[-1])
+        return self.completeTestList
+
+    def refreshCorrelationCombo(self):
+        """issue #54: the B picker offers every test in the database,
+        ordered like the TestList; keep the current choice when it
+        survives the refresh."""
+        if self.data_interface is None:
+            return
+        current = self.correlationTestBCombo.currentText()
+        self.correlationTestBCombo.blockSignals(True)
+        self.correlationTestBCombo.clear()
+        self.correlationTestBCombo.addItems(self._sortedTestList())
+        idx = self.correlationTestBCombo.findText(current)
+        if idx >= 0:
+            self.correlationTestBCombo.setCurrentIndex(idx)
+        self.correlationTestBCombo.blockSignals(False)
+
+    def _buildCorrelationPickerUI(self):
+        """issue #54: the TestList stays ACTIVE on Correlate and selects
+        the "A" tests (X axis); this bar picks the single "B" test
+        (Y axis) and the overlay toggles. Built dynamically like the
+        temperature selection box — the generated correlation_tab only
+        carries the chart scroll area."""
+        row = QtWidgets.QHBoxLayout()
+        self.correlationTestBCombo = QtWidgets.QComboBox(self.ui.correlation_tab)
+        self.correlationIdentityCb = QtWidgets.QCheckBox(
+            self.tr("y = x line"), self.ui.correlation_tab
+        )
+        self.correlationIdentityCb.setChecked(True)
+        self.correlationFitCb = QtWidgets.QCheckBox(self.tr("fit line"), self.ui.correlation_tab)
+        self.correlationFitCb.setChecked(True)
+        row.addWidget(QtWidgets.QLabel(self.tr("Test B (Y):"), self.ui.correlation_tab))
+        row.addWidget(self.correlationTestBCombo)
+        row.addSpacing(12)
+        row.addWidget(self.correlationIdentityCb)
+        row.addWidget(self.correlationFitCb)
+        row.addStretch(1)
+        self.ui.verticalLayout_23.insertLayout(0, row)
+
+    def _setCorrelationTabVisible(self, visible: bool):
+        """issue #54 enablement switch for the Correlate tab."""
+        self.ui.tabControl.setTabVisible(tab.Correlate, visible)
+
+    def _onCorrelationPickerChanged(self):
+        """issue #54: picker state changed — the same rebuild path the
+        head/site/file checkboxes take (updateTabContent reads the
+        current tab and the picker state)."""
+        if self.data_interface is None:
+            return
+        self.updateTabContent()
 
     def updateTestDataTable(self):
         if self.data_interface is None:
@@ -2037,8 +2097,9 @@ class MyWindow(QtWidgets.QMainWindow):
             return
 
         # get selected tests
-        # BinChart & correlation are irrelevant to tests, fake a list with only one element
-        selTests = [""] if tabType in [tab.Bin, tab.Correlate] else self.getSelectedTests()
+        # BinChart is irrelevant to tests, fake a list with only one element;
+        # Correlate uses the checked tests as the "A" side (issue #54)
+        selTests = [""] if tabType in [tab.Bin] else self.getSelectedTests()
         # clean all plots in the current layout
         self.clearCurrentTab(tabType)
         tabLayout: QtWidgets.QVBoxLayout = self.tab_dict[tabType]["layout"]
