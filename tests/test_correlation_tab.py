@@ -36,3 +36,82 @@ def test_pick_unknown_coordinate_yields_nothing(qapp):
     v.setDutAtMap({(1.0, 1.0): [1]})
     v.slpoints.addPoints(pos=[(9.9, 9.9)])
     assert v.getSelectedDataForDutTable() == []
+
+
+# ---------------------------------------------------------------- Task 3
+
+
+def _chart_data(**overrides):
+    import numpy as np
+
+    d = {
+        "testA": (1, 0, "Cont_VDD"),
+        "testB": (7, 0, "Freq_Core"),
+        "head": 0,
+        "showHead": False,
+        "data": {
+            0: {
+                0: (
+                    np.array([1.0, 2.0, 3.0]),
+                    np.array([2.0, 4.0, 6.0]),
+                    np.array([10, 11, 12]),
+                )
+            }
+        },
+    }
+    d.update(overrides)
+    return d
+
+
+def test_chart_builds_one_viewbox_per_file(qapp):
+    import numpy as np
+
+    from deps.ChartWidgets import CorrelationChart
+
+    c = CorrelationChart()
+    c.setFileNames(["a.stdf", "b.stdf"])
+    c.setData(
+        _chart_data(
+            data={
+                0: {0: (np.array([1.0, 2.0]), np.array([2.0, 4.0]), np.array([1, 2]))},
+                1: {0: (np.array([1.5, 2.5]), np.array([3.0, 5.0]), np.array([5, 6]))},
+            }
+        )
+    )
+    assert c.validData
+    assert len(c.view_list) == 2
+
+
+def test_degenerate_pair_hides_fit_line(qapp):
+    import numpy as np
+
+    from deps.ChartWidgets import CorrelationChart
+
+    c = CorrelationChart()
+    c.setFileNames(["a.stdf"])
+    c.setLineToggles(identity=True, fit=True)
+    # constant B -> zero variance -> no fit line
+    c.setData(_chart_data(data={0: {0: (np.array([1.0, 2, 3]), np.array([5.0, 5, 5]), np.array([1, 2, 3]))}}))
+    assert c.validData
+    assert not any(getattr(it, "_is_corr_fit", False) for it in c.view_list[0].addedItems)
+
+
+def test_identity_toggle_hides_line(qapp):
+    from deps.ChartWidgets import CorrelationChart
+
+    c = CorrelationChart()
+    c.setFileNames(["a.stdf"])
+    c.setLineToggles(identity=False, fit=True)
+    c.setData(_chart_data())
+    assert not any(getattr(it, "_is_corr_identity", False) for it in c.view_list[0].addedItems)
+
+
+def test_fit_line_present_when_defined(qapp):
+    from deps.ChartWidgets import CorrelationChart
+
+    c = CorrelationChart()
+    c.setFileNames(["a.stdf"])
+    c.setLineToggles(identity=True, fit=True)
+    c.setData(_chart_data())
+    assert any(getattr(it, "_is_corr_fit", False) for it in c.view_list[0].addedItems)
+    assert any(getattr(it, "_is_corr_identity", False) for it in c.view_list[0].addedItems)

@@ -37,6 +37,7 @@ from pyqtgraph.icons import getGraphIcon
 from pyqtgraph.Point import Point
 
 import deps.SharedSrc as ss
+from deps.correlation import correlation_stats  # issue #54: fit overlay stats
 from deps.temperature import (  # fork(falbany): issue #30 — shared grammar
     format_temperature_group,
     temperature_sort_key,
@@ -2102,4 +2103,171 @@ class WaferMap(GraphicViewWithMenu):
         self.view_list.append(waferView)
 
 
-__all__ = ["TrendChart", "HistoChart", "BinChartGenerator", "WaferMap"]
+class CorrelationChart(GraphicViewWithMenu):
+    """A×B value scatter (issue #54): one panel per selected file,
+    site-colored, with optional identity (y = x) and OLS fit overlays.
+    The x coordinate is a VALUE, so each panel's CorrelationViewBox gets
+    a coord -> DUT-list map instead of Trend's x-is-DUTIndex contract,
+    and both overlay lines are InfiniteLine items — plain PlotDataItems
+    would be swept into every rubber-band selection by
+    TrendViewBox._getSelectedPoints."""
+
+    def __init__(self):
+        super().__init__(800, 400)
+        self.identityPen = pg.mkPen(CHART_PENS["low_limit"], style=Qt.PenStyle.DashLine)
+        self.fitPen = pg.mkPen(CHART_PENS["mean"], width=2)
+        self.testInfoA: tuple = (-9999, 0, "")
+        self.testInfoB: tuple = (-9999, 0, "")
+        self.head = 0
+        self.showHead = False
+        self.showIdentity = True
+        self.showFit = True
+        self.testData: dict = {}
+        self.fileNames: list = []
+        self.validData = False
+
+    def setFileNames(self, names: list):
+        self.fileNames = names
+
+    def setLineToggles(self, identity: bool, fit: bool):
+        self.showIdentity = identity
+        self.showFit = fit
+
+    def addFileLabel(self, parent, fid: int):
+        label = f"File {fid}"
+        file_text = ClickableText(label, size="15pt", color="#000000", justify="right")
+        file_text.setSecondText(self.fileNames[fid] if fid < len(self.fileNames) else "")
+        file_text.setParentItem(parent)
+        file_text.anchor(itemPos=(1, 1), parentPos=(1, 1), offset=(-10, -10))
+
+    def setData(self, dataDict: dict):
+        """
+        Store info and data, draw the panels.
+
+        `dataDict`: {"testA": (num, pmr, name), "testB": (num, pmr, name),
+                     "head": int, "showHead": bool,
+                     "data": {fid: {site: (aVals, bVals, dutIdxs)}}}
+        """
+        self.testInfoA = dataDict["testA"]
+        self.testInfoB = dataDict["testB"]
+        self.head = dataDict.get("head", 0)
+        self.showHead = dataDict.get("showHead", False)
+        self.testData = dataDict["data"]
+        plottedPanels = sorted(fid for fid, sites in self.testData.items() if len(sites) > 0)
+        if not plottedPanels:
+            return
+        self.validData = True
+        self.draw(plottedPanels)
+
+    def draw(self, plottedPanels: list):
+        settings = ss.getSetting()
+        ffmt = settings.getFloatFormat()
+        title = html.escape(
+            f"{self.testInfoA[0]} {self.testInfoA[2]} × {self.testInfoB[0]} {self.testInfoB[2]}"
+        )
+        if self.showHead:
+            title = f"{title} — Head {self.head}"
+        self.titleLabel = self.plotlayout.addLabel(
+            title,
+            row=0,
+            col=0,
+            rowspan=1,
+            colspan=max(len(plottedPanels), 1),
+            size="20pt",
+        )
+        # global axis ranges over every panel: both axes carry values
+        xmin_list, xmax_list, ymin_list, ymax_list = [], [], [], []
+        for fid in plottedPanels:
+            for aVals, bVals, _ in self.testData[fid].values():
+                if len(aVals) == 0:
+                    continue
+                xmin_list.append(np.nanmin(aVals))
+                xmax_list.append(np.nanmax(aVals))
+                ymin_list.append(np.nanmin(bVals))
+                ymax_list.append(np.nanmax(bVals))
+        x_min, x_max = getAxisRange(xmin_list, xmax_list)
+        y_min, y_max = getAxisRange(ymin_list, ymax_list)
+        for col, fid in enumerate(plottedPanels):
+            isFirstPlot = len(self.view_list) == 0
+            view = CorrelationViewBox()
+            view.setFileID(fid)
+            pitem = pg.PlotItem(viewBox=view)
+            pitem.addLegend((0, 1), labelTextSize="12pt")
+            dutAt: dict[tuple[float, float], list[int]] = {}
+            panel_a, panel_b = [], []
+            for site in sorted(self.testData[fid]):
+                aVals, bVals, dutIdxs = self.testData[fid][site]
+                if len(aVals) == 0 or len(bVals) == 0:
+                    continue
+                panel_a.append(aVals)
+                panel_b.append(bVals)
+                siteColor = settings.color.site_colors[site]
+                # .get: file_symbols is extended only when the Settings
+                # dialog opens (uic_stdSettings.py:442) — a fid never
+                # entered there falls back to the dict's own default symbol
+                fsymbol = settings.gen.file_symbols.get(fid, "o")
+                site_info = "All Site" if site == -1 else f"Site {site}"
+                # per-point tips carry both values + DUTIndex (the x
+                # coordinate is a value here, unlike Trend)
+                tipdata = [
+                    f"DUT {int(d)} · Site {site}\nA = {ffmt % fa} · B = {ffmt % fb}"
+                    for fa, fb, d in zip(aVals, bVals, dutIdxs, strict=False)
+                ]
+                pdi = pg.PlotDataItem(
+                    pen=None,
+                    symbol=fsymbol,
+                    symbolPen="k",
+                    symbolSize=8,
+                    symbolBrush=siteColor,
+                    name=f"{site_info}",
+                )
+                pdi.setData(x=aVals, y=bVals, data=tipdata)
+                pdi.scatter.opts.update(
+                    hoverable=True,
+                    tip="{data}",
+                    hoverSymbol="+",
+                    hoverSize=12,
+                    hoverPen=pg.mkPen("#ff0000", width=1),
+                )
+                pitem.addItem(pdi)
+                for fa, fb, fd in zip(aVals, bVals, dutIdxs, strict=False):
+                    dutAt.setdefault((float(fa), float(fb)), []).append(int(fd))
+            view.setDutAtMap(dutAt)
+            # identity line y = x: meaningful when A and B share units/role
+            if self.showIdentity:
+                line = pg.InfiniteLine(
+                    pos=QPointF(0, 0), angle=45, pen=self.identityPen, movable=False
+                )
+                line._is_corr_identity = True
+                pitem.addItem(line)
+            # OLS fit per panel (all sites of this file), hidden when the
+            # pair is degenerate (constant test / n < 2)
+            if self.showFit and panel_a:
+                stats = correlation_stats(np.concatenate(panel_a), np.concatenate(panel_b))
+                if not np.isnan(stats.slope):
+                    fit = pg.InfiniteLine(
+                        pos=QPointF(0, stats.intercept),
+                        angle=math.degrees(math.atan(stats.slope)),
+                        pen=self.fitPen,
+                        movable=False,
+                    )
+                    fit._is_corr_fit = True
+                    pitem.addItem(fit)
+            # labels: X = test A, Y = test B (first panel only shows Y)
+            pitem.getAxis("bottom").setLabel(html.escape(f"{self.testInfoA[2]}"))
+            if isFirstPlot:
+                pitem.getAxis("left").setLabel(html.escape(f"{self.testInfoB[2]}"))
+            if len(plottedPanels) > 1:
+                self.addFileLabel(view, fid)
+            pitem.setClipToView(True)
+            view.setRange(xRange=(x_min, x_max), yRange=(y_min, y_max), padding=0.0)
+            view.setLimits(xMin=x_min, xMax=x_max, yMin=y_min, yMax=y_max, minXRange=2)
+            self.plotlayout.addItem(pitem, row=1, col=col, rowspan=1, colspan=1)
+            if not isFirstPlot:
+                pitem.getAxis("left").hide()
+                view.setYLink(self.view_list[0])
+            self.view_list.append(view)
+            self.pitem_list.append(pitem)
+
+
+__all__ = ["TrendChart", "HistoChart", "BinChartGenerator", "WaferMap", "CorrelationChart"]
