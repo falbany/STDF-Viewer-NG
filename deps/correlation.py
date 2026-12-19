@@ -56,7 +56,9 @@ def correlation_stats(a: np.ndarray, b: np.ndarray) -> CorrStats:
     spearman = _pearson(_average_ranks(a), _average_ranks(b))
     dx = a - a.mean()
     denom = (dx * dx).sum()
-    if n < 2 or denom == 0:
+    # zero variance in EITHER vector is degenerate (a constant/clamped
+    # test): r/rho are undefined and the OLS line would be meaningless
+    if n < 2 or denom == 0 or ((b - b.mean()) ** 2).sum() == 0:
         return CorrStats(
             n=n,
             pearson=pearson,
