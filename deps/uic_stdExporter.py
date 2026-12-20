@@ -25,7 +25,6 @@
 
 import io
 import logging
-import os
 import re
 from enum import IntEnum
 from itertools import product
@@ -52,6 +51,7 @@ from .SharedSrc import (
     dumpConfigFile,
     get_png_size,
     getSetting,
+    hasWritableOutputDirectory,
     isPass,
     parseTestString,
     showCompleteMessage,
@@ -1708,12 +1708,7 @@ class stdfExporter(QtWidgets.QDialog):
     def getOutPath(self):
         path_out = self.exportUI.plainTextEdit.toPlainText()
 
-        if path_out:
-            if not os.access(os.path.dirname(path_out), os.W_OK):
-                return None
-            return path_out
-        else:
-            return None
+        return path_out if hasWritableOutputDirectory(path_out) else None
 
     def changeBtnStyle(self):
         currentPage = self.exportUI.stackedWidget.currentIndex()
