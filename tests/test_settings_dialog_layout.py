@@ -150,3 +150,15 @@ class TestFitToContent:
             _assert_pages_have_no_scrollbars(dialog.settingsUI)
         finally:
             dialog.hide()
+
+
+def test_histogram_boxplot_controls(dialog):
+    ui = dialog.settingsUI
+    assert not ui.showBoxp_histo.isHidden()
+    assert not ui.showBpOutlier_histo.isHidden()
+    ui.showBpOutlier_histo.setChecked(True)
+    ui.showBoxp_histo.setChecked(False)
+    assert not ui.showBpOutlier_histo.isEnabled()
+    ui.showBoxp_histo.setChecked(True)
+    assert ui.showBpOutlier_histo.isEnabled()
+    assert ui.showBpOutlier_histo.isChecked()

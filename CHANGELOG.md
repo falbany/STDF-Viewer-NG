@@ -5,6 +5,14 @@ All notable changes to STDF-Viewer-NG are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Histogram boxplots** (#59) show each site's median, quartiles and whiskers
+  beside its bars in both chart orientations and exported images. The Histo Plot
+  settings let you hide the boxplots or just the outlier points.
+
 ## [4.2.0] - 2026-12-19
 
 ### Added

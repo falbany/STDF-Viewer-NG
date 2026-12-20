@@ -222,9 +222,7 @@ class stdfSettings(QtWidgets.QDialog):
         self.settingsUI.histoBtn.setIcon(getIcon("tab_hist"))
         self.settingsUI.ppqqBtn.setIcon(getIcon("tab_ppqq"))
         self.settingsUI.colorBtn.setIcon(getIcon("ColorPalette"))
-        # hide not implemented functions
-        self.settingsUI.showBoxp_histo.setHidden(True)
-        self.settingsUI.showBpOutlier_histo.setHidden(True)
+        self.settingsUI.showBoxp_histo.toggled.connect(self.settingsUI.showBpOutlier_histo.setEnabled)
         # fork(falbany) issue #30: custom Part-ID temperature regex row in
         # the General page — created here (not in the generated UI file)
         # and placed in the next free grid row (6) below the symbol group
@@ -398,6 +396,7 @@ class stdfSettings(QtWidgets.QDialog):
         self.settingsUI.showMedian_histo.setChecked(settings.histo.show_median)
         self.settingsUI.showMean_histo.setChecked(settings.histo.show_mean)
         self.settingsUI.showBoxp_histo.setChecked(settings.histo.show_boxp)
+        self.settingsUI.showBpOutlier_histo.setEnabled(settings.histo.show_boxp)
         self.settingsUI.showBpOutlier_histo.setChecked(settings.histo.show_boxpol)
         self.settingsUI.showBar_histo.setChecked(settings.histo.show_histobars)
         self.settingsUI.lineEdit_binCount.setText(str(settings.histo.bin_count))

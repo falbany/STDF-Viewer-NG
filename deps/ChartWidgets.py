@@ -985,6 +985,48 @@ class WaferViewBox(TrendViewBox):
         return list(dataSet)
 
 
+def histoBoxStats(values):
+    """Return quartiles with 1.5 IQR whiskers clipped to the site's range."""
+    data = np.asarray(values, dtype=np.float64)
+    q1, median, q3 = np.percentile(data, [25, 50, 75])
+    margin = 1.5 * (q3 - q1)
+    low = max(data.min(), q1 - margin)
+    high = min(data.max(), q3 + margin)
+    return (low, q1, median, q3, high), data[(data < low) | (data > high)]
+
+
+class HistoBoxGroup(QtWidgets.QGraphicsItemGroup):
+    """One site's distribution, in the band beyond its tallest bar."""
+
+    def __init__(self, data, base, length, vertical, color, showOutliers):
+        super().__init__()
+        self.setZValue(1)  # above bars, below the selection and hover layers
+        (low, q1, median, q3, high), outliers = histoBoxStats(data)
+        center = base + length / 2
+        half = length / 4
+
+        def point(value, offset=0):
+            pos = center + offset
+            return QPointF(value, pos) if vertical else QPointF(pos, value)
+
+        path = QtGui.QPainterPath()
+        for start, end in ((low, q1), (q3, high)):
+            path.moveTo(point(start))
+            path.lineTo(point(end))
+        for value in (low, median, high):
+            path.moveTo(point(value, -half))
+            path.lineTo(point(value, half))
+        path.addRect(QRectF(point(q1, -half), point(q3, half)).normalized())
+        shape = QtWidgets.QGraphicsPathItem(path)
+        shape.setPen(pg.mkPen(color, width=2, cosmetic=True))
+        self.addToGroup(shape)
+        if showOutliers and outliers.size:
+            positions = np.full_like(outliers, center)
+            x, y = (outliers, positions) if vertical else (positions, outliers)
+            dots = pg.ScatterPlotItem(x=x, y=y, size=5, brush=color, pen=None)
+            self.addToGroup(dots)
+
+
 class HistoLineGroup(QtWidgets.QGraphicsItemGroup):
     """
     Draw finite lines that are perpendicular to axis for histogram, such as mean, median and sigma lines.
@@ -1501,6 +1543,12 @@ class HistoChart(TrendChart):
                                 posSigAnc,
                             )
                 view.addItem(lines)
+                if settings.histo.show_boxp:
+                    band = 0.3 * hist.max()
+                    view.addItem(HistoBoxGroup(
+                        y, bar_base + inc, band, isVertical, siteColor, settings.histo.show_boxpol
+                    ))
+                    inc += band
                 # update bar base for other sites
                 bar_base += inc
             # add test limits and specs
