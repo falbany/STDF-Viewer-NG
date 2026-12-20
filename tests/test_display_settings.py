@@ -203,6 +203,46 @@ class TestApplySettingsLiveRefresh:
         dlg.parent = parent
         return dlg, parent, orig
 
+    @pytest.mark.parametrize(
+        ("cpk", "bins", "expected_cpk", "expected_bins"),
+        [
+            ("", "24", 1.33, 24),
+            ("1.5", "", 1.5, 37),
+            ("-", "0", 1.33, 37),
+            ("1e", "1001", 1.33, 37),
+            ("0", "1000", 0.0, 1000),
+        ],
+    )
+    def test_apply_preserves_only_invalid_numeric_settings(
+        self, qapp, monkeypatch, cpk, bins, expected_cpk, expected_bins
+    ):
+        from PyQt5.QtCore import QLocale
+
+        dlg, _, orig = self._prepare(monkeypatch, tab.Info)
+        orig.gen.cpk_thrsh = 1.33
+        orig.histo.bin_count = 37
+        dlg.settingsUI.lineEdit_cpk.validator().setLocale(QLocale.c())
+        dlg.settingsUI.lineEdit_cpk.setText(cpk)
+        dlg.settingsUI.lineEdit_binCount.setText(bins)
+        dlg.applySettings()
+
+        assert orig.gen.cpk_thrsh == expected_cpk
+        assert orig.histo.bin_count == expected_bins
+
+    def test_cpk_round_trips_with_decimal_comma(self, qapp, monkeypatch):
+        from PyQt5.QtCore import QLocale
+
+        dlg, _, orig = self._prepare(monkeypatch, tab.Info)
+        orig.gen.cpk_thrsh = 1.234
+        field = dlg.settingsUI.lineEdit_cpk
+        field.validator().setLocale(QLocale("de_DE"))
+        dlg.initWithParentParams()
+        assert field.text() == "1,234"
+        assert dlg.getUserSettings().gen.cpk_thrsh == 1.234
+        field.setText("1,5")
+        dlg.applySettings()
+        assert orig.gen.cpk_thrsh == 1.5
+
     @pytest.mark.parametrize("current_tab", [tab.Trend, tab.Histo, tab.Bin])
     def test_orientation_change_refreshes_chart_tabs(
         self, qapp, monkeypatch, current_tab

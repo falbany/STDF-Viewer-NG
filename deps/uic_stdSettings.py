@@ -419,7 +419,8 @@ class stdfSettings(QtWidgets.QDialog):
         )
         self.settingsUI.precisionSlider.setValue(settings.gen.data_precision)
         self.settingsUI.checkCpkcomboBox.setCurrentIndex(0 if settings.gen.check_cpk else 1)
-        self.settingsUI.lineEdit_cpk.setText(str(settings.gen.cpk_thrsh))
+        cpk = self.settingsUI.lineEdit_cpk
+        cpk.setText(str(settings.gen.cpk_thrsh).replace(".", cpk.validator().locale().decimalPoint()))
         self.settingsUI.sortTestListComboBox.setCurrentIndex(
             indexDic_sortby_reverse.get(settings.gen.sort_tlist, 0)
         )
@@ -473,7 +474,12 @@ class stdfSettings(QtWidgets.QDialog):
         userSettings.histo.show_boxp = self.settingsUI.showBoxp_histo.isChecked()
         userSettings.histo.show_boxpol = self.settingsUI.showBpOutlier_histo.isChecked()
         userSettings.histo.show_histobars = self.settingsUI.showBar_histo.isChecked()
-        userSettings.histo.bin_count = int(self.settingsUI.lineEdit_binCount.text())
+        # Qt permits intermediate input (including an empty field) while editing.
+        bins = self.settingsUI.lineEdit_binCount
+        count, valid = bins.validator().locale().toInt(bins.text())
+        userSettings.histo.bin_count = (
+            count if valid and bins.hasAcceptableInput() else getSetting().histo.bin_count
+        )
         userSettings.histo.sigma_lines = indexDic_sigma[
             self.settingsUI.sigmaCombobox.currentIndex()
         ]
@@ -490,7 +496,11 @@ class stdfSettings(QtWidgets.QDialog):
         ]
         userSettings.gen.data_precision = self.settingsUI.precisionSlider.value()
         userSettings.gen.check_cpk = self.settingsUI.checkCpkcomboBox.currentIndex() == 0
-        userSettings.gen.cpk_thrsh = float(self.settingsUI.lineEdit_cpk.text())
+        cpk = self.settingsUI.lineEdit_cpk
+        threshold, valid = cpk.validator().locale().toDouble(cpk.text())
+        userSettings.gen.cpk_thrsh = (
+            threshold if valid and cpk.hasAcceptableInput() else getSetting().gen.cpk_thrsh
+        )
         userSettings.gen.sort_tlist = indexDic_sortby[
             self.settingsUI.sortTestListComboBox.currentIndex()
         ]
