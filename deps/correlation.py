@@ -48,17 +48,29 @@ def _pearson(x: np.ndarray, y: np.ndarray) -> float:
 
 def correlation_stats(a: np.ndarray, b: np.ndarray) -> CorrStats:
     """Statistics of one A×B pair over already-finite, equal-length value
-    vectors (the fetchers filter NaN before this call)."""
+    vectors (the fetchers filter NaN before this call).
+
+    Both vectors are divided by their shared magnitude first: Pearson,
+    Spearman and the OLS slope are scale-invariant, and sentinel-sized
+    readings (±1e308-class) would otherwise overflow the squared
+    deviations into inf/NaN."""
     a = np.asarray(a, dtype=float)
     b = np.asarray(b, dtype=float)
     n = int(a.size)
-    pearson = _pearson(a, b)
-    spearman = _pearson(_average_ranks(a), _average_ranks(b))
-    dx = a - a.mean()
+    scale = max(
+        float(np.max(np.abs(a))) if n else 0.0,
+        float(np.max(np.abs(b))) if n else 0.0,
+        1.0,
+    )
+    a_s = a / scale
+    b_s = b / scale
+    pearson = _pearson(a_s, b_s)
+    spearman = _pearson(_average_ranks(a_s), _average_ranks(b_s))
+    dx = a_s - a_s.mean()
     denom = (dx * dx).sum()
     # zero variance in EITHER vector is degenerate (a constant/clamped
     # test): r/rho are undefined and the OLS line would be meaningless
-    if n < 2 or denom == 0 or ((b - b.mean()) ** 2).sum() == 0:
+    if n < 2 or denom == 0 or ((b_s - b_s.mean()) ** 2).sum() == 0:
         return CorrStats(
             n=n,
             pearson=pearson,
@@ -66,7 +78,9 @@ def correlation_stats(a: np.ndarray, b: np.ndarray) -> CorrStats:
             slope=float("nan"),
             intercept=float("nan"),
         )
-    slope = float((dx * (b - b.mean())).sum() / denom)
+    slope = float((dx * (b_s - b_s.mean())).sum() / denom)
+    # intercept back in the original units (single multiply, no overflow
+    # risk beyond what the inputs already carry)
     intercept = float(b.mean() - slope * a.mean())
     return CorrStats(n=n, pearson=pearson, spearman=spearman, slope=slope, intercept=intercept)
 

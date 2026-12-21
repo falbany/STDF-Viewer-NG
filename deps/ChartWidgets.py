@@ -163,15 +163,31 @@ def getAxisRange(minList, maxList, padding=0.15):
 
 
 def corrAxisRange(minList, maxList):
-    """getAxisRange with a magnitude-relative zero-span expansion: the
-    shared ±1-unit nudge is right for a DUTIndex axis but wrong for test
-    values, where ±1 dwarfs a population at 1e-3 V."""
-    a_min = np.nanmin(minList)
-    a_max = np.nanmax(maxList)
+    """getAxisRange with magnitude-aware guards, returning plain floats:
+    numpy scalars fed into the ViewBox's limits math overflow-cast (the
+    loader hands float32 arrays), and sentinel-sized finite readings can
+    overflow the padding arithmetic into inf axes."""
+    a_min = float(np.nanmin(minList))
+    a_max = float(np.nanmax(maxList))
+    # near float64 limits no padded window can keep (hi - lo) finite:
+    # hug the data raw, or — when even the raw span overflows (sentinel
+    # garbage at ±float64 max) — clip to a float64-safe half window
+    if not np.isfinite(a_max - a_min):
+        return (-8.9e307, 8.9e307)
+    if abs(a_min) > 1e300 or abs(a_max) > 1e300:
+        return (a_min, a_max)
     if a_min == a_max:
-        eps = max(abs(a_min) * 0.05, 1e-9)
-        return (a_min - eps, a_max + eps)
-    return getAxisRange(minList, maxList)
+        span = max(abs(a_min) * 0.05, 1e-9)
+        lo, hi = a_min - span, a_max + span
+    else:
+        pad = 0.15 * (a_max - a_min)
+        lo, hi = a_min - pad, a_max + pad
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        span = max(abs(a_min), abs(a_max)) * 0.05
+        lo, hi = a_min - span, a_max + span
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        lo, hi = a_min, a_max
+    return (lo, hi)
 
 
 class ClickableText(pg.LabelItem):
@@ -2247,6 +2263,11 @@ class CorrelationChart(GraphicViewWithMenu):
             panel_a, panel_b = [], []
             for site in sorted(self.testData[fid]):
                 aVals, bVals, dutIdxs = self.testData[fid][site]
+                # cast the loader's float32 arrays at the chart boundary:
+                # float32 scalars reaching the ViewBox overflow-cast
+                aVals = np.asarray(aVals, dtype=np.float64)
+                bVals = np.asarray(bVals, dtype=np.float64)
+                dutIdxs = np.asarray(dutIdxs)
                 finite = np.isfinite(aVals) & np.isfinite(bVals)
                 aVals = aVals[finite]
                 bVals = bVals[finite]

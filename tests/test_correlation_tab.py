@@ -5,9 +5,11 @@ pytest-qt in the dev group, so the app is created directly (the
 test_chart_image_export.py pattern)."""
 
 import os
+import warnings
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import numpy as np
 import pytest
 from PyQt5 import QtCore, QtWidgets
 from PyQt5.QtWidgets import QApplication
@@ -673,8 +675,9 @@ def test_hover_handler_accepts_numpy_points_array(qapp):
     """pyqtgraph's sigHovered passes points as a numpy array of SpotItems
     — truthiness on it raises 'truth value of an array is ambiguous' and
     the hover tip dies with an uncaught error (app log evidence)."""
-    import numpy as np
     import types
+
+    import numpy as np
 
     from deps.ChartWidgets import CorrelationViewBox
 
@@ -685,3 +688,77 @@ def test_hover_handler_accepts_numpy_points_array(qapp):
     ev = types.SimpleNamespace(scenePos=lambda: QtCore.QPointF(0.0, 0.0))
     v._onScatterHovered(None, pts, ev)
     assert v.tipItem.isVisible()
+
+
+# ---------------------------------------------------------------- dtype/overflow
+
+
+def _shown_chart(a, b, dtype=float):
+    import numpy as np
+
+    from deps.ChartWidgets import CorrelationChart
+
+    c = CorrelationChart()
+    c.setFileNames(["a.stdf"])
+    c.setData(
+        _chart_data(
+            data={
+                0: {
+                    0: (
+                        np.asarray(a, dtype=dtype),
+                        np.asarray(b, dtype=dtype),
+                        np.arange(len(a), dtype=np.int64),
+                    )
+                }
+            }
+        )
+    )
+    c.resize(800, 400)
+    c.show()
+    QApplication.processEvents()
+    if c.view_list:
+        c.view_list[0].updateViewRange()
+    return c
+
+
+def test_float32_inputs_produce_no_overflow_warnings(qapp):
+    """The loader hands float32 value arrays over; numpy float32 scalars
+    fed into pyqtgraph's limits math overflow-cast on every view update
+    (the 'overflow encountered in cast' storm). Everything reaching the
+    ViewBox must be float64 / plain floats."""
+    import warnings as w
+
+    with w.catch_warnings(record=True) as caught:
+        w.simplefilter("always")
+        c = _shown_chart([-464.0, -462.0, -460.0], [-476.0, -471.0, -467.5], np.float32)
+        QApplication.processEvents()
+        c.hide()
+    overflow = [x for x in caught if "overflow" in str(x.message)]
+    assert overflow == []
+    assert c.view_list[0].addedItems
+
+
+def test_chart_inputs_cast_to_float64(qapp):
+    import numpy as np
+    import pyqtgraph as pg
+
+    c = _shown_chart([-464.0, -462.0, -460.0], [-476.0, -471.0, -467.5], np.float32)
+    c.hide()
+    pdi = next(it for it in c.view_list[0].addedItems if isinstance(it, pg.PlotDataItem))
+    assert pdi.xData.dtype == np.float64 and pdi.yData.dtype == np.float64
+
+
+def test_huge_finite_values_keep_finite_axes(qapp):
+    """Sentinel-sized finite readings (e.g. 1.5e308) must not overflow
+    the padding arithmetic into inf axes."""
+    import numpy as np
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        c = _shown_chart([-1.5e308, -462.0, -460.0], [-476.0, -471.0, -467.5])
+        QApplication.processEvents()
+        c.hide()
+    x0, x1 = c.view_list[0].viewRange()[0]
+    assert np.isfinite([x0, x1]).all()
+    invalid = [x for x in caught if "invalid value" in str(x.message)]
+    assert invalid == []
