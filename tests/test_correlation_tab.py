@@ -667,3 +667,21 @@ def test_join_excludes_inf_from_stats(main_window_module, qapp):
     )
     label, stats = host._correlationStatsRows[0]
     assert stats.n == 2  # the inf pair is out of the population
+
+
+def test_hover_handler_accepts_numpy_points_array(qapp):
+    """pyqtgraph's sigHovered passes points as a numpy array of SpotItems
+    — truthiness on it raises 'truth value of an array is ambiguous' and
+    the hover tip dies with an uncaught error (app log evidence)."""
+    import numpy as np
+    import types
+
+    from deps.ChartWidgets import CorrelationViewBox
+
+    v = CorrelationViewBox()
+    v.setToolTip("DUT 10 · Site 0")
+    v.mapSceneToView = lambda sp: QtCore.QPointF(1.0, 1.0)
+    pts = np.array([object(), object()], dtype=object)
+    ev = types.SimpleNamespace(scenePos=lambda: QtCore.QPointF(0.0, 0.0))
+    v._onScatterHovered(None, pts, ev)
+    assert v.tipItem.isVisible()

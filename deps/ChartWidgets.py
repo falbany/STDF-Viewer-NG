@@ -1030,7 +1030,9 @@ class CorrelationViewBox(TrendViewBox):
         self._tipText = tip
 
     def _onScatterHovered(self, scatter, points, ev):
-        if self._tipText and points:
+        # points is a numpy array of SpotItems — truthiness on it is
+        # ambiguous and raises; go through len()
+        if self._tipText and len(points) > 0:
             palette = QtGui.QGuiApplication.palette()
             self.tipItem.setColor(palette.color(QtGui.QPalette.ColorRole.ToolTipText))
             self.tipItem.fill = QtGui.QBrush(palette.color(QtGui.QPalette.ColorRole.ToolTipBase))
