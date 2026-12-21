@@ -2541,7 +2541,12 @@ class MyWindow(QtWidgets.QMainWindow):
                         dA["dutList"], dA["dataList"], dB["dutList"], dB["dataList"]
                     )
                     if len(duts):
-                        fdict[site] = (aV, bV, duts)
+                        # inf readings survive the fetcher's NaN-only
+                        # filter (open-circuit continuity values) — keep
+                        # the pair population finite for stats and axes
+                        finite = np.isfinite(aV) & np.isfinite(bV)
+                        if finite.any():
+                            fdict[site] = (aV[finite], bV[finite], duts[finite])
                 if fdict:
                     joined[fid] = fdict
             cchart = CorrelationChart()

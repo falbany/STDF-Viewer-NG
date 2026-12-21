@@ -623,3 +623,47 @@ def test_hover_tip_position_maps_scene_to_view(qapp):
     v._onScatterHovered(None, [object()], ev)
     assert v.tipItem.isVisible()
     assert v.tipItem.pos() == QtCore.QPointF(1.5, 2.5)
+
+
+# ---------------------------------------------------------------- inf values
+
+
+def test_draw_survives_inf_values(qapp):
+    """Continuity-style data carries +/-inf for open readings; the
+    fetchers filter NaN only, so inf reaches the chart — it must be
+    excluded from the population and the axes, not poison setRange
+    ('Cannot set range [-inf, inf]' / overflow-cast warnings)."""
+    import numpy as np
+    import pyqtgraph as pg
+
+    from deps.ChartWidgets import CorrelationChart
+
+    c = CorrelationChart()
+    c.setFileNames(["a.stdf"])
+    a = np.array([-np.inf, -462.0, -460.0])
+    b = np.array([-476.0, -471.0, np.inf])
+    c.setData(_chart_data(data={0: {0: (a, b, np.array([1, 2, 3]))}}))
+    assert c.validData
+    view = c.view_list[0]
+    x0, x1 = view.viewRange()[0]
+    y0, y1 = view.viewRange()[1]
+    assert np.isfinite([x0, x1, y0, y1]).all()
+    # the inf DUT is out of the population entirely
+    assert sorted(d for duts in view.dutAt.values() for d in duts) == [2]
+    for it in view.addedItems:
+        if isinstance(it, pg.PlotDataItem):
+            assert np.isfinite(it.xData).all() and np.isfinite(it.yData).all()
+
+
+def test_join_excludes_inf_from_stats(main_window_module, qapp):
+    import numpy as np
+
+    mod = main_window_module
+    di = _CorrStubDI(np.array([10.0, 11.0, 12.0]), np.array([1.0, np.inf, 3.0]))
+    host = _corr_stub_host(di)
+    mod.MyWindow.genPlot(
+        host, (1, 0, "T1"), 0, [0], mod.tab.Correlate, [0],
+        dut_exclusion=None, include_superseded=False, select_temps=None,
+    )
+    label, stats = host._correlationStatsRows[0]
+    assert stats.n == 2  # the inf pair is out of the population

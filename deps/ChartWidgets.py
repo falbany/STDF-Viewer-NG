@@ -2223,12 +2223,16 @@ class CorrelationChart(GraphicViewWithMenu):
         xmin_list, xmax_list, ymin_list, ymax_list = [], [], [], []
         for fid in plottedPanels:
             for aVals, bVals, _ in self.testData[fid].values():
-                if len(aVals) == 0:
+                # inf readings (open-circuit continuity values) survive the
+                # fetcher's NaN-only filter — drop them or they poison the
+                # axes (setRange raises / pyqtgraph overflow-cast warnings)
+                finite = np.isfinite(aVals) & np.isfinite(bVals)
+                if not finite.any():
                     continue
-                xmin_list.append(np.nanmin(aVals))
-                xmax_list.append(np.nanmax(aVals))
-                ymin_list.append(np.nanmin(bVals))
-                ymax_list.append(np.nanmax(bVals))
+                xmin_list.append(np.nanmin(aVals[finite]))
+                xmax_list.append(np.nanmax(aVals[finite]))
+                ymin_list.append(np.nanmin(bVals[finite]))
+                ymax_list.append(np.nanmax(bVals[finite]))
         x_min, x_max = corrAxisRange(xmin_list, xmax_list)
         y_min, y_max = corrAxisRange(ymin_list, ymax_list)
         for col, fid in enumerate(plottedPanels):
@@ -2241,6 +2245,10 @@ class CorrelationChart(GraphicViewWithMenu):
             panel_a, panel_b = [], []
             for site in sorted(self.testData[fid]):
                 aVals, bVals, dutIdxs = self.testData[fid][site]
+                finite = np.isfinite(aVals) & np.isfinite(bVals)
+                aVals = aVals[finite]
+                bVals = bVals[finite]
+                dutIdxs = dutIdxs[finite]
                 if len(aVals) == 0 or len(bVals) == 0:
                     continue
                 panel_a.append(aVals)
