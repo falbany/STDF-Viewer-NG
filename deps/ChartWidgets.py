@@ -1035,7 +1035,10 @@ class CorrelationViewBox(TrendViewBox):
             self.tipItem.setColor(palette.color(QtGui.QPalette.ColorRole.ToolTipText))
             self.tipItem.fill = QtGui.QBrush(palette.color(QtGui.QPalette.ColorRole.ToolTipBase))
             self.tipItem.setText(self._tipText)
-            pos = ev.scenePos()
+            # the tip item lives in the ViewBox's DATA coordinates — the
+            # hover event's scene position (pixels) must be mapped into
+            # view coordinates or the tip lands outside the axes
+            pos = self.mapSceneToView(ev.scenePos())
             self.tipItem.setPos(pos.x(), pos.y())
             self.tipItem.show()
         else:

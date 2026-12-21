@@ -601,8 +601,25 @@ def test_hover_tip_item_follows_theme_tooltip_palette(qapp):
     palette = qgui.QGuiApplication.palette()
     assert v.tipItem.color == palette.color(qgui.QPalette.ColorRole.ToolTipText)
     assert v.tipItem.fill.color() == palette.color(qgui.QPalette.ColorRole.ToolTipBase)
-    assert v.tipItem.pos() == QtCore.QPointF(5.0, 7.0)
     # exit: pyqtgraph pushes an empty tip, the item hides
     v.setToolTip("")
     v._onScatterHovered(None, [], ev)
     assert not v.tipItem.isVisible()
+
+
+def test_hover_tip_position_maps_scene_to_view(qapp):
+    """The tip item lives in the ViewBox's DATA coordinate system — the
+    hover event's scene position (pixels) must be converted through
+    mapSceneToView before placing it, or the tip lands outside the view
+    in the live app (data axes are nothing like pixel coordinates)."""
+    import types
+
+    from deps.ChartWidgets import CorrelationViewBox
+
+    v = CorrelationViewBox()
+    v.setToolTip("DUT 10 · Site 0")
+    v.mapSceneToView = lambda sp: QtCore.QPointF(1.5, 2.5)  # stubbed transform
+    ev = types.SimpleNamespace(scenePos=lambda: QtCore.QPointF(300.0, 200.0))
+    v._onScatterHovered(None, [object()], ev)
+    assert v.tipItem.isVisible()
+    assert v.tipItem.pos() == QtCore.QPointF(1.5, 2.5)
