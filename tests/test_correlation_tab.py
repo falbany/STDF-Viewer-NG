@@ -500,3 +500,71 @@ def test_combo_popup_stays_inside_main_window(main_window_module, corr_host):
     )
     combo.hidePopup()
     win.hide()
+
+
+# ---------------------------------------------------------------- review fixes
+
+
+def test_hover_tip_accepts_pyqtgraph_data_kwarg(qapp):
+    """pyqtgraph 0.14 calls every tip as tip(x=..., y=..., data=...) —
+    a tip callable without the data kwarg raises TypeError and the hover
+    tip silently never renders. The tip must also format both values
+    with the user's float format (spec), and never print a value under
+    the DUTIndex label."""
+    import numpy as np
+
+    from deps.ChartWidgets import CorrelationChart
+    from deps.SharedSrc import getSetting
+
+    c = CorrelationChart()
+    c.setFileNames(["a.stdf"])
+    import pyqtgraph as pg
+
+    a = np.array([1.2345, 7.0])
+    b = np.array([2.3456, 8.0])
+    c.setData(_chart_data(data={0: {0: (a, b, np.array([10, 20]))}}))
+    pdi = next(it for it in c.view_list[0].addedItems if isinstance(it, pg.PlotDataItem))
+    tip = pdi.scatter.opts["tip"]
+    # the exact call shape pyqtgraph's hoverEvent uses
+    text = tip(x=1.2345, y=2.3456, data=None)
+    assert "DUT 10" in text and "Site 0" in text
+    ffmt = getSetting().getFloatFormat()
+    assert ffmt % 1.2345 in text and ffmt % 2.3456 in text
+    # a coordinate miss must not render a value as a DUTIndex
+    miss = tip(x=0.0, y=0.0, data=None)
+    assert "DUTIndex: 0" not in miss
+
+
+def test_stop_publishes_partial_stats(main_window_module, corr_host):
+    mod = main_window_module
+    from deps.correlation import CorrStats
+
+    host = _stats_host(corr_host)
+    calls = []
+    host.updateStatTableContent = lambda: calls.append("stats")
+    host._correlationStatsRows = [
+        ("1 T1 × 7 Freq_Core", CorrStats(n=3, pearson=1.0, spearman=1.0, slope=2.0, intercept=0.0))
+    ]
+    host._chartBuildActive = True
+    host._chartBuildBuilt = 1
+    host._chartBuildTotal = 3
+    host._chartBuildCtx = {"tabType": mod.tab.Correlate}
+    host._cancelChartBuild = lambda: None  # ctx cleared in production
+    host.updateStatus = lambda *a, **k: None
+    host.ui.loaderProgress.hide = lambda: None
+    host.ui.stopLoadButton.hide = lambda: None
+    mod.MyWindow._stopChartBuild(host)
+    assert calls == ["stats"]
+
+
+def test_zero_a_publishes_empty_stats(main_window_module, corr_host):
+    mod = main_window_module
+    host = _stats_host(corr_host)
+    calls = []
+    host.updateStatTableContent = lambda: calls.append("stats")
+    # rows were reset by updateTabContent; the empty queue never starts a
+    # batch, so the cleared table must still be published
+    host._correlationStatsRows = []
+    empty_ctx = {"tabType": mod.tab.Correlate, "_corrB": (7, 0, "Freq_Core"), "_corrBCache": {}}
+    mod.MyWindow._startChartBuild(host, host.ui.verticalLayout_trend, [], empty_ctx)
+    assert calls == ["stats"]

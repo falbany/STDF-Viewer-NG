@@ -2173,6 +2173,7 @@ class CorrelationChart(GraphicViewWithMenu):
 
     def draw(self, plottedPanels: list):
         settings = ss.getSetting()
+        ffmt = settings.getFloatFormat()
         title = html.escape(
             f"{self.testInfoA[0]} {self.testInfoA[2]} × {self.testInfoB[0]} {self.testInfoB[2]}"
         )
@@ -2213,9 +2214,10 @@ class CorrelationChart(GraphicViewWithMenu):
                 panel_a.append(aVals)
                 panel_b.append(bVals)
                 siteColor = settings.color.site_colors[site]
-                # .get: file_symbols is extended only when the Settings
-                # dialog opens (uic_stdSettings.py:442) — a fid never
-                # entered there falls back to the dict's own default symbol
+                # file_symbols is pre-populated per loaded file at load
+                # time (setSettingDefaultSymbol, STDF-Viewer updateData)
+                # and extended by the Settings dialog; either way a fid
+                # outside both falls back to the dict's default symbol
                 fsymbol = settings.gen.file_symbols.get(fid, "o")
                 site_info = "All Site" if site == -1 else f"Site {site}"
                 # per-site coordinate map for the hover tip: pyqtgraph
@@ -2229,9 +2231,15 @@ class CorrelationChart(GraphicViewWithMenu):
                     site_dut_at.setdefault((float(fa), float(fb)), []).append(int(fd))
                     dutAt.setdefault((float(fa), float(fb)), []).append(int(fd))
 
-                def tip_func(x, y, m=site_dut_at, s=site_info):
+                def tip_func(x, y, data=None, m=site_dut_at, s=site_info):
+                    # pyqtgraph 0.14 calls tips as tip(x=, y=, data=) — a
+                    # callable without the data kwarg raises TypeError and
+                    # the hover tip silently never renders; spec format:
+                    # "DUT {d} · Site {s}" + both values in the user's
+                    # float format
                     duts = ", ".join(str(d) for d in m.get((float(x), float(y)), ()))
-                    return f"{s}\nDUTIndex: {duts or x}\nA = {x:.3g}  B = {y:.3g}"
+                    dut_txt = duts if duts else "?"
+                    return f"DUT {dut_txt} · {s}\nA = {ffmt % x} · B = {ffmt % y}"
 
                 pdi = pg.PlotDataItem(
                     x=aVals,

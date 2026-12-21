@@ -2162,6 +2162,11 @@ class MyWindow(QtWidgets.QMainWindow):
         self._cancelChartBuild()
         items = list(workItems)
         if not items:
+            # issue #54: an empty Correlate queue (zero A tests selected)
+            # never reaches _finishChartBuild — publish the cleared stats
+            # table here or the previous selection's rows stay visible
+            if ctx.get("tabType") == tab.Correlate:
+                self.updateStatTableContent()
             return
         gen = self._chartBuildGen
         self._chartBuildActive = True
@@ -2245,7 +2250,14 @@ class MyWindow(QtWidgets.QMainWindow):
             return
         built = self._chartBuildBuilt
         total = self._chartBuildTotal
+        # issue #54: the kept charts' rows are already collected — publish
+        # them before _cancelChartBuild clears the batch context
+        stoppedCorrelate = (
+            self._chartBuildCtx is not None and self._chartBuildCtx.get("tabType") == tab.Correlate
+        )
         self._cancelChartBuild()
+        if stoppedCorrelate:
+            self.updateStatTableContent()
         self.updateStatus(
             self.tr("Chart build stopped ({0}/{1} charts shown)").format(built, total),
             duration=4000,
