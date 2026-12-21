@@ -411,3 +411,46 @@ def test_scatter_carries_no_per_point_metadata(qapp):
     c.setData(_chart_data())
     pdi = next(it for it in c.view_list[0].addedItems if isinstance(it, pg.PlotDataItem))
     assert pdi.scatter.opts.get("data") in (None, [])
+
+
+# ---------------------------------------------------------------- auto-scale
+
+
+def test_small_span_values_are_not_clamped_to_two_units(qapp):
+    """Trend's minXRange=2 is sane for a DUTIndex axis but wrong for test
+    values: a population spanning ~0.1 V must not be clamped into a
+    2-unit-wide minimum window (points squeezed into a few % of the panel),
+    and the user must be able to zoom below 2 units."""
+    import numpy as np
+
+    from deps.ChartWidgets import CorrelationChart
+
+    c = CorrelationChart()
+    c.setFileNames(["a.stdf"])
+    a = np.array([1.20, 1.22, 1.24, 1.26])  # span 0.06
+    b = a * 100.0
+    c.setData(_chart_data(data={0: {0: (a, b, np.array([1, 2, 3, 4]))}}))
+    view = c.view_list[0]
+    min_x = view.state["limits"]["xRange"][0]
+    assert min_x is not None and min_x < 0.05, f"minXRange={min_x} locks zoom above the data span"
+    x0, x1 = view.viewRange()[0]
+    assert x1 - x0 < 1.0, f"initial view span {x1 - x0:.3f} clamped, data is 0.06 wide"
+
+
+def test_zero_span_expands_relative_to_magnitude(qapp):
+    """A constant-A test (n>1 DUTs on one x value) must expand the zero
+    span relative to the data magnitude (±5%), not the shared ±1-unit
+    nudge which dwarfs sub-unit values like 1e-3 V."""
+    import numpy as np
+
+    from deps.ChartWidgets import CorrelationChart
+
+    c = CorrelationChart()
+    c.setFileNames(["a.stdf"])
+    a = np.array([1.0e-3, 1.0e-3, 1.0e-3])  # constant, magnitude 1e-3
+    b = np.array([2.0, 4.0, 6.0])
+    c.setData(_chart_data(data={0: {0: (a, b, np.array([1, 2, 3]))}}))
+    assert c.validData
+    view = c.view_list[0]
+    x0, x1 = view.viewRange()[0]
+    assert x1 - x0 < 0.01, f"zero span expanded to {x1 - x0} instead of ±5% of 1e-3"

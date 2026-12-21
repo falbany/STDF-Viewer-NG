@@ -162,6 +162,18 @@ def getAxisRange(minList, maxList, padding=0.15):
     return (a_min, a_max)
 
 
+def corrAxisRange(minList, maxList):
+    """getAxisRange with a magnitude-relative zero-span expansion: the
+    shared ±1-unit nudge is right for a DUTIndex axis but wrong for test
+    values, where ±1 dwarfs a population at 1e-3 V."""
+    a_min = np.nanmin(minList)
+    a_max = np.nanmax(maxList)
+    if a_min == a_max:
+        eps = max(abs(a_min) * 0.05, 1e-9)
+        return (a_min - eps, a_max + eps)
+    return getAxisRange(minList, maxList)
+
+
 class ClickableText(pg.LabelItem):
     def __init__(self, text, **kwargs):
         super().__init__(text, **kwargs)
@@ -2184,8 +2196,8 @@ class CorrelationChart(GraphicViewWithMenu):
                 xmax_list.append(np.nanmax(aVals))
                 ymin_list.append(np.nanmin(bVals))
                 ymax_list.append(np.nanmax(bVals))
-        x_min, x_max = getAxisRange(xmin_list, xmax_list)
-        y_min, y_max = getAxisRange(ymin_list, ymax_list)
+        x_min, x_max = corrAxisRange(xmin_list, xmax_list)
+        y_min, y_max = corrAxisRange(ymin_list, ymax_list)
         for col, fid in enumerate(plottedPanels):
             isFirstPlot = len(self.view_list) == 0
             view = CorrelationViewBox()
@@ -2268,7 +2280,19 @@ class CorrelationChart(GraphicViewWithMenu):
                 self.addFileLabel(view, fid)
             pitem.setClipToView(True)
             view.setRange(xRange=(x_min, x_max), yRange=(y_min, y_max), padding=0.0)
-            view.setLimits(xMin=x_min, xMax=x_max, yMin=y_min, yMax=y_max, minXRange=2)
+            # zoom floors scale with the data span: Trend's fixed
+            # minXRange=2 is a DUTIndex-axis rule and would clamp a
+            # fraction-of-a-unit value population into an unreadable band
+            min_x_span = max((x_max - x_min) * 1e-4, 1e-12)
+            min_y_span = max((y_max - y_min) * 1e-4, 1e-12)
+            view.setLimits(
+                xMin=x_min,
+                xMax=x_max,
+                yMin=y_min,
+                yMax=y_max,
+                minXRange=min_x_span,
+                minYRange=min_y_span,
+            )
             self.plotlayout.addItem(pitem, row=1, col=col, rowspan=1, colspan=1)
             if not isFirstPlot:
                 pitem.getAxis("left").hide()
