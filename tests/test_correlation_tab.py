@@ -9,7 +9,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PyQt5 import QtWidgets
+from PyQt5 import QtCore, QtWidgets
 from PyQt5.QtWidgets import QApplication
 
 
@@ -454,3 +454,49 @@ def test_zero_span_expands_relative_to_magnitude(qapp):
     view = c.view_list[0]
     x0, x1 = view.viewRange()[0]
     assert x1 - x0 < 0.01, f"zero span expanded to {x1 - x0} instead of ±5% of 1e-3"
+
+
+# ---------------------------------------------------------------- popup anchoring
+
+
+def test_combo_popup_anchors_to_field_top_left(main_window_module, corr_host):
+    mod = main_window_module
+    mod.MyWindow._buildCorrelationPickerUI(corr_host)
+    combo = corr_host.correlationTestBCombo
+    corr_host.data_interface = object()
+    corr_host.completeTestList = [f"{1000 + i}\ttest_{i}" for i in range(60)]
+    corr_host._sortedTestList = lambda: corr_host.completeTestList
+    mod.MyWindow.refreshCorrelationCombo(corr_host)
+    win = combo.window()
+    win.resize(700, 500)
+    win.show()
+    QApplication.processEvents()
+    combo.showPopup()
+    QApplication.processEvents()
+    popup = combo.view().window()
+    anchor = combo.mapToGlobal(QtCore.QPoint(0, 0))
+    pr = popup.geometry()
+    assert (pr.x(), pr.y()) == (anchor.x(), anchor.y()), (
+        f"popup at ({pr.x()},{pr.y()}) not anchored to field top-left ({anchor.x()},{anchor.y()})"
+    )
+    combo.hidePopup()
+    win.hide()
+
+
+def test_combo_popup_stays_inside_main_window(main_window_module, corr_host):
+    del main_window_module
+    combo = corr_host.correlationTestBCombo
+    win = combo.window()
+    win.resize(700, 400)
+    win.show()
+    QApplication.processEvents()
+    combo.showPopup()
+    QApplication.processEvents()
+    popup = combo.view().window()
+    win_g = win.geometry()
+    pr = popup.geometry()
+    assert win_g.contains(pr), (
+        f"popup {pr} escapes main window {win_g}"
+    )
+    combo.hidePopup()
+    win.hide()

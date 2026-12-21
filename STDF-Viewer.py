@@ -56,6 +56,7 @@ from deps.ChartWidgets import (
 )
 from deps.correlation import align_on_dut, correlation_stats
 from deps.customizedQtClass import (
+    AnchoredComboBox,
     BinWaferTableModel,
     ColorSqlQueryModel,
     DatalogSqlQueryModel,
@@ -2010,7 +2011,8 @@ class MyWindow(QtWidgets.QMainWindow):
         temperature selection box — the generated correlation_tab only
         carries the chart scroll area."""
         row = QtWidgets.QHBoxLayout()
-        self.correlationTestBCombo = QtWidgets.QComboBox(self.ui.correlation_tab)
+        # anchored popup: opens over the field, clamped inside the window
+        self.correlationTestBCombo = AnchoredComboBox(self.ui.correlation_tab)
         self.correlationIdentityCb = QtWidgets.QCheckBox(
             self.tr("y = x line"), self.ui.correlation_tab
         )
