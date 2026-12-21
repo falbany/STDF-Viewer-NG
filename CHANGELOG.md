@@ -5,6 +5,14 @@ All notable changes to STDF-Viewer-NG are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Fail markers now use the same test flags as the Test Statistics failure count
+  when filtering DUTs or when a test summary is missing its failure count. A
+  timeout alone no longer marks a test as failed (#29).
+
 ## [4.2.0] - 2026-12-19
 
 ### Added
