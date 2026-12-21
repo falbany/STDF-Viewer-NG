@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fail markers now use the same test flags as the Test Statistics failure count
   when filtering DUTs or when a test summary is missing its failure count. A
   timeout alone no longer marks a test as failed (#29).
+- The report exporter and converter now accept a filename such as
+  `report.xlsx` when the current directory is writable (#35).
 
 ## [4.2.0] - 2026-12-19
 

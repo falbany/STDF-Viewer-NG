@@ -32,7 +32,7 @@ from PyQt5.QtCore import pyqtSlot as Slot
 # pyqt5
 from PyQt5.QtWidgets import QDialog, QFileDialog, QMessageBox
 
-from .SharedSrc import FILE_FILTER, showCompleteMessage
+from .SharedSrc import FILE_FILTER, hasWritableOutputDirectory, showCompleteMessage
 from .theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
 from .ui.stdfViewer_convertUI import Ui_ConvertUI
 
@@ -103,7 +103,7 @@ class StdfConverter(QDialog):
     def convert(self):
         pathIn, pathOut = self.getPaths()
 
-        if os.path.isfile(pathIn) and os.access(os.path.dirname(pathOut), os.W_OK):
+        if os.path.isfile(pathIn) and hasWritableOutputDirectory(pathOut):
             self.workThread = QThread(parent=self)
             self.c = ConverterWrapper(pathIn, pathOut, self.convertFunc, self.signals)
             self.c.moveToThread(self.workThread)
