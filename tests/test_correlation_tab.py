@@ -568,3 +568,41 @@ def test_zero_a_publishes_empty_stats(main_window_module, corr_host):
     empty_ctx = {"tabType": mod.tab.Correlate, "_corrB": (7, 0, "Freq_Core"), "_corrBCache": {}}
     mod.MyWindow._startChartBuild(host, host.ui.verticalLayout_trend, [], empty_ctx)
     assert calls == ["stats"]
+
+
+# ---------------------------------------------------------------- themed hover tip
+
+
+def test_viewbox_suppresses_native_tooltip(qapp):
+    """pyqtgraph pushes the aggregated tip through vb.setToolTip(), whose
+    QToolTip rendering ignores the theme's tooltip palette on some
+    platforms (pale text on a white box) — the viewbox suppresses the
+    native tooltip and remembers the text for its own themed item."""
+    from deps.ChartWidgets import CorrelationViewBox
+
+    v = CorrelationViewBox()
+    v.setToolTip("DUT 10 · Site 0\nA = 1 · B = 2")
+    assert v.toolTip() == ""
+    assert v._tipText == "DUT 10 · Site 0\nA = 1 · B = 2"
+
+
+def test_hover_tip_item_follows_theme_tooltip_palette(qapp):
+    import types
+
+    from PyQt5 import QtGui as qgui
+
+    from deps.ChartWidgets import CorrelationViewBox
+
+    v = CorrelationViewBox()
+    v.setToolTip("DUT 10 · Site 0\nA = 1 · B = 2")
+    ev = types.SimpleNamespace(scenePos=lambda: QtCore.QPointF(5.0, 7.0))
+    v._onScatterHovered(None, [object()], ev)
+    assert v.tipItem.isVisible()
+    palette = qgui.QGuiApplication.palette()
+    assert v.tipItem.color == palette.color(qgui.QPalette.ColorRole.ToolTipText)
+    assert v.tipItem.fill.color() == palette.color(qgui.QPalette.ColorRole.ToolTipBase)
+    assert v.tipItem.pos() == QtCore.QPointF(5.0, 7.0)
+    # exit: pyqtgraph pushes an empty tip, the item hides
+    v.setToolTip("")
+    v._onScatterHovered(None, [], ev)
+    assert not v.tipItem.isVisible()

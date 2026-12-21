@@ -1009,9 +1009,38 @@ class CorrelationViewBox(TrendViewBox):
         super().__init__(*args, **kargs)
         # (x, y) of drawn points -> every DUT sharing that exact coordinate
         self.dutAt: dict[tuple[float, float], list[int]] = {}
+        # theme-aware hover tip: pyqtgraph pushes the aggregated tip text
+        # through vb.setToolTip(), whose QToolTip rendering ignores the
+        # theme's tooltip palette on some platforms (pale text on a white
+        # box — user screenshots, both themes). Draw the tip as a TextItem
+        # instead, colored from the live palette's tooltip roles.
+        self._tipText = ""
+        self.tipItem = pg.TextItem("", anchor=(0, 1))
+        self.tipItem.setZValue(1001)
+        self.addItem(self.tipItem)
+        self.tipItem.hide()
 
     def setDutAtMap(self, mapping: dict):
         self.dutAt = mapping or {}
+
+    def setToolTip(self, tip: str):
+        """pyqtgraph's hoverEvent pushes the joined tip text here; the
+        sigHovered signal that follows supplies the cursor position for
+        our own themed TextItem."""
+        self._tipText = tip
+
+    def _onScatterHovered(self, scatter, points, ev):
+        if self._tipText and points:
+            palette = QtGui.QGuiApplication.palette()
+            self.tipItem.setColor(palette.color(QtGui.QPalette.ColorRole.ToolTipText))
+            self.tipItem.fill = QtGui.QBrush(palette.color(QtGui.QPalette.ColorRole.ToolTipBase))
+            self.tipItem.setText(self._tipText)
+            pos = ev.scenePos()
+            self.tipItem.setPos(pos.x(), pos.y())
+            self.tipItem.show()
+        else:
+            self._tipText = ""
+            self.tipItem.hide()
 
     def getSelectedDataForDutTable(self):
         dataSet = set()
@@ -2259,6 +2288,9 @@ class CorrelationChart(GraphicViewWithMenu):
                     hoverPen=pg.mkPen("#ff0000", width=1),
                 )
                 pitem.addItem(pdi)
+                # the aggregated tip renders through the viewbox's themed
+                # TextItem (setToolTip is intercepted there)
+                pdi.scatter.sigHovered.connect(view._onScatterHovered)
             view.setDutAtMap(dutAt)
             # identity line y = x: meaningful when A and B share units/role
             if self.showIdentity:
