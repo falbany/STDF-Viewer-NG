@@ -1990,11 +1990,15 @@ class MyWindow(QtWidgets.QMainWindow):
         survives the refresh."""
         if self.data_interface is None:
             return
-        current = self.correlationTestBCombo.currentText()
+        current = self.correlationTestBCombo.currentData()
         self.correlationTestBCombo.blockSignals(True)
         self.correlationTestBCombo.clear()
-        self.correlationTestBCombo.addItems(self._sortedTestList())
-        idx = self.correlationTestBCombo.findText(current)
+        # display replaces the raw tabs (QListView expands tab stops into
+        # a screen-wide popup) but keeps the original string as item data
+        # so parseTestString keeps working
+        for s in self._sortedTestList():
+            self.correlationTestBCombo.addItem(s.replace("\t", "   "), s)
+        idx = self.correlationTestBCombo.findData(current)
         if idx >= 0:
             self.correlationTestBCombo.setCurrentIndex(idx)
         self.correlationTestBCombo.blockSignals(False)
@@ -2109,7 +2113,8 @@ class MyWindow(QtWidgets.QMainWindow):
         bTuple = None
         if tabType == tab.Correlate:
             self._correlationStatsRows = []
-            bText = self.correlationTestBCombo.currentText()
+            # the original tab-separated string rides in item data
+            bText = self.correlationTestBCombo.currentData()
             if bText:
                 bTuple = parseTestString(bText)
         # clean all plots in the current layout

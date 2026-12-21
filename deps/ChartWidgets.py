@@ -2161,7 +2161,6 @@ class CorrelationChart(GraphicViewWithMenu):
 
     def draw(self, plottedPanels: list):
         settings = ss.getSetting()
-        ffmt = settings.getFloatFormat()
         title = html.escape(
             f"{self.testInfoA[0]} {self.testInfoA[2]} × {self.testInfoB[0]} {self.testInfoB[2]}"
         )
@@ -2207,13 +2206,24 @@ class CorrelationChart(GraphicViewWithMenu):
                 # entered there falls back to the dict's own default symbol
                 fsymbol = settings.gen.file_symbols.get(fid, "o")
                 site_info = "All Site" if site == -1 else f"Site {site}"
-                # per-point tips carry both values + DUTIndex (the x
-                # coordinate is a value here, unlike Trend)
-                tipdata = [
-                    f"DUT {int(d)} · Site {site}\nA = {ffmt % fa} · B = {ffmt % fb}"
-                    for fa, fb, d in zip(aVals, bVals, dutIdxs, strict=False)
-                ]
+                # per-site coordinate map for the hover tip: pyqtgraph
+                # re-sets the scatter to the CLIPPED point subset on every
+                # view-range change, so per-point metadata lists would go
+                # stale ("Length of meta data does not match number of
+                # points") — the tip resolves DUTs from the hovered (x, y)
+                # instead, exactly like the Trend split-mode tips
+                site_dut_at: dict[tuple[float, float], list[int]] = {}
+                for fa, fb, fd in zip(aVals, bVals, dutIdxs, strict=False):
+                    site_dut_at.setdefault((float(fa), float(fb)), []).append(int(fd))
+                    dutAt.setdefault((float(fa), float(fb)), []).append(int(fd))
+
+                def tip_func(x, y, m=site_dut_at, s=site_info):
+                    duts = ", ".join(str(d) for d in m.get((float(x), float(y)), ()))
+                    return f"{s}\nDUTIndex: {duts or x}\nA = {x:.3g}  B = {y:.3g}"
+
                 pdi = pg.PlotDataItem(
+                    x=aVals,
+                    y=bVals,
                     pen=None,
                     symbol=fsymbol,
                     symbolPen="k",
@@ -2221,17 +2231,14 @@ class CorrelationChart(GraphicViewWithMenu):
                     symbolBrush=siteColor,
                     name=f"{site_info}",
                 )
-                pdi.setData(x=aVals, y=bVals, data=tipdata)
                 pdi.scatter.opts.update(
                     hoverable=True,
-                    tip="{data}",
+                    tip=tip_func,
                     hoverSymbol="+",
                     hoverSize=12,
                     hoverPen=pg.mkPen("#ff0000", width=1),
                 )
                 pitem.addItem(pdi)
-                for fa, fb, fd in zip(aVals, bVals, dutIdxs, strict=False):
-                    dutAt.setdefault((float(fa), float(fb)), []).append(int(fd))
             view.setDutAtMap(dutAt)
             # identity line y = x: meaningful when A and B share units/role
             if self.showIdentity:

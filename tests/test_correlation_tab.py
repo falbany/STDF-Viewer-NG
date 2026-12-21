@@ -349,3 +349,65 @@ def test_finish_build_refreshes_stats(main_window_module, corr_host):
     host._chartBuildCtx = {"tabType": mod.tab.Trend}
     mod.MyWindow._finishChartBuild(host)
     assert calls == ["stats"]
+
+
+# ---------------------------------------------------------------- live-data fixes
+
+
+def test_view_range_change_keeps_scatter_metadata_consistent(qapp):
+    """pyqtgraph re-sets the scatter to the CLIPPED subset on every view
+    range change (zoom/hover); per-point metadata lists would go stale
+    and raise 'Length of meta data does not match number of points'."""
+    import pyqtgraph as pg
+
+    from deps.ChartWidgets import CorrelationChart
+
+    c = CorrelationChart()
+    c.setFileNames(["a.stdf"])
+    c.setData(_chart_data())
+    view = c.view_list[0]
+    view.setRange(xRange=(1.0, 2.0), yRange=(2.0, 4.0), padding=0)
+    QApplication.processEvents()
+    # metadata mismatch would surface as SystemError above
+    assert any(isinstance(it, pg.PlotDataItem) for it in view.addedItems)
+
+
+def test_hover_tip_resolves_dut_from_coordinate(qapp):
+    from deps.ChartWidgets import CorrelationChart
+
+    c = CorrelationChart()
+    c.setFileNames(["a.stdf"])
+    c.setData(_chart_data())
+    view = c.view_list[0]
+    # the viewbox map still resolves every DUT at a shared coordinate
+    assert view.dutAt[(1.0, 2.0)] == [10]
+
+
+def test_combo_displays_spaces_but_keeps_parseable_data(main_window_module, corr_host):
+    mod = main_window_module
+    mod.MyWindow._buildCorrelationPickerUI(corr_host)
+    combo = corr_host.correlationTestBCombo
+    corr_host.data_interface = object()  # refresh guard only
+    corr_host.completeTestList = ["1000\tglxy_SS_IH", "1132\tsim1 ref\tSimule_1"]
+    corr_host._sortedTestList = lambda: corr_host.completeTestList  # sort not under test
+    mod.MyWindow.refreshCorrelationCombo(corr_host)
+    assert "\t" not in combo.itemText(0)
+    assert combo.itemData(0) == "1000\tglxy_SS_IH"
+    assert combo.itemData(1) == "1132\tsim1 ref\tSimule_1"
+
+
+def test_scatter_carries_no_per_point_metadata(qapp):
+    """The scatter must not carry per-point metadata lists: pyqtgraph
+    copies 'data' verbatim into every re-setData (with the CLIPPED point
+    subset) on view-range changes, so any full-length list goes stale
+    and raises 'Length of meta data does not match number of points'.
+    Tips resolve through the viewbox coordinate map instead."""
+    import pyqtgraph as pg
+
+    from deps.ChartWidgets import CorrelationChart
+
+    c = CorrelationChart()
+    c.setFileNames(["a.stdf"])
+    c.setData(_chart_data())
+    pdi = next(it for it in c.view_list[0].addedItems if isinstance(it, pg.PlotDataItem))
+    assert pdi.scatter.opts.get("data") in (None, [])
