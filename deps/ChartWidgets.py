@@ -37,6 +37,7 @@ from pyqtgraph.icons import getGraphIcon
 from pyqtgraph.Point import Point
 
 import deps.SharedSrc as ss
+from deps.correlation import correlation_stats  # issue #54: fit overlay stats
 from deps.temperature import (  # fork(falbany): issue #30 — shared grammar
     format_temperature_group,
     temperature_sort_key,
@@ -159,6 +160,34 @@ def getAxisRange(minList, maxList, padding=0.15):
         a_min -= pad
         a_max += pad
     return (a_min, a_max)
+
+
+def corrAxisRange(minList, maxList):
+    """getAxisRange with magnitude-aware guards, returning plain floats:
+    numpy scalars fed into the ViewBox's limits math overflow-cast (the
+    loader hands float32 arrays), and sentinel-sized finite readings can
+    overflow the padding arithmetic into inf axes."""
+    a_min = float(np.nanmin(minList))
+    a_max = float(np.nanmax(maxList))
+    # near float64 limits no padded window can keep (hi - lo) finite:
+    # hug the data raw, or — when even the raw span overflows (sentinel
+    # garbage at ±float64 max) — clip to a float64-safe half window
+    if not np.isfinite(a_max - a_min):
+        return (-8.9e307, 8.9e307)
+    if abs(a_min) > 1e300 or abs(a_max) > 1e300:
+        return (a_min, a_max)
+    if a_min == a_max:
+        span = max(abs(a_min) * 0.05, 1e-9)
+        lo, hi = a_min - span, a_max + span
+    else:
+        pad = 0.15 * (a_max - a_min)
+        lo, hi = a_min - pad, a_max + pad
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        span = max(abs(a_min), abs(a_max)) * 0.05
+        lo, hi = a_min - span, a_max + span
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        lo, hi = a_min, a_max
+    return (lo, hi)
 
 
 class ClickableText(pg.LabelItem):
@@ -982,6 +1011,64 @@ class WaferViewBox(TrendViewBox):
             coord = (int(x), int(y))
             waferInd, fid = self.owners.get(coord, (self.waferInd, self.fileID))
             dataSet.add((waferInd, fid, coord))
+        return list(dataSet)
+
+
+class CorrelationViewBox(TrendViewBox):
+    """Scatter of one A×B pair (issue #54): the x coordinate is the A
+    VALUE, not a DUTIndex, so pick-mode resolves selections through a
+    coord -> DUT-list map built from the exact drawn arrays (the
+    WaferViewBox.owners precedent). Quantized/clamped tests put several
+    DUTs on one coordinate — a selection reports ALL of them."""
+
+    def __init__(self, *args, **kargs):
+        super().__init__(*args, **kargs)
+        # (x, y) of drawn points -> every DUT sharing that exact coordinate
+        self.dutAt: dict[tuple[float, float], list[int]] = {}
+        # theme-aware hover tip: pyqtgraph pushes the aggregated tip text
+        # through vb.setToolTip(), whose QToolTip rendering ignores the
+        # theme's tooltip palette on some platforms (pale text on a white
+        # box — user screenshots, both themes). Draw the tip as a TextItem
+        # instead, colored from the live palette's tooltip roles.
+        self._tipText = ""
+        self.tipItem = pg.TextItem("", anchor=(0, 1))
+        self.tipItem.setZValue(1001)
+        self.addItem(self.tipItem)
+        self.tipItem.hide()
+
+    def setDutAtMap(self, mapping: dict):
+        self.dutAt = mapping or {}
+
+    def setToolTip(self, tip: str):
+        """pyqtgraph's hoverEvent pushes the joined tip text here; the
+        sigHovered signal that follows supplies the cursor position for
+        our own themed TextItem."""
+        self._tipText = tip
+
+    def _onScatterHovered(self, scatter, points, ev):
+        # points is a numpy array of SpotItems — truthiness on it is
+        # ambiguous and raises; go through len()
+        if self._tipText and len(points) > 0:
+            palette = QtGui.QGuiApplication.palette()
+            self.tipItem.setColor(palette.color(QtGui.QPalette.ColorRole.ToolTipText))
+            self.tipItem.fill = QtGui.QBrush(palette.color(QtGui.QPalette.ColorRole.ToolTipBase))
+            self.tipItem.setText(self._tipText)
+            # the tip item lives in the ViewBox's DATA coordinates — the
+            # hover event's scene position (pixels) must be mapped into
+            # view coordinates or the tip lands outside the axes
+            pos = self.mapSceneToView(ev.scenePos())
+            self.tipItem.setPos(pos.x(), pos.y())
+            self.tipItem.show()
+        else:
+            self._tipText = ""
+            self.tipItem.hide()
+
+    def getSelectedDataForDutTable(self):
+        dataSet = set()
+        xData, yData = self.slpoints.getData()
+        for x, y in zip(xData, yData, strict=False):
+            for dut in self.dutAt.get((float(x), float(y)), ()):
+                dataSet.add((self.fileID, int(dut)))
         return list(dataSet)
 
 
@@ -2126,4 +2213,214 @@ class WaferMap(GraphicViewWithMenu):
         self.view_list.append(waferView)
 
 
-__all__ = ["TrendChart", "HistoChart", "BinChartGenerator", "WaferMap"]
+class CorrelationChart(GraphicViewWithMenu):
+    """A×B value scatter (issue #54): one panel per selected file,
+    site-colored, with optional identity (y = x) and OLS fit overlays.
+    The x coordinate is a VALUE, so each panel's CorrelationViewBox gets
+    a coord -> DUT-list map instead of Trend's x-is-DUTIndex contract,
+    and both overlay lines are InfiniteLine items — plain PlotDataItems
+    would be swept into every rubber-band selection by
+    TrendViewBox._getSelectedPoints."""
+
+    def __init__(self):
+        super().__init__(800, 400)
+        self.identityPen = pg.mkPen(CHART_PENS["low_limit"], style=Qt.PenStyle.DashLine)
+        self.fitPen = pg.mkPen(CHART_PENS["mean"], width=2)
+        self.testInfoA: tuple = (-9999, 0, "")
+        self.testInfoB: tuple = (-9999, 0, "")
+        self.head = 0
+        self.showHead = False
+        self.showIdentity = True
+        self.showFit = True
+        self.testData: dict = {}
+        self.fileNames: list = []
+        self.validData = False
+
+    def setFileNames(self, names: list):
+        self.fileNames = names
+
+    def setLineToggles(self, identity: bool, fit: bool):
+        self.showIdentity = identity
+        self.showFit = fit
+
+    def addFileLabel(self, parent, fid: int):
+        label = f"File {fid}"
+        file_text = ClickableText(label, size="15pt", color="#000000", justify="right")
+        file_text.setSecondText(self.fileNames[fid] if fid < len(self.fileNames) else "")
+        file_text.setParentItem(parent)
+        file_text.anchor(itemPos=(1, 1), parentPos=(1, 1), offset=(-10, -10))
+
+    def setData(self, dataDict: dict):
+        """
+        Store info and data, draw the panels.
+
+        `dataDict`: {"testA": (num, pmr, name), "testB": (num, pmr, name),
+                     "head": int, "showHead": bool,
+                     "data": {fid: {site: (aVals, bVals, dutIdxs)}}}
+        """
+        self.testInfoA = dataDict["testA"]
+        self.testInfoB = dataDict["testB"]
+        self.head = dataDict.get("head", 0)
+        self.showHead = dataDict.get("showHead", False)
+        self.testData = dataDict["data"]
+        plottedPanels = sorted(fid for fid, sites in self.testData.items() if len(sites) > 0)
+        if not plottedPanels:
+            return
+        self.validData = True
+        self.draw(plottedPanels)
+
+    def draw(self, plottedPanels: list):
+        settings = ss.getSetting()
+        ffmt = settings.getFloatFormat()
+        title = html.escape(
+            f"{self.testInfoA[0]} {self.testInfoA[2]} × {self.testInfoB[0]} {self.testInfoB[2]}"
+        )
+        if self.showHead:
+            title = f"{title} — Head {self.head}"
+        self.titleLabel = self.plotlayout.addLabel(
+            title,
+            row=0,
+            col=0,
+            rowspan=1,
+            colspan=max(len(plottedPanels), 1),
+            size="20pt",
+        )
+        # global axis ranges over every panel: both axes carry values
+        xmin_list, xmax_list, ymin_list, ymax_list = [], [], [], []
+        for fid in plottedPanels:
+            for aVals, bVals, _ in self.testData[fid].values():
+                # inf readings (open-circuit continuity values) survive the
+                # fetcher's NaN-only filter — drop them or they poison the
+                # axes (setRange raises / pyqtgraph overflow-cast warnings)
+                finite = np.isfinite(aVals) & np.isfinite(bVals)
+                if not finite.any():
+                    continue
+                xmin_list.append(np.nanmin(aVals[finite]))
+                xmax_list.append(np.nanmax(aVals[finite]))
+                ymin_list.append(np.nanmin(bVals[finite]))
+                ymax_list.append(np.nanmax(bVals[finite]))
+        x_min, x_max = corrAxisRange(xmin_list, xmax_list)
+        y_min, y_max = corrAxisRange(ymin_list, ymax_list)
+        for col, fid in enumerate(plottedPanels):
+            isFirstPlot = len(self.view_list) == 0
+            view = CorrelationViewBox()
+            view.setFileID(fid)
+            pitem = pg.PlotItem(viewBox=view)
+            pitem.addLegend((0, 1), labelTextSize="12pt")
+            dutAt: dict[tuple[float, float], list[int]] = {}
+            panel_a, panel_b = [], []
+            for site in sorted(self.testData[fid]):
+                aVals, bVals, dutIdxs = self.testData[fid][site]
+                # cast the loader's float32 arrays at the chart boundary:
+                # float32 scalars reaching the ViewBox overflow-cast
+                aVals = np.asarray(aVals, dtype=np.float64)
+                bVals = np.asarray(bVals, dtype=np.float64)
+                dutIdxs = np.asarray(dutIdxs)
+                finite = np.isfinite(aVals) & np.isfinite(bVals)
+                aVals = aVals[finite]
+                bVals = bVals[finite]
+                dutIdxs = dutIdxs[finite]
+                if len(aVals) == 0 or len(bVals) == 0:
+                    continue
+                panel_a.append(aVals)
+                panel_b.append(bVals)
+                siteColor = settings.color.site_colors[site]
+                # file_symbols is pre-populated per loaded file at load
+                # time (setSettingDefaultSymbol, STDF-Viewer updateData)
+                # and extended by the Settings dialog; either way a fid
+                # outside both falls back to the dict's default symbol
+                fsymbol = settings.gen.file_symbols.get(fid, "o")
+                site_info = "All Site" if site == -1 else f"Site {site}"
+                # per-site coordinate map for the hover tip: pyqtgraph
+                # re-sets the scatter to the CLIPPED point subset on every
+                # view-range change, so per-point metadata lists would go
+                # stale ("Length of meta data does not match number of
+                # points") — the tip resolves DUTs from the hovered (x, y)
+                # instead, exactly like the Trend split-mode tips
+                site_dut_at: dict[tuple[float, float], list[int]] = {}
+                for fa, fb, fd in zip(aVals, bVals, dutIdxs, strict=False):
+                    site_dut_at.setdefault((float(fa), float(fb)), []).append(int(fd))
+                    dutAt.setdefault((float(fa), float(fb)), []).append(int(fd))
+
+                def tip_func(x, y, data=None, m=site_dut_at, s=site_info):
+                    # pyqtgraph 0.14 calls tips as tip(x=, y=, data=) — a
+                    # callable without the data kwarg raises TypeError and
+                    # the hover tip silently never renders; spec format:
+                    # "DUT {d} · Site {s}" + both values in the user's
+                    # float format
+                    duts = ", ".join(str(d) for d in m.get((float(x), float(y)), ()))
+                    dut_txt = duts if duts else "?"
+                    return f"DUT {dut_txt} · {s}\nA = {ffmt % x} · B = {ffmt % y}"
+
+                pdi = pg.PlotDataItem(
+                    x=aVals,
+                    y=bVals,
+                    pen=None,
+                    symbol=fsymbol,
+                    symbolPen="k",
+                    symbolSize=8,
+                    symbolBrush=siteColor,
+                    name=f"{site_info}",
+                )
+                pdi.scatter.opts.update(
+                    hoverable=True,
+                    tip=tip_func,
+                    hoverSymbol="+",
+                    hoverSize=12,
+                    hoverPen=pg.mkPen("#ff0000", width=1),
+                )
+                pitem.addItem(pdi)
+                # the aggregated tip renders through the viewbox's themed
+                # TextItem (setToolTip is intercepted there)
+                pdi.scatter.sigHovered.connect(view._onScatterHovered)
+            view.setDutAtMap(dutAt)
+            # identity line y = x: meaningful when A and B share units/role
+            if self.showIdentity:
+                line = pg.InfiniteLine(
+                    pos=QPointF(0, 0), angle=45, pen=self.identityPen, movable=False
+                )
+                line._is_corr_identity = True
+                pitem.addItem(line)
+            # OLS fit per panel (all sites of this file), hidden when the
+            # pair is degenerate (constant test / n < 2)
+            if self.showFit and panel_a:
+                stats = correlation_stats(np.concatenate(panel_a), np.concatenate(panel_b))
+                if not np.isnan(stats.slope):
+                    fit = pg.InfiniteLine(
+                        pos=QPointF(0, stats.intercept),
+                        angle=math.degrees(math.atan(stats.slope)),
+                        pen=self.fitPen,
+                        movable=False,
+                    )
+                    fit._is_corr_fit = True
+                    pitem.addItem(fit)
+            # labels: X = test A, Y = test B (first panel only shows Y)
+            pitem.getAxis("bottom").setLabel(html.escape(f"{self.testInfoA[2]}"))
+            if isFirstPlot:
+                pitem.getAxis("left").setLabel(html.escape(f"{self.testInfoB[2]}"))
+            if len(plottedPanels) > 1:
+                self.addFileLabel(view, fid)
+            pitem.setClipToView(True)
+            view.setRange(xRange=(x_min, x_max), yRange=(y_min, y_max), padding=0.0)
+            # zoom floors scale with the data span: Trend's fixed
+            # minXRange=2 is a DUTIndex-axis rule and would clamp a
+            # fraction-of-a-unit value population into an unreadable band
+            min_x_span = max((x_max - x_min) * 1e-4, 1e-12)
+            min_y_span = max((y_max - y_min) * 1e-4, 1e-12)
+            view.setLimits(
+                xMin=x_min,
+                xMax=x_max,
+                yMin=y_min,
+                yMax=y_max,
+                minXRange=min_x_span,
+                minYRange=min_y_span,
+            )
+            self.plotlayout.addItem(pitem, row=1, col=col, rowspan=1, colspan=1)
+            if not isFirstPlot:
+                pitem.getAxis("left").hide()
+                view.setYLink(self.view_list[0])
+            self.view_list.append(view)
+            self.pitem_list.append(pitem)
+
+
+__all__ = ["TrendChart", "HistoChart", "BinChartGenerator", "WaferMap", "CorrelationChart"]

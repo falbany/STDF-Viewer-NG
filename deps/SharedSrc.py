@@ -1015,6 +1015,17 @@ def waferListWithMerged(completeWaferList: list[str], checkedFiles: set[int]) ->
     return kept
 
 
+def hasWritableOutputDirectory(path: str) -> bool:
+    """Check the directory the writer will use, including for a bare filename."""
+    directory = os.path.dirname(path) or os.curdir
+    return (
+        bool(os.path.basename(path))
+        and not os.path.isdir(path)
+        and os.path.isdir(directory)
+        and os.access(directory, os.W_OK)
+    )
+
+
 def openOrRevealFileInOS(filepath: str, openf=True):
     # https://stackoverflow.com/a/435669
     filepath = os.path.normpath(filepath)

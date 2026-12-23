@@ -126,7 +126,7 @@ def _create_db(path: str, populate) -> DataInterface:
     return di
 
 
-def _open_mode_db(tmp_path):
+def _open_mode_db(tmp_path, older_flag=0x88):
     """Two opened files where Fid 0 has a LATER FINISH_T than Fid 1."""
 
     def populate(conn: sqlite3.Connection):
@@ -185,7 +185,7 @@ def _open_mode_db(tmp_path):
             [
                 (1, 1, 1.2, 0),
                 (2, 1, 1.4, 0),
-                (1, 2, 9.9, 0x88),  # failed on older SN1
+                (1, 2, 9.9, older_flag),  # older SN1
                 (2, 2, 1.1, 0),
             ],
         )
@@ -297,6 +297,28 @@ def _meta_row(rows: list[list], label: str) -> list:
         if row[0] == label:
             return row[1:]
     raise KeyError(label)
+
+
+@pytest.mark.parametrize(
+    ("flag", "passed"),
+    [(0x80, False), (0x08, True), (0xC0, True), (0x88, False)],
+    ids=["failed", "timeout-only", "no-pass-fail", "failed-and-timeout"],
+)
+def test_fail_marker_uses_test_flags_with_filters_and_missing_tsr(tmp_path, flag, passed):
+    di = _open_mode_db(tmp_path, older_flag=flag)
+    try:
+        di.setMergeMode(False)
+        test = (100, 0, "VDD")
+        counts = di.failCntDict[(100, "VDD")]
+        counts[1] = -1  # No TSR fail count for the older file.
+
+        assert di.checkTestPassFail(test, selectFiles=[1], dut_exclusion={1: {2}}) is passed
+        assert di.checkTestPassFail(test, selectFiles=[1], dut_exclusion={1: {1}}) is True
+        assert counts[1] == -1
+        assert di.checkTestPassFail(test) is passed
+        assert counts[1] == int(not passed)
+    finally:
+        di.close()
 
 
 class TestDataInterfaceLatestOnly:
