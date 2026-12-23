@@ -636,7 +636,7 @@ class DataInterface:
                 )
                 testData = apply_dut_exclusion(testData, fid, dut_exclusion)
                 flagList = testData.get("flagList", [])
-                if any(f & 24 == 8 for f in flagList):
+                if any(not isPass(flag) for flag in flagList):
                     return False
             return True
 
@@ -651,7 +651,7 @@ class DataInterface:
                     testTuple, self.availableHeads, self.availableSites, fid
                 )
                 flagList = testData.get("flagList", [])
-                fcnt = sum(map(lambda f: 1 if f & 24 == 8 else 0, flagList))
+                fcnt = sum(not isPass(flag) for flag in flagList)
                 # update count
                 failCntList[fid] = fcnt
 
