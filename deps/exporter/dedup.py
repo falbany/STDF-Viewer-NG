@@ -98,21 +98,25 @@ def file_dates_from_rows(
 
     `rows` is what `DatabaseFetcher.get_file_info_rows()` returns;
     `group_lengths` maps Fid -> number of SubFids in its load group.
-    A file missing a field gets `""`; per fid the LEXICOGRAPHICALLY
-    GREATEST Value across its subfids wins (timestamps sort correctly
-    as rendered, e.g. "2026-01-09 10:00:00 (UTC+0)").
+    Keep the latest instant per field across subfiles, preserving the
+    original timestamp for display. Missing fields get an empty string.
     """
-    finish: dict[int, str] = {}
-    start: dict[int, str] = {}
+    latest: dict[tuple[int, str], tuple[str, str]] = {}
     for fid, field, _subfid, value in rows:
-        if field == "FINISH_T":
-            if value > finish.get(fid, ""):
-                finish[fid] = value
-        elif field == "START_T" and value > start.get(fid, ""):
-            start[fid] = value
+        if field not in ("FINISH_T", "START_T") or not value:
+            continue
+        key = (fid, field)
+        # Keep the previous lexical tie-break for equal instants.
+        candidate = (normalize_stdf_timestamp(value), value)
+        if key not in latest or candidate > latest[key]:
+            latest[key] = candidate
     return {
-        fid: (group_lengths.get(fid, 1), finish.get(fid, ""), start.get(fid, ""))
-        for fid in group_lengths
+        fid: (
+            count,
+            latest.get((fid, "FINISH_T"), ("", ""))[1],
+            latest.get((fid, "START_T"), ("", ""))[1],
+        )
+        for fid, count in group_lengths.items()
     }
 
 

@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   timeout alone no longer marks a test as failed (#29).
 - The report exporter and converter now accept a filename such as
   `report.xlsx` when the current directory is writable (#35). (docs(release): add the Correlation tab to the changelog)
+- File groups now select the latest start and finish times across subfiles
+  by UTC instant when their local offsets differ (#38).
 
 ## [4.2.0] - 2026-12-19
 

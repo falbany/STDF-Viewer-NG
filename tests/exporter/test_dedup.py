@@ -181,6 +181,26 @@ class TestFileDatesFromRows:
         rows = [(0, "FINISH_T", 0, "2026-01-01"), (0, "FINISH_T", 1, "2026-01-09")]
         assert file_dates_from_rows(rows, {0: 2})[0][1] == "2026-01-09"
 
+    def test_mixed_offsets_select_latest_instant_and_keep_original_text(self):
+        later = "2026-01-09 09:00:00 (UTC-11)"
+        earlier = "2026-01-09 10:00:00 (UTC+0)"
+        rows = [
+            (0, "FINISH_T", 0, later),
+            (0, "FINISH_T", 1, earlier),
+            (0, "START_T", 0, earlier),
+            (0, "START_T", 1, later),
+        ]
+        for ordered in (rows, rows[::-1]):
+            assert file_dates_from_rows(ordered, {0: 2})[0] == (2, later, later)
+
+    def test_equal_instants_keep_the_same_rendering_in_either_order(self):
+        rows = [
+            (0, "FINISH_T", 0, "2026-01-09 09:00:00 (UTC+0)"),
+            (0, "FINISH_T", 1, "2026-01-09 10:00:00 (UTC+01:00)"),
+        ]
+        for ordered in (rows, rows[::-1]):
+            assert file_dates_from_rows(ordered, {0: 2})[0][1] == rows[1][3]
+
 
 class TestRankAwareDrops:
     def test_open_mode_later_timestamp_wins(self):
