@@ -7,8 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Correlation tab** (issue #54): the built-but-hidden Correlate view is now a
+  real analysis tool — an interactive two-test value scatter with correlation
+  statistics, the visual answer to "does this DC value track that AC value?".
+  The Test Selection list stays active on the tab and drives the "A" tests
+  (X axis) while one combo picks "B" (Y), producing one chart per pair
+  (A1×B, A2×B, …) with the same batching/progress/Stop machinery as the other
+  tabs. Each panel (one per file) draws a site-colored scatter of matched DUTs
+  with a dashed y = x identity line and the least-squares fit line, hover tips
+  show both values and the DUT index in the theme's tooltip colors, and the
+  rectangle pick-mode selects every DUT sharing a coordinate and feeds the
+  existing DUT data / exclusion actions. The bottom statistics table gains one
+  row per pair with n, Pearson r, Spearman ρ and the fit's slope and intercept
+  (numpy-only math in `deps/correlation.py`; the fit corrects the issue
+  sketch's `B = a + r·A` shorthand). Values pair strictly within one run (same
+  file, head and site) and non-finite readings are excluded from the
+  population; cross-run correlation by PART_ID is a documented follow-up. The
+  exporter's Test Correlation Map (co-failure screening) is unchanged.
+
 ### Fixed
 
+- Fail markers now use the same test flags as the Test Statistics failure count
+  when filtering DUTs or when a test summary is missing its failure count. A
+  timeout alone no longer marks a test as failed (#29).
+- The report exporter and converter now accept a filename such as
+  `report.xlsx` when the current directory is writable (#35). (docs(release): add the Correlation tab to the changelog)
 - Stacked wafer maps now render all dies in green when no dies failed (#30).
 
 ## [4.2.0] - 2026-12-19

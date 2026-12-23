@@ -993,7 +993,30 @@ class MergeTableModel(QtCore.QAbstractTableModel):
         return header
 
 
+class AnchoredComboBox(QtWidgets.QComboBox):
+    """QComboBox whose popup opens with its TOP-LEFT corner pinned to the
+    field's top-left corner and is clamped to stay inside the top-level
+    window (issue #54: the Test B picker sits in the correlation tab
+    header — the default placement dropped a tall list out of the window)."""
+
+    def showPopup(self):
+        super().showPopup()
+        popup = self.view().window()
+        anchor = self.mapToGlobal(QtCore.QPoint(0, 0))
+        win = self.window().geometry()
+        # anchor the top-left to the field and cap the popup to the room
+        # remaining inside the main window below/right of the anchor —
+        # both requirements hold at once: exact anchoring, no overflow
+        width = max(min(popup.width(), win.right() + 1 - anchor.x(), win.width()), 1)
+        height = max(min(popup.height(), win.bottom() + 1 - anchor.y(), win.height()), 1)
+        popup.resize(width, height)
+        x = max(win.left(), min(anchor.x(), win.right() - width + 1))
+        y = max(win.top(), min(anchor.y(), win.bottom() - height + 1))
+        popup.move(x, y)
+
+
 __all__ = [
+    "AnchoredComboBox",
     "StyleDelegateForTable_List",
     "DutSortFilter",
     "FileFilterProxyModel",
