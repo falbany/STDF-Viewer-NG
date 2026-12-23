@@ -49,11 +49,14 @@ from deps.app_version import (
 )  # fork(falbany): NG#3 — the git tag is the version's only source
 from deps.ChartWidgets import (
     BinChartGenerator,
+    CorrelationChart,
     HistoChart,
     TrendChart,
     WaferMap,
 )
+from deps.correlation import align_on_dut, correlation_stats
 from deps.customizedQtClass import (
+    AnchoredComboBox,
     BinWaferTableModel,
     ColorSqlQueryModel,
     DatalogSqlQueryModel,
@@ -315,6 +318,8 @@ class MyWindow(QtWidgets.QMainWindow):
         self._chartBuildCtx = None
         self._chartBuildTotal = 0
         self._chartBuildBuilt = 0
+        # issue #54: one (label, CorrStats) row per built correlation pair
+        self._correlationStatsRows = []
         # dict to store site/head checkbox objects
         self.site_cb_dict = {}
         self.head_cb_dict = {}
@@ -333,6 +338,12 @@ class MyWindow(QtWidgets.QMainWindow):
         self._buildTemperatureSelectionUI()
         self.temp_cb_dict = {}
         self.temperature_selection.hide()
+        # issue #54: Correlate tab picker bar (single "B" combo + overlay
+        # toggles); the TestList itself stays active and drives the "A" side
+        self._buildCorrelationPickerUI()
+        self.correlationTestBCombo.currentTextChanged.connect(self._onCorrelationPickerChanged)
+        self.correlationIdentityCb.toggled.connect(self._onCorrelationPickerChanged)
+        self.correlationFitCb.toggled.connect(self._onCorrelationPickerChanged)
         # track widgets whose click signal has already been connected
         self._connectedCbs = set()
         # fork(falbany): issue #208 track whether pending load came from MergePanel
@@ -444,7 +455,8 @@ class MyWindow(QtWidgets.QMainWindow):
         self.restorePreviousSession()
         # hide unfinished feature
         self.ui.tabControl.setTabVisible(tab.PPQQ, False)
-        self.ui.tabControl.setTabVisible(tab.Correlate, False)
+        # issue #54: the Correlate tab ships for real
+        self._setCorrelationTabVisible(True)
 
     def checkNewVersion(self):
         try:
@@ -1809,7 +1821,9 @@ class MyWindow(QtWidgets.QMainWindow):
         else:
             self.ui.Selection_stackedWidget.setCurrentIndex(0)
 
-        if currentTab in [tab.Bin, tab.Correlate]:
+        # issue #54: Correlate now behaves like Trend — the TestList
+        # selects the "A" tests; only Bin still disables it
+        if currentTab in [tab.Bin]:
             self.ui.TestList.setDisabled(True)
             self.ui.SearchBox.setDisabled(True)
             self.ui.ClearButton.setDisabled(True)
@@ -1957,17 +1971,73 @@ class MyWindow(QtWidgets.QMainWindow):
         if self.data_interface is None:
             return
 
+        self.updateModelContent(self.sim_list, self._sortedTestList())
+        # issue #54: keep the correlation "B" picker in sync with the list
+        self.refreshCorrelationCombo()
+
+    def _sortedTestList(self) -> list:
+        """Shared ordering for the TestList model and the correlation
+        "B" picker (Number/Name/unsorted, per the sort_tlist setting)."""
         testSortMethod = getSetting().gen.sort_tlist
         if testSortMethod == "Number":
-            self.updateModelContent(
-                self.sim_list, sorted(self.completeTestList, key=lambda x: parseTestString(x)[0])
-            )
-        elif testSortMethod == "Name":
-            self.updateModelContent(
-                self.sim_list, sorted(self.completeTestList, key=lambda x: x.split("\t")[-1])
-            )
-        else:
-            self.updateModelContent(self.sim_list, self.completeTestList)
+            return sorted(self.completeTestList, key=lambda x: parseTestString(x)[0])
+        if testSortMethod == "Name":
+            return sorted(self.completeTestList, key=lambda x: x.split("\t")[-1])
+        return self.completeTestList
+
+    def refreshCorrelationCombo(self):
+        """issue #54: the B picker offers every test in the database,
+        ordered like the TestList; keep the current choice when it
+        survives the refresh."""
+        if self.data_interface is None:
+            return
+        current = self.correlationTestBCombo.currentData()
+        self.correlationTestBCombo.blockSignals(True)
+        self.correlationTestBCombo.clear()
+        # display replaces the raw tabs (QListView expands tab stops into
+        # a screen-wide popup) but keeps the original string as item data
+        # so parseTestString keeps working
+        for s in self._sortedTestList():
+            self.correlationTestBCombo.addItem(s.replace("\t", "   "), s)
+        idx = self.correlationTestBCombo.findData(current)
+        if idx >= 0:
+            self.correlationTestBCombo.setCurrentIndex(idx)
+        self.correlationTestBCombo.blockSignals(False)
+
+    def _buildCorrelationPickerUI(self):
+        """issue #54: the TestList stays ACTIVE on Correlate and selects
+        the "A" tests (X axis); this bar picks the single "B" test
+        (Y axis) and the overlay toggles. Built dynamically like the
+        temperature selection box — the generated correlation_tab only
+        carries the chart scroll area."""
+        row = QtWidgets.QHBoxLayout()
+        # anchored popup: opens over the field, clamped inside the window
+        self.correlationTestBCombo = AnchoredComboBox(self.ui.correlation_tab)
+        self.correlationIdentityCb = QtWidgets.QCheckBox(
+            self.tr("y = x line"), self.ui.correlation_tab
+        )
+        self.correlationIdentityCb.setChecked(True)
+        self.correlationFitCb = QtWidgets.QCheckBox(self.tr("fit line"), self.ui.correlation_tab)
+        self.correlationFitCb.setChecked(True)
+        row.addWidget(QtWidgets.QLabel(self.tr("Test B (Y):"), self.ui.correlation_tab))
+        row.addWidget(self.correlationTestBCombo)
+        row.addSpacing(12)
+        row.addWidget(self.correlationIdentityCb)
+        row.addWidget(self.correlationFitCb)
+        row.addStretch(1)
+        self.ui.verticalLayout_23.insertLayout(0, row)
+
+    def _setCorrelationTabVisible(self, visible: bool):
+        """issue #54 enablement switch for the Correlate tab."""
+        self.ui.tabControl.setTabVisible(tab.Correlate, visible)
+
+    def _onCorrelationPickerChanged(self):
+        """issue #54: picker state changed — the same rebuild path the
+        head/site/file checkboxes take (updateTabContent reads the
+        current tab and the picker state)."""
+        if self.data_interface is None:
+            return
+        self.updateTabContent()
 
     def updateTestDataTable(self):
         if self.data_interface is None:
@@ -2037,8 +2107,18 @@ class MyWindow(QtWidgets.QMainWindow):
             return
 
         # get selected tests
-        # BinChart & correlation are irrelevant to tests, fake a list with only one element
-        selTests = [""] if tabType in [tab.Bin, tab.Correlate] else self.getSelectedTests()
+        # BinChart is irrelevant to tests, fake a list with only one element;
+        # Correlate uses the checked tests as the "A" side (issue #54)
+        selTests = [""] if tabType in [tab.Bin] else self.getSelectedTests()
+        # issue #54: the correlation "B" test comes from the picker bar;
+        # its vectors are fetched once per head and cached for the batch
+        bTuple = None
+        if tabType == tab.Correlate:
+            self._correlationStatsRows = []
+            # the original tab-separated string rides in item data
+            bText = self.correlationTestBCombo.currentData()
+            if bText:
+                bTuple = parseTestString(bText)
         # clean all plots in the current layout
         self.clearCurrentTab(tabType)
         tabLayout: QtWidgets.QVBoxLayout = self.tab_dict[tabType]["layout"]
@@ -2048,6 +2128,10 @@ class MyWindow(QtWidgets.QMainWindow):
             "selFiles": selFiles,
             "excl": excl,
             "keepAll": keepAll,
+            # issue #54: the correlation "B" tuple + its per-head vector
+            # cache (one fetch per head for the whole batch)
+            "_corrB": bTuple,
+            "_corrBCache": {},
             # issue #30: interactive Trend/Histo split by the viewer's
             # checked temperature groups (None = no split, legacy shape)
             "selectTemps": (
@@ -2078,6 +2162,11 @@ class MyWindow(QtWidgets.QMainWindow):
         self._cancelChartBuild()
         items = list(workItems)
         if not items:
+            # issue #54: an empty Correlate queue (zero A tests selected)
+            # never reaches _finishChartBuild — publish the cleared stats
+            # table here or the previous selection's rows stay visible
+            if ctx.get("tabType") == tab.Correlate:
+                self.updateStatTableContent()
             return
         gen = self._chartBuildGen
         self._chartBuildActive = True
@@ -2141,11 +2230,16 @@ class MyWindow(QtWidgets.QMainWindow):
             self._finishChartBuild()
 
     def _finishChartBuild(self):
+        finishedCtx = self._chartBuildCtx
         self._chartBuildActive = False
         self._chartBuildQueue = []
         self._chartBuildLayout = None
         self._chartBuildCtx = None
         self._chartBuildGen += 1
+        # issue #54: the stats rows were collected during the batch —
+        # publish them now that every pair is in
+        if finishedCtx is not None and finishedCtx.get("tabType") == tab.Correlate:
+            self.updateStatTableContent()
         if not getattr(self, "_fileLoading", False):
             self.ui.loaderProgress.hide()
             self.ui.stopLoadButton.hide()
@@ -2156,7 +2250,14 @@ class MyWindow(QtWidgets.QMainWindow):
             return
         built = self._chartBuildBuilt
         total = self._chartBuildTotal
+        # issue #54: the kept charts' rows are already collected — publish
+        # them before _cancelChartBuild clears the batch context
+        stoppedCorrelate = (
+            self._chartBuildCtx is not None and self._chartBuildCtx.get("tabType") == tab.Correlate
+        )
         self._cancelChartBuild()
+        if stoppedCorrelate:
+            self.updateStatTableContent()
         self.updateStatus(
             self.tr("Chart build stopped ({0}/{1} charts shown)").format(built, total),
             duration=4000,
@@ -2216,8 +2317,54 @@ class MyWindow(QtWidgets.QMainWindow):
             self.tmodel.layoutChanged.emit()
 
         elif tabType == tab.Correlate:
-            # TODO
-            pass
+            # issue #54: one row per built pair — n, Pearson r,
+            # Spearman rho, slope, intercept; NaN renders as an em-dash
+            # (degenerate pair: constant test or n < 2)
+            rows = getattr(self, "_correlationStatsRows", [])
+            ffmt = settings.getFloatFormat()
+
+            def _fmt(v):
+                return "—" if v is None or np.isnan(v) else ffmt % v
+
+            grid = []
+            vheader = []
+            for label, stats in rows:
+                vheader.append(label)
+                grid.append(
+                    [
+                        (str(stats.n), -1, False),
+                        (_fmt(stats.pearson), -1, False),
+                        (_fmt(stats.spearman), -1, False),
+                        (_fmt(stats.slope), -1, False),
+                        (_fmt(stats.intercept), -1, False),
+                    ]
+                )
+            if grid:
+                self.bwmodel.setContent(grid)
+                self.bwmodel.setColumnCount(5)
+                self.bwmodel.setHHeader(
+                    [
+                        self.tr("n"),
+                        self.tr("Pearson r"),
+                        self.tr("Spearman ρ"),
+                        self.tr("slope"),
+                        self.tr("intercept"),
+                    ]
+                )
+            else:
+                # no pairs built — show an empty table, never stale stats
+                self.bwmodel.setContent([])
+                self.bwmodel.setColumnCount(0)
+                self.bwmodel.setHHeader([])
+            self.bwmodel.setVHeader(vheader)
+            self.bwmodel.setColorDict(settings.color.hbin_colors, settings.color.sbin_colors)
+            horizontalHeader.setVisible(bool(grid))
+            verticalHeader.setVisible(True)
+            verticalHeader.setDefaultSectionSize(25)
+            verticalHeader.setDefaultAlignment(Qt.AlignmentFlag.AlignCenter)
+            # activate bin wafer model
+            self.ui.dataTable.setModel(self.bwmodel)
+            self.bwmodel.layoutChanged.emit()
 
         else:
             if tabType == tab.Bin:
@@ -2351,6 +2498,83 @@ class MyWindow(QtWidgets.QMainWindow):
                 wchart.setShowDutSignal(self.signals.showDutDataSignal_Wafer)
                 wchart.setExcludeDutSignal(self.signals.excludeDutDataSignal_Wafer)
                 return wchart
+
+        elif tabType == tab.Correlate:
+            # issue #54: A×B value scatter — the checked test is the "A"
+            # side; the "B" test comes from the picker bar via ctx and is
+            # fetched ONCE per head per batch, every pair joining per-DUT
+            # against the cached vectors
+            bctx = getattr(self, "_chartBuildCtx", None)
+            bTuple = bctx.get("_corrB") if bctx else None
+            if bTuple is None:
+                return None
+            if head not in bctx["_corrBCache"]:
+                bctx["_corrBCache"][head] = self.data_interface.getTrendChartData(
+                    bTuple,
+                    head,
+                    selectSites,
+                    selectFiles,
+                    dut_exclusion=dut_exclusion,
+                    include_superseded=include_superseded,
+                )
+            bdata = bctx["_corrBCache"][head]
+            adata = self.data_interface.getTrendChartData(
+                testTuple,
+                head,
+                selectSites,
+                selectFiles,
+                dut_exclusion=dut_exclusion,
+                include_superseded=include_superseded,
+            )
+            # per-DUT inner join within the same (fid, head, site)
+            joined: dict = {}
+            for fid, sitesA in adata["Data"].items():
+                sitesB = bdata["Data"].get(fid)
+                if not sitesB:
+                    continue
+                fdict = {}
+                for site, dA in sitesA.items():
+                    dB = sitesB.get(site)
+                    if not dB:
+                        continue
+                    aV, bV, duts = align_on_dut(
+                        dA["dutList"], dA["dataList"], dB["dutList"], dB["dataList"]
+                    )
+                    if len(duts):
+                        # inf readings survive the fetcher's NaN-only
+                        # filter (open-circuit continuity values) — keep
+                        # the pair population finite for stats and axes
+                        finite = np.isfinite(aV) & np.isfinite(bV)
+                        if finite.any():
+                            fdict[site] = (aV[finite], bV[finite], duts[finite])
+                if fdict:
+                    joined[fid] = fdict
+            cchart = CorrelationChart()
+            cchart.setFileNames(self.data_interface.getFileNames())
+            cchart.setLineToggles(
+                self.correlationIdentityCb.isChecked(),
+                self.correlationFitCb.isChecked(),
+            )
+            cchart.setData(
+                {
+                    "testA": testTuple,
+                    "testB": bTuple,
+                    "head": head,
+                    "showHead": len(self.getCheckedHeads()) > 1,
+                    "data": joined,
+                }
+            )
+            if cchart.validData:
+                # one stats row per (A test, head) pair, over all files/sites
+                aAll = np.concatenate([a for fd in joined.values() for a, _, _ in fd.values()])
+                bAll = np.concatenate([b for fd in joined.values() for _, b, _ in fd.values()])
+                label = f"{testTuple[0]} {testTuple[2]} × {bTuple[0]} {bTuple[2]}"
+                if len(self.getCheckedHeads()) > 1:
+                    label = f"{label} · H{head}"
+                self._correlationStatsRows.append((label, correlation_stats(aAll, bAll)))
+                cchart.setShowDutSignal(self.signals.showDutDataSignal_TrendHisto)
+                cchart.setExcludeDutSignal(self.signals.excludeDutDataSignal_TrendHisto)
+                return cchart
 
         elif tabType == tab.Bin:
             bcharts = []
