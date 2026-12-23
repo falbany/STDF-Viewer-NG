@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file, head and site) and non-finite readings are excluded from the
   population; cross-run correlation by PART_ID is a documented follow-up. The
   exporter's Test Correlation Map (co-failure screening) is unchanged.
+- **Histogram boxplots** (#59) show each site's median, quartiles and whiskers
+  beside its bars in both chart orientations and exported images. The Histo Plot
+  settings let you hide the boxplots or just the outlier points.
 
 ### Fixed
 
