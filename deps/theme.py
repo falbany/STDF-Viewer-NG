@@ -572,7 +572,7 @@ QListWidget#waferList::item {
     background: palette(button);
     color: palette(button-text);
     border: 1px solid palette(mid);
-    border-radius: 10px;
+    border-radius: 12px;
     padding: 2px 9px;
     margin: 1px 0px;
 }
@@ -582,14 +582,18 @@ QListWidget#waferList::item:selected {
     border: 1px solid palette(highlight);
 }
 QListWidget#waferList::indicator {
-    width: 13px;
-    height: 13px;
+    width: 12px;
+    height: 12px;
+    margin-left: 2px;
     border: 1px solid palette(mid);
-    border-radius: 4px;
+    border-radius: 6px;
     background: palette(window);
 }
 QListWidget#waferList::indicator:checked {
     background: palette(highlight);
+    border: 1px solid palette(highlight);
+}
+QListWidget#waferList::item:hover {
     border: 1px solid palette(highlight);
 }
 """

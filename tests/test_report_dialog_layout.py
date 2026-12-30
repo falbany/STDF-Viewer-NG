@@ -156,21 +156,24 @@ class TestWaferChips:
     def test_none_then_all_buttons_toggle_every_chip(self, exporter):
         exporter.exportUI.waferNone.click()
         assert not any(_checked(i) for i in exporter.waferChipDict().values())
-        assert exporter.getWaferSelection()["real_tuples"] == []
+        assert exporter.getWaferSelection()["checked_tuples"] == []
         exporter.exportUI.waferAll.click()
         assert all(_checked(i) for i in exporter.waferChipDict().values())
 
-    def test_merged_only_chip_suppresses_per_file_sheets(self, exporter):
-        """Live-use ruling: checking ONLY a (Merged) chip exports that
-        ID's MERGED sheet — not its per-file sheets."""
+    def test_merged_only_chip_fetches_without_explicit_sheets(self, exporter):
+        """Live-use ruling: checking ONLY a (Merged) chip fetches the ID's
+        per-file payloads (the merged sheet synthesizes from them) but
+        marks NO tuple as explicitly exported — so the writer writes only
+        the merged sheet."""
         exporter.exportUI.waferNone.click()
         for item in exporter.waferChipDict().values():
             if item.text() == "W08 (Merged)":
                 item.setCheckState(QtCore.Qt.CheckState.Checked)
         sel = exporter.getWaferSelection()
-        assert sel["merged_only_ids"] == ["W08"]
+        assert sel["merged_requested"] is True
         # the real tuples ride along ONLY as merged-payload fetch sources
-        assert [n for _i, _f, n in sel["real_tuples"]].count("W08") == 2
+        assert [n for _i, _f, n in sel["fetch_tuples"]].count("W08") == 2
+        assert sel["checked_tuples"] == []
         assert sel["stacked"] is False
 
     def test_stacked_chip_feeds_the_stacked_request(self, exporter):
@@ -181,11 +184,11 @@ class TestWaferChips:
                 item.setCheckState(QtCore.Qt.CheckState.Checked)
         sel = exporter.getWaferSelection()
         assert sel["stacked"] is True
-        assert sel["real_tuples"] == []
-        assert sel["merged_only_ids"] == []
+        assert sel["checked_tuples"] == []
+        assert sel["fetch_tuples"] == []
         # stacked-only is a legitimate export (no single-stacked collapse):
         # the stacked tuple rides to the engine for the heat-map fetch
-        waferTuples = list(sel["real_tuples"])
+        waferTuples = list(sel["fetch_tuples"])
         if sel["stacked"]:
             waferTuples.append((-1, -1, "STACK"))
         assert waferTuples == [(-1, -1, "STACK")]
@@ -343,7 +346,7 @@ class TestStartReadsTheWindow:
             "manual_exclusions": True,
             # the fixture's default has every chip checked — incl. a (Merged)
             "merged_wafers_requested": True,
-            "merged_only_ids": ("W08",),
+            "explicit_wafer_tuples": ((0, 0, "W08"), (1, 2, "W08")),
         }
         ex.deleteLater()
 
@@ -422,13 +425,13 @@ class TestWaferGroupGating:
         exporter.exportUI.Wafer_cb.setChecked(False)
         assert not exporter.exportUI.wafersGroupBox.isEnabled()
         sel = exporter.getWaferSelection()
-        assert sel["real_tuples"] == [] and sel["merged_only_ids"] == []
-        assert exporter.mergedWaferRequested() is False
+        assert sel["checked_tuples"] == [] and sel["fetch_tuples"] == []
+        assert sel["merged_requested"] is False
 
     def test_enabled_with_wafer_map_and_wafers(self, exporter):
         exporter.exportUI.Wafer_cb.setChecked(True)
         assert exporter.exportUI.wafersGroupBox.isEnabled()
-        assert exporter.getWaferSelection()["real_tuples"] != []
+        assert exporter.getWaferSelection()["checked_tuples"] != []
 
     def test_disabled_when_data_has_no_wafers(self, qapp):
         from deps.ui.dialogs.uic_stdExporter import stdfExporter
@@ -449,7 +452,7 @@ class TestWaferGroupGating:
         ex = stdfExporter(parent)
         ex.refreshUI(TEST_ITEMS, [])  # no wafers in the data
         assert not ex.exportUI.wafersGroupBox.isEnabled()
-        assert ex.getWaferSelection()["real_tuples"] == []
+        assert ex.getWaferSelection()["checked_tuples"] == []
         ex.deleteLater()
 
     def test_wafers_group_sits_below_the_sheet_grid(self, exporter):

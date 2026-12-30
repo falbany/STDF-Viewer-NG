@@ -26,6 +26,7 @@ from deps.dut_supersede import (
     compute_dut_counts,
     compute_dut_counts_on_conditions,
     compute_latest_fid_ranks,
+    _is_superseded,
     compute_latest_only_exclusions,
     compute_result_exclusions,
     compute_stacked_wafer,
@@ -1446,13 +1447,9 @@ class DataInterface:
         infoColumns = []
         binColumns = []
         binTips = []
-        use_records = (
-            dut_exclusion is not None
-            or include_superseded
-            or result_dropped is not None
-            or manual_dropped is not None
-        )
-        records = self._getDutRecords() if use_records else None
+        # issue #103: the KPI counts always classify from PART_FLG — the
+        # records are cached, so this is cheap after the first call
+        records = self._getDutRecords()
         excl = dut_exclusion or {}
 
         for waferTuple, site in itertools.product(waferTuples, selectSites):
@@ -1471,54 +1468,56 @@ class DataInterface:
                     "All Sites" if site == -1 else f"Site{site}",
                 )
             )
-            if not use_records:
-                coordsDict = self.DatabaseFetcher.getWaferCoordsDict(waferIndex, [site], fid)
-                counts = self.DatabaseFetcher.getDUTCountOnConditions(-1, site, waferIndex, fid)
-            else:
-                coordsDict = compute_wafer_coords(
-                    records,
-                    waferIndex,
-                    [site],
-                    fid,
-                    excl,
-                    include_superseded=include_superseded,
-                )
-                counts = compute_dut_counts_on_conditions(
-                    records,
-                    -1,
-                    site,
-                    waferIndex,
-                    fid,
-                    excl,
-                    include_superseded=include_superseded,
-                    result_dropped=result_dropped,
-                    manual_dropped=manual_dropped,
-                )
+            # issue #103: the KPI counts ALWAYS come from the records
+            # (PART_FLG truth, cached); the map coordinates may still come
+            # from the light fetch
+            coordsDict = self.DatabaseFetcher.getWaferCoordsDict(waferIndex, [site], fid)
+            counts = compute_dut_counts_on_conditions(
+                records,
+                -1,
+                site,
+                waferIndex,
+                fid,
+                excl,
+                include_superseded=include_superseded,
+                result_dropped=result_dropped,
+                manual_dropped=manual_dropped,
+            )
             # issue #70 (user report): per-die mode — the wafer stats table
             # must agree with the map legend and the xlsx report, which count
             # each die ONCE at its latest measurement (2026-12-16 parity
-            # ruling). Total/Pass/Failed/Unknown classify the DEDUPED dies
-            # via BIN_PF; Superseded/Excluded stay record-level counts.
+            # ruling).
+            # issue #103: Total/Pass/Failed/Unknown classify each die ONCE
+            # — coordinate-latest wins, the same rule dedupe_wafer_coords
+            # applies to the bin distribution — by its PART_FLG status
+            # (rec.status, the DUT Summary's Flag & 24 truth). The old
+            # BIN_PF classification broke when a tester wrote
+            # SBR.PF_COD=None: every BIN_PF normalized to 'U' and whole
+            # wafers came out Unknown (Yield 0.00% / 0 fails on a full
+            # map). BIN_PF stays where it belongs: the map palette.
             if getSetting().gen.wafer_stats_per_die:
                 coordsDict = dedupe_wafer_coords(coordsDict)
-                pf_buckets = {"P": 0, "F": 0}
-                unknown_dies = 0
-                for sbin, xy in coordsDict.items():
-                    cat = str(self.SBIN_dict.get(sbin, {}).get("BIN_PF", "")).strip().upper()
-                    xs = xy.get("x")
-                    dies = 0 if xs is None else len(xs)
-                    if cat == "P":
-                        pf_buckets["P"] += dies
-                    elif cat == "F":
-                        pf_buckets["F"] += dies
-                    else:
-                        unknown_dies += dies
-                # the fetchers may return fewer than 5 buckets (the legacy
-                # zip is strict=False) — pad the record-level tail safely
+                die_status: dict[tuple, str] = {}
+                for rec in records.get(fid, ()):
+                    if rec.wafer_index != waferIndex:
+                        continue
+                    if site != -1 and rec.site != site:
+                        continue
+                    if _is_superseded(rec, excl, include_superseded):
+                        continue
+                    key = (
+                        (rec.x, rec.y)
+                        if rec.x is not None and rec.y is not None
+                        else ("dut", rec.dut_index)
+                    )
+                    die_status[key] = rec.status
+                pf = {"Pass": 0, "Failed": 0, "Unknown": 0}
+                for status in die_status.values():
+                    pf[status] = pf.get(status, 0) + 1
                 counts = (
-                    pf_buckets["P"],
-                    pf_buckets["F"],
-                    unknown_dies,
+                    pf["Pass"],
+                    pf["Failed"],
+                    pf["Unknown"],
                     counts[3] if len(counts) > 3 else 0,
                     counts[4] if len(counts) > 4 else 0,
                 )

@@ -1314,23 +1314,28 @@ class stdfExporter(QtWidgets.QDialog):
         return dict(self.wafer_cb_dict)
 
     def getWaferSelection(self) -> dict:
-        """The checked chips as per-destination requests (issue #102
-        live-use: the chips map 1:1 to what gets written).
+        """The checked chips, WYSIWYG (issue #102 live-use: WHAT I CHECK IS
+        WHAT IS EXPORTED — a (Merged) chip and its per-file chips are
+        independent selections).
 
         - `stacked`: the Stacked Wafer Map chip feeds the stacked sheet
-          (writeWaferMap skips stacked tuples; the Wafer Heat Map mixin
-          owns that fetch/sheet).
-        - `real_tuples`: checked per-file chips AND the per-file tuples
-          UNDER checked (Merged) chips — the merged payloads fetch from
-          them.
-        - `merged_only_ids`: WAFER_IDs whose (Merged) chip is checked —
-          the writer suppresses those IDs' per-file sheets and writes the
-          merged sheet instead.
+          (the Wafer Heat Map mixin owns that fetch/sheet).
+        - `checked_tuples`: the explicitly checked per-file chips — the
+          ONLY tuples that write per-file sheets.
+        - `fetch_tuples`: `checked_tuples` + the per-file tuples UNDER
+          checked (Merged) chips — everything the engine must fetch (the
+          merged sheet synthesizes from its group's payloads).
         """
-        selection = {"stacked": False, "real_tuples": [], "merged_only_ids": []}
+        selection = {
+            "stacked": False,
+            "checked_tuples": [],
+            "fetch_tuples": [],
+            "merged_requested": False,
+        }
         if not self.exportUI.wafersGroupBox.isEnabled():
             return selection
-        real: list = []
+        checked: list = []
+        fetch: list = []
         for witem, item in self.wafer_cb_dict.items():
             if item.checkState() != QtCore.Qt.CheckState.Checked:
                 continue
@@ -1338,16 +1343,18 @@ class stdfExporter(QtWidgets.QDialog):
             if idx == -1:
                 selection["stacked"] = True
             elif idx == MERGED_WAFER_INDEX:
+                selection["merged_requested"] = True
                 base = name[: -len(MERGED_LABEL_SUFFIX)]
-                selection["merged_only_ids"].append(base)
                 for other in self.AllWaferItems:
                     o_idx, o_fid, o_name = parseTestString(other, True)
                     if o_idx >= 0 and o_name == base:
-                        real.append((o_idx, o_fid, o_name))
+                        fetch.append((o_idx, o_fid, o_name))
             else:
-                real.append((idx, fid, name))
+                checked.append((idx, fid, name))
+                fetch.append((idx, fid, name))
         # order-preserving dedupe (a merged chip + its real chips overlap)
-        selection["real_tuples"] = list(dict.fromkeys(real))
+        selection["checked_tuples"] = list(dict.fromkeys(checked))
+        selection["fetch_tuples"] = list(dict.fromkeys(fetch))
         return selection
 
     def mergedWaferRequested(self) -> bool:
@@ -1444,10 +1451,10 @@ class stdfExporter(QtWidgets.QDialog):
         selectedContents = self.getSelectedContents()
         reportPath = self.getOutPath()
         wafer_selection = self.getWaferSelection()
-        waferTuples = list(wafer_selection["real_tuples"])
+        waferTuples = list(wafer_selection["fetch_tuples"])
         if wafer_selection["stacked"]:
             waferTuples.append((-1, -1, "STACK"))
-        merged_requested = bool(wafer_selection["merged_only_ids"])
+        merged_requested = wafer_selection["merged_requested"]
         # issue #102: snapshot the window's live DUT-filter state at Confirm
         # time. The progress dialog is modal, so this state cannot change
         # mid-export; the engine consumes the dict instead of reading
@@ -1465,7 +1472,7 @@ class stdfExporter(QtWidgets.QDialog):
             "exclude_aborted": self.mainUI.isExcludeAborted(),
             "manual_exclusions": True,
             "merged_wafers_requested": merged_requested,
-            "merged_only_ids": tuple(wafer_selection["merged_only_ids"]),
+            "explicit_wafer_tuples": tuple(wafer_selection["checked_tuples"]),
         }
         # the DUT-level filters are the WINDOW's live state at Confirm time
         # (the modal progress keeps it stable through export)
@@ -1519,9 +1526,13 @@ class stdfExporter(QtWidgets.QDialog):
                 # Heat Map denominator below — the modern Wafer Map writes
                 # real tuples + merged groups only (issue #13); merged-only
                 # IDs suppress their per-file sheet (issue #102 live-use)
-                merged_only = set(dut_flags["merged_only_ids"])
+                explicit = {
+                    tuple(w) for w in dut_flags.get("explicit_wafer_tuples") or ()
+                }
                 totalLoopCnt += sum(
-                    1 for w in waferTuples if w[0] != -1 and w[2] not in merged_only
+                    1
+                    for w in waferTuples
+                    if w[0] != -1 and (not explicit or tuple(w) in explicit)
                 )
             else:
                 totalLoopCnt += len(waferTuples)
