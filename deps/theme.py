@@ -545,25 +545,51 @@ def apply_saved_theme(app) -> None:
 
 def style_export_dialog(dialog) -> None:
     """Palette-aware styling for the single-page Export dialog (issue #102):
-    the wafer chips read as pills (checked = accent border), not plain
-    checkboxes — the mockup's chip language."""
+    section cards with small gray titles (the mockup's look) and the wafer
+    chips as pills inside a wrapping list — checked = accent indicator."""
     dialog.setStyleSheet(
         dialog.styleSheet()
         + """
-QCheckBox[waferChip="true"] {
+#testsGroupBox, #wafersGroupBox, #content_selection, #exportPath_selection {
+    background: palette(window);
+    border: 1px solid palette(mid);
+    border-radius: 8px;
+    margin-top: 14px;
+}
+#testsGroupBox::title, #wafersGroupBox::title, #content_selection::title,
+#exportPath_selection::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 2px;
+    color: palette(mid);
+}
+QListWidget#waferList {
+    background: palette(window);
+    border: 1px solid palette(mid);
+    border-radius: 8px;
+}
+QListWidget#waferList::item {
     background: palette(button);
     color: palette(button-text);
     border: 1px solid palette(mid);
     border-radius: 10px;
-    padding: 3px 9px;
+    padding: 2px 9px;
+    margin: 1px 0px;
 }
-QCheckBox[waferChip="true"]::indicator {
-    width: 0;
-    height: 0;
+QListWidget#waferList::item:selected {
+    background: palette(button);
+    color: palette(button-text);
+    border: 1px solid palette(highlight);
 }
-QCheckBox[waferChip="true"]:checked {
+QListWidget#waferList::indicator {
+    width: 13px;
+    height: 13px;
+    border: 1px solid palette(mid);
+    border-radius: 4px;
+    background: palette(window);
+}
+QListWidget#waferList::indicator:checked {
     background: palette(highlight);
-    color: palette(highlighted-text);
     border: 1px solid palette(highlight);
 }
 """

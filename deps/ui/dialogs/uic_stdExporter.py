@@ -25,6 +25,7 @@
 
 import io
 import logging
+import os
 import re
 from itertools import product
 
@@ -1014,8 +1015,6 @@ def refreshLayoutHints(widget: QtWidgets.QWidget):
 
 
 class stdfExporter(QtWidgets.QDialog):
-    # wafer chips per row (issue #102 wafer chip grid)
-    WAFER_CB_PER_ROW = 6
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1072,6 +1071,9 @@ class stdfExporter(QtWidgets.QDialog):
         # wafer chip quick toggles (dialog-local selection, issue #102)
         self.exportUI.waferAll.clicked.connect(lambda: self.toggleWafers(True))
         self.exportUI.waferNone.clicked.connect(lambda: self.toggleWafers(False))
+        # live-use: the wafer section is active only with wafers in the data
+        # AND the Wafer Map sheet selected (user ruling)
+        self.exportUI.Wafer_cb.toggled.connect(self._updateWaferGroupEnabled)
         # disable not implemented
         self.exportUI.PPQQ_cb.setHidden(True)
         self.exportUI.Correlation_cb.setHidden(True)
@@ -1137,6 +1139,7 @@ class stdfExporter(QtWidgets.QDialog):
     def showUI(self):
         # used to determine the source of close event
         self.closeEventByThread = False
+        self._prefillOutPath()
         # issue #102 (review finding): the wafer chips must mirror the
         # window's CURRENT file selection on every open — the user may have
         # re-filtered files since this dialog's lists were seeded
@@ -1144,7 +1147,35 @@ class stdfExporter(QtWidgets.QDialog):
         # the strip mirrors the window's live DUT-level state on every open
         # — the dialogs are created once and re-shown
         self.strip.set_summary(summarize_window_state(self.mainUI))
+        self._updateWaferGroupEnabled()
         self.exec_()
+
+    def _prefillOutPath(self):
+        """#50 hygiene: first open prefills <LOT>_report.xlsx in the recent
+        folder (a typed path is never clobbered)."""
+        if self.exportUI.plainTextEdit.toPlainText():
+            return
+        lot = ""
+        di = self.mainUI.data_interface
+        try:
+            info = di.DatabaseFetcher.getFileInfo() if di is not None else {}
+            lot = str((info.get("LOT_ID") or ("",))[0])
+        except Exception:
+            logger.warning("Output-path prefill: no file info", exc_info=True)
+        name = f"{lot}_report.xlsx" if lot else "report.xlsx"
+        folder = getSetting().gen.recent_dir or ""
+        self.exportUI.plainTextEdit.setPlainText(os.path.join(folder, name))
+
+    def _updateWaferGroupEnabled(self):
+        """Live-use ruling: the wafer section is active only when the data
+        has wafers AND the Wafer Map sheet is selected. An inactive section
+        contributes no wafer tuples at Confirm."""
+        has_wafers = bool(self.AllWaferItems) and any(
+            not witem.startswith("-\t") for witem in self.AllWaferItems
+        )
+        self.exportUI.wafersGroupBox.setEnabled(
+            has_wafers and self.exportUI.Wafer_cb.isChecked()
+        )
 
     def onAdd(self):
         """Add the catalog-selected tests to the export set (no duplicates —
@@ -1181,7 +1212,10 @@ class stdfExporter(QtWidgets.QDialog):
 
     def outFileDialog(self):
         outPath = QFileDialog.getSaveFileName(
-            None, caption=self.tr("Save Report As"), filter=self.tr("Excel file (*.xlsx)")
+            self,
+            caption=self.tr("Save Report As"),
+            directory=getSetting().gen.recent_dir,
+            filter=self.tr("Excel file (*.xlsx)"),
         )
         if outPath[0]:
             self.exportUI.plainTextEdit.setPlainText(outPath[0])
@@ -1259,12 +1293,12 @@ class stdfExporter(QtWidgets.QDialog):
         self.wafer_cb_dict = {}
         for witem in self.AllWaferItems:
             _idx, _fid, name = parseTestString(witem, True)
-            item = QtWidgets.QListWidgetItem(f"✓ {name}", self.exportUI.waferList)
+            item = QtWidgets.QListWidgetItem(name, self.exportUI.waferList)
             item.setData(QtCore.Qt.ItemDataRole.UserRole, witem)
             item.setFlags(item.flags() | QtCore.Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(QtCore.Qt.CheckState.Checked)
             self.wafer_cb_dict[witem] = item
-        self._sync_option_checkboxes()
+        self._updateWaferGroupEnabled()
 
     def toggleWafers(self, on: bool):
         """All/None quick toggles for the wafer chips (issue #102)."""
@@ -1286,6 +1320,8 @@ class stdfExporter(QtWidgets.QDialog):
         the -2 fid never matches a fetch — that was the empty sheet the
         user saw); the generator re-synthesizes the merged sheet from the
         real tuples."""
+        if not self.exportUI.wafersGroupBox.isEnabled():
+            return []
         waferTuples: list = []
         for witem, item in self.wafer_cb_dict.items():
             if item.checkState() != QtCore.Qt.CheckState.Checked:
@@ -1310,6 +1346,8 @@ class stdfExporter(QtWidgets.QDialog):
         """Whether a (Merged) chip is checked — the generator synthesizes
         the merged map even outside Latest Only mode (live-use fix: the
         chip is first-class now)."""
+        if not self.exportUI.wafersGroupBox.isEnabled():
+            return False
         return any(
             item.checkState() == QtCore.Qt.CheckState.Checked
             and parseTestString(witem, True)[0] == MERGED_WAFER_INDEX

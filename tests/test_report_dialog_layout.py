@@ -55,6 +55,9 @@ def exporter(qapp):
     parent.isMatchWaferXY = lambda: False
     ex = stdfExporter(parent)
     ex.refreshUI(TEST_ITEMS, WAVER_ITEMS)
+    # the wafer tests exercise the chip selection: the Wafer Map sheet is
+    # what gates the section (live-use ruling)
+    ex.exportUI.Wafer_cb.setChecked(True)
     yield ex
     ex.deleteLater()
     parent.deleteLater()
@@ -123,7 +126,11 @@ class TestWizardIsGone:
 
 
 def _chip_names(ex):
-    return [item.text().removeprefix("✓ ") for item in ex.waferChipDict().values()]
+    # live-use: the styled indicator shows the check state — the TEXT must
+    # carry no extra "✓" prefix (the double-check bug)
+    names = [item.text() for item in ex.waferChipDict().values()]
+    assert not any(n.startswith("✓") for n in names), "double check indicator"
+    return names
 
 
 def _checked(item) -> bool:
@@ -376,11 +383,76 @@ class TestScreenOverflow:
         scroll = exporter.exportUI.contentScroll
         assert isinstance(scroll, QtWidgets.QScrollArea)
         assert scroll.widget() is exporter.exportUI.contentPage
-        # the content outgrew the viewport -> the page scrolls, the button
-        # stays inside the dialog's geometry (reachable through the scroll)
-        assert (
-            exporter.exportUI.contentPage.height() > scroll.viewport().height()
+        # the wrapping wafer LIST scrolls internally — the dialog itself
+        # stays within the screen cap (never overflows, never grows)
+        wafer_scroll = exporter.exportUI.waferList.verticalScrollBar()
+        assert wafer_scroll.isVisible() or wafer_scroll.maximum() == 0
+        assert exporter.height() <= max(
+            exporter.maximumSize().height(), exporter.minimumSize().height()
         )
-        assert scroll.verticalScrollBar().isVisible()
         assert exporter.exportUI.confirmBtn.isVisibleTo(exporter)
         exporter.hide()
+
+
+class TestWaferGroupGating:
+    """Live-use ruling: the wafer section is active only with wafers in the
+    data AND the Wafer Map sheet selected; an inactive section exports no
+    wafer tuples."""
+
+    def test_disabled_when_wafer_map_unchecked(self, exporter):
+        exporter.exportUI.Wafer_cb.setChecked(False)
+        assert not exporter.exportUI.wafersGroupBox.isEnabled()
+        assert exporter.getSelectedWaferTuples() == []
+        assert exporter.mergedWaferRequested() is False
+
+    def test_enabled_with_wafer_map_and_wafers(self, exporter):
+        exporter.exportUI.Wafer_cb.setChecked(True)
+        assert exporter.exportUI.wafersGroupBox.isEnabled()
+        assert exporter.getSelectedWaferTuples() != []
+
+    def test_disabled_when_data_has_no_wafers(self, qapp):
+        from deps.ui.dialogs.uic_stdExporter import stdfExporter
+
+        parent = QtWidgets.QWidget()
+        parent.data_interface = None
+        for name, value in (
+            ("getCheckedFiles", lambda: [0]),
+            ("getCheckedSites", lambda: [-1]),
+            ("getCheckedHeads", lambda: [0]),
+            ("getCheckedTemperatures", lambda: None),
+            ("getSupersedeMode", lambda: SupersedeMode.DEFAULT),
+            ("getResultMode", lambda: ResultMode.ALL),
+            ("isExcludeAborted", lambda: False),
+            ("isMatchWaferXY", lambda: False),
+        ):
+            setattr(parent, name, value)
+        ex = stdfExporter(parent)
+        ex.refreshUI(TEST_ITEMS, [])  # no wafers in the data
+        assert not ex.exportUI.wafersGroupBox.isEnabled()
+        assert ex.getSelectedWaferTuples() == []
+        ex.deleteLater()
+
+    def test_wafers_group_sits_below_the_sheet_grid(self, exporter):
+        lo = exporter.exportUI.verticalLayout_2
+        assert lo.indexOf(exporter.exportUI.content_selection) < lo.indexOf(
+            exporter.exportUI.wafersGroupBox
+        )
+
+
+class TestOutPathPrefill:
+    def test_prefills_lot_named_path_in_recent_dir_once(self, qapp, exporter, monkeypatch):
+        from unittest.mock import MagicMock
+
+        exporter.mainUI.data_interface = MagicMock()
+        exporter.mainUI.data_interface.DatabaseFetcher.getFileInfo.return_value = {
+            "LOT_ID": ("LOT-77",)
+        }
+        loops = []
+        monkeypatch.setattr(exporter, "exec_", lambda: loops.append(True))
+        exporter.showUI()
+        text = exporter.exportUI.plainTextEdit.toPlainText()
+        assert text.endswith("LOT-77_report.xlsx")
+        # a typed path is never clobbered by the next open
+        exporter.exportUI.plainTextEdit.setPlainText("/tmp/custom.xlsx")
+        exporter.showUI()
+        assert exporter.exportUI.plainTextEdit.toPlainText() == "/tmp/custom.xlsx"
