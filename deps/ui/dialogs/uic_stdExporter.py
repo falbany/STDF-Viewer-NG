@@ -39,6 +39,7 @@ from PyQt5.QtWidgets import QAbstractItemView, QFileDialog, QMessageBox
 from xlsxwriter import Workbook
 from xlsxwriter.worksheet import Worksheet
 
+from deps.dut_supersede import ResultMode, SupersedeMode
 from deps.exporter.dedup import compute_fid_ranks
 from deps.exporter.selection import ReportSelection, dataChannel
 from deps.SharedSrc import (
@@ -229,6 +230,9 @@ class reportGenerator(QtCore.QObject):
             self.reportPath,
             self.waferTuples,
             self.totalLoopCnt,
+            # issue #102: the window's live DUT-filter state at Confirm time
+            # (engine-side reads must not touch settings — see report_core)
+            self.dutFlags,
         ) = reportInfo
         # for sharing data from gui thread
         self.channel = channel
@@ -1915,6 +1919,23 @@ class stdfExporter(QtWidgets.QDialog):
         else:
             gen_class = reportGenerator
         self.pd = progressDisplayer(parent=self)
+        # issue #102: snapshot the window's live DUT-filter state at Confirm
+        # time. The progress dialog is modal, so this state cannot change
+        # mid-export; the engine consumes the dict instead of reading
+        # settings (which the dialog's duplicate DUT panel used to write).
+        supersede_mode = self.mainUI.getSupersedeMode()
+        dut_flags = {
+            "hide_remeasured": supersede_mode == SupersedeMode.LATEST_ONLY,
+            "keep_all_runs": supersede_mode == SupersedeMode.KEEP_ALL,
+            "match_wafer_xy": self.mainUI.isMatchWaferXY(),
+            "result_filter": {
+                ResultMode.ALL: "all",
+                ResultMode.PASS_ONLY: "pass_only",
+                ResultMode.FAIL_ONLY: "fail_only",
+            }[self.mainUI.getResultMode()],
+            "exclude_aborted": self.mainUI.isExcludeAborted(),
+            "manual_exclusions": True,
+        }
         rinfo = (
             selectedContents,
             testTuples,
@@ -1924,6 +1945,7 @@ class stdfExporter(QtWidgets.QDialog):
             reportPath,
             waferTuples,
             totalLoopCnt,
+            dut_flags,
         )
         self.pd.setReportInfo(rinfo, generator_class=gen_class)
         # self.pd.getDutSummaryFromParent([1], [-1], [0, 1], {})

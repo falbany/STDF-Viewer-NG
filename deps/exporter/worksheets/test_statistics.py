@@ -1219,18 +1219,19 @@ class TestStatisticsMixin(ReportHost):
         # re-measure filter (DUT Summary enhancements §7.2): the drop-set
         # is computed BEFORE rendering and stored (prune happens in place).
         # An empty set means "ran, nothing to drop".
-        gen_settings = getSetting().gen
-        if gen_settings.hide_remeasured:
+        # issue #102: the DUT-filter state rides `dutFlags` (window state
+        # at Confirm time) — no settings reads on this path anymore
+        if self.dutFlags.get("hide_remeasured", False):
             drops, remeasured_groups = compute_remeasure_stats(
                 summaryTable["dutInfo"],
                 self.selectedFiles,
                 fid_ranks=self._fid_ranks(),  # 2026-11-13: shared supersede ranks
-                match_wafer_xy=gen_settings.match_wafer_xy,
+                match_wafer_xy=self.dutFlags.get("match_wafer_xy", False),
             )
         else:
             drops = set()
             remeasured_groups = 0
-            if gen_settings.keep_all_runs:
+            if self.dutFlags.get("keep_all_runs", False):
                 summaryTable = dict(summaryTable)
                 summaryTable["dutInfo"] = resolve_superseded_dut_info(summaryTable["dutInfo"])
         self._remeasure_drops = drops
@@ -1254,23 +1255,26 @@ class TestStatisticsMixin(ReportHost):
         # "superseded" fact stays honest (the count rides its own stash)
         dut210_drops: set = set()
         self._dut210_manual_count = 0
-        if gen_settings.modern_export:
-            keep_all = gen_settings.keep_all_runs and not gen_settings.hide_remeasured
+        if getSetting().gen.modern_export:
+            keep_all = self.dutFlags.get("keep_all_runs", False) and not self.dutFlags.get(
+                "hide_remeasured", False
+            )
             dut210_drops |= compute_result_drop_pairs(
                 summaryTable["dutInfo"],
                 self.selectedFiles,
-                result_mode=gen_settings.result_filter,
-                exclude_aborted=gen_settings.exclude_aborted,
+                result_mode=self.dutFlags.get("result_filter", "all"),
+                exclude_aborted=self.dutFlags.get("exclude_aborted", False),
                 include_superseded=keep_all,
             )
-            if gen_settings.export_manual_exclusions:
+            if self.dutFlags.get("manual_exclusions", False):
                 manual_drops = pairs_from_map(self.waitForManualExclusions(self.selectedFiles))
                 self._dut210_manual_count = len(manual_drops)
                 dut210_drops |= manual_drops
-            # fork(falbany) issue #30: filter-only parity — the export
-            # dialog's unchecked temperatures prune the DUT block the same
-            # way (the existing split_temperature machinery then covers
-            # only the checked groups)
+            # fork(falbany) issue #30: filter-only parity — the unchecked
+            # temperatures (window state via waitForTemperatureSelection)
+            # prune the DUT block the same way (the existing
+            # split_temperature machinery then covers only the checked
+            # groups)
             checked_temps = self.waitForTemperatureSelection()
             if checked_temps is not None:
                 dut210_drops |= temperature_drop_pairs_from_dut_info(
@@ -1278,7 +1282,7 @@ class TestStatisticsMixin(ReportHost):
                     self.selectedFiles,
                     checked_temps,
                     file_temperatures=file_temperatures,
-                    pattern=compile_part_id_pattern(gen_settings.part_id_temp_regex),
+                    pattern=compile_part_id_pattern(getSetting().gen.part_id_temp_regex),
                 )
         self._dut210_drop_count = len(dut210_drops)
         drops = drops | dut210_drops

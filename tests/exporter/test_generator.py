@@ -9,6 +9,7 @@ assert on the reloaded workbook (round-trip, not in-memory state).
 
 import pytest
 from openpyxl import load_workbook
+from tests.exporter.conftest import DUT_FLAGS
 from PyQt5 import QtCore
 
 from deps.DataInterface import stacked_report_payload
@@ -51,6 +52,7 @@ def generated(tmp_path, qapp):
         reportPath,
         [],
         totalLoopCnt,
+        DUT_FLAGS,
     )
 
     sig = signals()
@@ -112,6 +114,7 @@ def generated_multi(tmp_path, qapp):
         reportPath,
         [],
         totalLoopCnt,
+        DUT_FLAGS,
     )
 
     sig = signals()
@@ -184,7 +187,7 @@ class TestFidRanks:
         # per export, shared by the DUT Summary dedup and the wafer merge
         sig = signals()
         channel = dataChannel()
-        reportInfo = ([], [], [], [], [], "unused", [], 0)
+        reportInfo = ([], [], [], [], [], "unused", [], 0, DUT_FLAGS)
         gen = ModernReportGenerator(
             sig, QtCore.QMutex(), QtCore.QWaitCondition(), reportInfo, channel
         )
@@ -298,6 +301,8 @@ def build_wafer_report(
         reportPath,
         waferTuples,
         totalLoopCnt,
+        # issue #102: per-run flags — the monkeypatch is gone
+        dict(DUT_FLAGS, hide_remeasured=hide_remeasured),
     )
     sig = signals()
     channel = dataChannel()
@@ -317,8 +322,6 @@ def build_wafer_report(
             ["File Name", "demo.stdf"],
             ["Yield: ", "98.50%"],
         ]
-    if hide_remeasured:
-        monkeypatch.setattr(getSetting().gen, "hide_remeasured", True)
     gen.report_core()
     return gen, reportPath
 
@@ -919,6 +922,7 @@ class TestXlsxwriterMigration:
             reportPath,
             [],
             1,
+            DUT_FLAGS,
         )
         sig = signals()
         gen = ModernReportGenerator(
