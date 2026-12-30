@@ -8,7 +8,7 @@ from MyWindow and carry its structural findings; the decomposition pass
 
 from PyQt5.QtCore import Qt
 
-from deps.dut_supersede import ResultMode
+from deps.dut_supersede import ResultMode, SupersedeMode
 from deps.SharedSrc import getSetting, pyqtGraphPlot2Bytes, tab
 
 
@@ -21,32 +21,31 @@ class ReportingMixin:
 
     def _exportLatestExclusion(self, fids: list[int]) -> dict | None:
         """
-        Latest-only DUT exclusions for Modern report exports when
-        Latest Only (`settings.gen.hide_remeasured`) is selected.
-        Independent of the main GUI's DUT Selection tab.
+        Latest-only DUT exclusions when the window's DUT Selection tab is in
+        Latest Only mode (issue #102: live Filters-panel state — the export
+        IS the GUI state now, no persisted copy).
         """
-        settings = getSetting()
         if (
             self.data_interface is None
-            or not settings.gen.modern_export
-            or not settings.gen.hide_remeasured
+            or not getSetting().gen.modern_export
+            or self.getSupersedeMode() != SupersedeMode.LATEST_ONLY
         ):
             return None
         return self.data_interface.getLatestOnlyExclusions(
-            fids, match_wafer_xy=settings.gen.match_wafer_xy
+            fids, match_wafer_xy=self.isMatchWaferXY()
         )
 
     def _exportResultExclusion(self, fids: list[int]) -> dict | None:
         """
         Issue #210 result-filter exclusions (Pass Only / Fail Only / Exclude
-        Aborted) for Modern report exports, classified against the raw
-        PART_FLG status in Keep All (R&R) mode. None when inactive.
+        Aborted) classified against the raw PART_FLG status in Keep All (R&R)
+        mode, from the window's live radio state (issue #102). None when
+        inactive.
         """
-        settings = getSetting()
-        if self.data_interface is None or not settings.gen.modern_export:
+        if self.data_interface is None or not getSetting().gen.modern_export:
             return None
         result_mode = self._exportResultMode()
-        exclude_aborted = settings.gen.exclude_aborted
+        exclude_aborted = self.isExcludeAborted()
         if result_mode == ResultMode.ALL and not exclude_aborted:
             return None
         return self.data_interface.getResultExclusions(
@@ -57,26 +56,17 @@ class ReportingMixin:
         )
 
     def _exportResultMode(self) -> ResultMode:
-        """The exporter's persisted issue #210 result filter as a ResultMode."""
-        settings = getSetting()
-        if settings.gen.result_filter == "pass_only":
-            return ResultMode.PASS_ONLY
-        if settings.gen.result_filter == "fail_only":
-            return ResultMode.FAIL_ONLY
-        return ResultMode.ALL
+        """The window's live Pass/Fail result filter (issue #210) as a ResultMode."""
+        return self.getResultMode()
 
     def _exportManualExclusions(self, fids: list[int]) -> dict | None:
         """
-        The live manually-excluded DUT set restricted to `fids`, applied to
-        Modern report exports when `settings.gen.export_manual_exclusions`.
-        None when the toggle is off or the set is empty.
+        The live manually-excluded DUT set restricted to `fids`. The window's
+        charts apply manual exclusions unconditionally, so the export does
+        too (issue #102 retired the `gen.export_manual_exclusions` toggle).
+        None when the set is empty.
         """
-        settings = getSetting()
-        if (
-            self.data_interface is None
-            or not settings.gen.modern_export
-            or not settings.gen.export_manual_exclusions
-        ):
+        if self.data_interface is None or not getSetting().gen.modern_export:
             return None
         manual = self.data_interface.getManualDutExclusions(fids)
         return manual or None
@@ -100,17 +90,15 @@ class ReportingMixin:
 
     def _exportTemperatureExclusion(self, fids: list[int]) -> dict | None:
         """
-        fork(falbany) issue #30: the export dialog's checked temperature
-        groups (filter-only parity) — DUTs of unchecked temperatures drop
-        from everything the export produces. Modern-only (like every other
-        DUT-level filter: classic mode has no temperature UI). None when
-        the selection is inactive (no checkboxes = ≤ 1 group / nothing
-        unchecked).
+        Issue #30: the window's checked temperature groups — DUTs of
+        unchecked temperatures drop from everything the export produces.
+        Modern-only (like every other DUT-level filter: classic mode has no
+        temperature UI). None when the selection is inactive (no checkboxes
+        = ≤ 1 group / nothing unchecked).
         """
-        settings = getSetting()
-        if self.data_interface is None or not settings.gen.modern_export:
+        if self.data_interface is None or not getSetting().gen.modern_export:
             return None
-        checked_temps = self.exporter.getSelectedTemperatures()
+        checked_temps = self.getCheckedTemperatures()
         if checked_temps is None or not self.data_interface.hasTemperatureSplit():
             return None
         excl = self.data_interface.getTemperatureExclusions(fids, checked_temps)
@@ -135,20 +123,18 @@ class ReportingMixin:
         return merged
 
     def getTemperatureSelectionForReport(self) -> list | None:
-        """fork(falbany) issue #30: the export dialog's checked temperature
-        groups for the DUT-block prune (channel round-trip)."""
-        return self.exporter.getSelectedTemperatures()
+        """Issue #30: the window's checked temperature groups for the
+        DUT-block prune (channel round-trip)."""
+        return self.getCheckedTemperatures()
 
     def _exportKeepAll(self) -> bool:
         """
-        True when Modern report export is configured for Keep All (R&R) mode.
+        True when the window's DUT Selection tab is in Keep All (R&R) mode.
         """
-        settings = getSetting()
         return bool(
             self.data_interface is not None
-            and settings.gen.modern_export
-            and not settings.gen.hide_remeasured
-            and settings.gen.keep_all_runs
+            and getSetting().gen.modern_export
+            and self.getSupersedeMode() == SupersedeMode.KEEP_ALL
         )
 
     def getFileInfoForReport(self, fids: list[int]):
