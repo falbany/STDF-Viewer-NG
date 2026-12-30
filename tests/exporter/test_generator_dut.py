@@ -2010,6 +2010,26 @@ class TestResultFilterAndManualPrune:
         assert gen._dut_ctx_order == [(1, 0)]
         assert gen._dut210_drop_count == 2
 
+    def test_merged_only_ids_suppress_per_file_sheets(self, tmp_path, qapp):
+        """Live-use ruling (issue #102): merged-only IDs write ONLY their
+        merged sheet — the per-file sheets are suppressed while their
+        payloads still feed the merge."""
+        gen, wb, _path, _closed, _errors = build_generated(
+            tmp_path, qapp, wafer_tuples=[(0, 0, "W08"), (1, 1, "W08")],
+            extra_flags={
+                "merged_wafers_requested": True,
+                "merged_only_ids": ("W08",),
+            },
+        )
+        assert "Wafer W08 (Merged)" in wb.sheetnames
+        assert "Wafer W08" not in wb.sheetnames
+        assert "Wafer W08_2" not in wb.sheetnames
+        # the Report Overview accommodates: the merged sheet's DUT total
+        # lands in the facts even without per-file sheets (Σ over the group)
+        duts = dict(gen._ov_facts["wafer_sheet_duts"])
+        assert duts["Wafer W08 (Merged)"] > 0
+
+
     def test_merged_wafers_requested_synthesizes_the_merged_sheet(
         self, tmp_path, qapp
     ):

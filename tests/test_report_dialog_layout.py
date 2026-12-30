@@ -14,7 +14,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5 import QtWidgets
+from PyQt5 import QtCore, QtWidgets
 
 from deps.dut_supersede import ResultMode, SupersedeMode
 from deps.exporter.selection import ReportSelection
@@ -156,21 +156,39 @@ class TestWaferChips:
     def test_none_then_all_buttons_toggle_every_chip(self, exporter):
         exporter.exportUI.waferNone.click()
         assert not any(_checked(i) for i in exporter.waferChipDict().values())
-        assert exporter.getSelectedWaferTuples() == []
+        assert exporter.getWaferSelection()["real_tuples"] == []
         exporter.exportUI.waferAll.click()
         assert all(_checked(i) for i in exporter.waferChipDict().values())
 
-    def test_get_selected_wafer_tuples_maps_merged_to_real_tuples(self, exporter):
-        """A checked (Merged) chip exports the underlying per-file tuples —
-        the raw (-2, -2) tuple never matches a fetch (live-use fix: that
-        was the empty worksheet)."""
-        tuples = exporter.getSelectedWaferTuples()
-        names = [name for _idx, _fid, name in tuples]
-        assert names.count("W08") == 2  # both real files of the merged ID
-        assert "W08 (Merged)" not in names  # the sentinel tuple is not exported
-        assert "W09" not in names
-        assert (-1, -1, "STACK") in tuples
-        assert exporter.mergedWaferRequested() is True
+    def test_merged_only_chip_suppresses_per_file_sheets(self, exporter):
+        """Live-use ruling: checking ONLY a (Merged) chip exports that
+        ID's MERGED sheet — not its per-file sheets."""
+        exporter.exportUI.waferNone.click()
+        for item in exporter.waferChipDict().values():
+            if item.text() == "W08 (Merged)":
+                item.setCheckState(QtCore.Qt.CheckState.Checked)
+        sel = exporter.getWaferSelection()
+        assert sel["merged_only_ids"] == ["W08"]
+        # the real tuples ride along ONLY as merged-payload fetch sources
+        assert [n for _i, _f, n in sel["real_tuples"]].count("W08") == 2
+        assert sel["stacked"] is False
+
+    def test_stacked_chip_feeds_the_stacked_request(self, exporter):
+        exporter.exportUI.waferNone.click()
+        # check only the stacked entry
+        for item in exporter.waferChipDict().values():
+            if item.text() == "STACK":
+                item.setCheckState(QtCore.Qt.CheckState.Checked)
+        sel = exporter.getWaferSelection()
+        assert sel["stacked"] is True
+        assert sel["real_tuples"] == []
+        assert sel["merged_only_ids"] == []
+        # stacked-only is a legitimate export (no single-stacked collapse):
+        # the stacked tuple rides to the engine for the heat-map fetch
+        waferTuples = list(sel["real_tuples"])
+        if sel["stacked"]:
+            waferTuples.append((-1, -1, "STACK"))
+        assert waferTuples == [(-1, -1, "STACK")]
 
     def test_split_temperature_checkbox_lives_in_the_footer(self, exporter):
         cb = exporter.exportUI.SplitTemperature_cb
@@ -325,6 +343,7 @@ class TestStartReadsTheWindow:
             "manual_exclusions": True,
             # the fixture's default has every chip checked — incl. a (Merged)
             "merged_wafers_requested": True,
+            "merged_only_ids": ("W08",),
         }
         ex.deleteLater()
 
@@ -402,13 +421,14 @@ class TestWaferGroupGating:
     def test_disabled_when_wafer_map_unchecked(self, exporter):
         exporter.exportUI.Wafer_cb.setChecked(False)
         assert not exporter.exportUI.wafersGroupBox.isEnabled()
-        assert exporter.getSelectedWaferTuples() == []
+        sel = exporter.getWaferSelection()
+        assert sel["real_tuples"] == [] and sel["merged_only_ids"] == []
         assert exporter.mergedWaferRequested() is False
 
     def test_enabled_with_wafer_map_and_wafers(self, exporter):
         exporter.exportUI.Wafer_cb.setChecked(True)
         assert exporter.exportUI.wafersGroupBox.isEnabled()
-        assert exporter.getSelectedWaferTuples() != []
+        assert exporter.getWaferSelection()["real_tuples"] != []
 
     def test_disabled_when_data_has_no_wafers(self, qapp):
         from deps.ui.dialogs.uic_stdExporter import stdfExporter
@@ -429,7 +449,7 @@ class TestWaferGroupGating:
         ex = stdfExporter(parent)
         ex.refreshUI(TEST_ITEMS, [])  # no wafers in the data
         assert not ex.exportUI.wafersGroupBox.isEnabled()
-        assert ex.getSelectedWaferTuples() == []
+        assert ex.getWaferSelection()["real_tuples"] == []
         ex.deleteLater()
 
     def test_wafers_group_sits_below_the_sheet_grid(self, exporter):
