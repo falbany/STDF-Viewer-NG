@@ -41,6 +41,9 @@ from xlsxwriter.worksheet import Worksheet
 
 from deps.dut_supersede import ResultMode, SupersedeMode
 from deps.exporter.dedup import compute_fid_ranks
+from deps.SharedSrc import waferListWithMerged
+from deps.theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
+from deps.ui.current_view_strip import CurrentViewStrip, summarize_window_state
 from deps.exporter.selection import ReportSelection, dataChannel
 from deps.SharedSrc import (
     FAIL_DUT_COLOR,
@@ -58,11 +61,6 @@ from deps.SharedSrc import (
     showCompleteMessage,
     tab,
 )
-from deps.temperature import (  # fork(falbany) issue #30
-    format_temperature_group,
-    temperature_sort_key,
-)
-from deps.theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
 from deps.ui.forms.stdfViewer_exportUI import Ui_exportUI
 from deps.ui.forms.stdfViewer_loadingUI import Ui_loadingUI
 
@@ -1000,16 +998,11 @@ class progressDisplayer(QtWidgets.QDialog):
         self.mutex.unlock()
 
     def getTemperatureSelectionFromParent(self):
-        """fork(falbany): issue #30 — GUI-thread fetch of the export
-        dialog's checked temperature groups (filter-only parity).
-
-        Regression fix: this handler lives on `progressDisplayer`, whose
-        `mainUI` is the main window — `getSelectedTemperatures` belongs to
-        the exporter dialog, so the fetch routes through the main window's
+        """fork(falbany): issue #30 — GUI-thread fetch of the checked
+        temperature groups. Routes through the main window's
         `getTemperatureSelectionForReport()` like every sibling handler
-        (an unguarded call crashed every Modern export with a DUT block:
-        AttributeError: 'progressDisplayer' object has no attribute
-        'getSelectedTemperatures')."""
+        (issue #102: that bridge reads the window's live checkbox getter —
+        the exporter dialog's own temperature UI is retired)."""
         self.channel.dataListChannel = self.mainUI.getTemperatureSelectionForReport()
         self.mutex.lock()  # wait the mutex to unlock once the thread paused
         self.condWait.wakeAll()
@@ -1029,33 +1022,24 @@ def refreshLayoutHints(widget: QtWidgets.QWidget):
 
 
 class stdfExporter(QtWidgets.QDialog):
-    # file checkboxes per row: same layout as the main window's File
-    # Selection (MyWindow.CHECKBOX_PER_ROW)
-    FILE_CB_PER_ROW = 4
+    # wafer chips per row (issue #102 wafer chip grid)
+    WAFER_CB_PER_ROW = 6
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.exportUI = Ui_exportUI()
         self.exportUI.setupUi(self)
-        # fork(falbany): issue #22 — the generated navigation buttons hardcode
-        # a light-gray QSS; palette-aware styles follow the theme instead
-        style_neutral_button(self.exportUI.previousBtn)
-        style_neutral_button(self.exportUI.nextBtn)
-        # fork(falbany) issue #30: Temperature Selection group box on the
-        # File/Head/Site page — one checkbox per resolved group, seeded
-        # from the main window's selection at every open, Modern-only
-        self.temp_cb_dict = {}
-        self._buildTemperatureSelectionUI()
-        # keep the whole dialog within the screen no matter how many files are
-        # loaded, so the Previous/Next buttons always stay reachable (issue #202)
+        # issue #102: the read-only current-view strip — the DUT-level
+        # contract made visible; refreshed on every open (showUI)
+        self.wafer_cb_dict = {}
+        self.strip = CurrentViewStrip()
+        self.exportUI.stripLayout.addWidget(self.strip)
+        # keep the whole dialog within the screen no matter how long the
+        # test lists are (issue #202's cap, kept for the single page)
         self.applyScreenBounds()
         self.mainUI = parent
         self.translatorUI = QTranslator(self)
         self.translatorCode = QTranslator(self)
-        # store file, head, site cb objects
-        self.file_cb_dict = {}
-        self.head_cb_dict = {}
-        self.site_cb_dict = {}
         self.AllTestItems = tuple()
         self.AllWaferItems = tuple()
         self.remainTestItems = []
@@ -1071,38 +1055,16 @@ class stdfExporter(QtWidgets.QDialog):
         self.exportUI.RemoveAllbutton.clicked.connect(self.onRMAll)
 
         self.exportUI.toolButton.clicked.connect(self.outFileDialog)
-        self.exportUI.nextBtn.clicked.connect(self.gotoNextPage)
-        self.exportUI.previousBtn.clicked.connect(self.gotoPreviousPage)
+        self.exportUI.confirmBtn.clicked.connect(self._confirmClicked)
+        self.exportUI.cancelBtn.clicked.connect(self.close)
+        # fork(falbany): issue #22 — modern confirm/cancel accents
+        style_primary_button(self.exportUI.confirmBtn)
+        style_neutral_button(self.exportUI.cancelBtn)
 
-        self.exportUI.Trend_cb.clicked.connect(self.changeBtnStyle)
-        self.exportUI.Histo_cb.clicked.connect(self.changeBtnStyle)
-        self.exportUI.Bin_cb.clicked.connect(self.changeBtnStyle)
-        self.exportUI.Stat_cb.clicked.connect(self.changeBtnStyle)
-        self.exportUI.DUT_cb.clicked.connect(self.changeBtnStyle)
-        self.exportUI.FileInfo_cb.clicked.connect(self.changeBtnStyle)
-        self.exportUI.Wafer_cb.clicked.connect(self.changeBtnStyle)
-        self.exportUI.WaferHeatMap_cb.clicked.connect(self.changeBtnStyle)  # fork(falbany)
-        self.exportUI.TestCorrelation_cb.clicked.connect(self.changeBtnStyle)  # fork(falbany)
-        self.exportUI.GDR_DTR_cb.clicked.connect(self.changeBtnStyle)
-        self.exportUI.PPQQ_cb.clicked.connect(self.changeBtnStyle)
-        self.exportUI.Correlation_cb.clicked.connect(self.changeBtnStyle)
         # fork(falbany): modern exporter toggle
         self.exportUI.ModernReport_cb.setChecked(getSetting().gen.modern_export)
         self.exportUI.ModernReport_cb.toggled.connect(self.onModernToggled)
-        # fork(falbany): tri-state DUT Selection mode (Default / Latest Only / Keep All R&R) + wafer (X, Y) match
         gen_cfg = getSetting().gen
-        if gen_cfg.hide_remeasured:
-            self.exportUI.SupersedeLatest_rb.setChecked(True)
-        elif gen_cfg.keep_all_runs:
-            self.exportUI.SupersedeKeepAll_rb.setChecked(True)
-        else:
-            self.exportUI.SupersedeDefault_rb.setChecked(True)
-        self.exportUI.SupersedeDefault_rb.toggled.connect(self.onSupersedeModeChanged)
-        self.exportUI.SupersedeLatest_rb.toggled.connect(self.onSupersedeModeChanged)
-        self.exportUI.SupersedeKeepAll_rb.toggled.connect(self.onSupersedeModeChanged)
-        self.exportUI.MatchWaferXY_cb.setChecked(gen_cfg.match_wafer_xy)
-        self.exportUI.MatchWaferXY_cb.toggled.connect(self.onMatchWaferXYToggled)
-        self._init_result_filter_controls(gen_cfg)  # fork(falbany): issue #210
         self.exportUI.SplitTemperature_cb.setChecked(gen_cfg.split_temperature)
         self.exportUI.SplitTemperature_cb.toggled.connect(self.onSplitTemperatureToggled)
         # fork(falbany): Wafer Heat Map toggle (modern-only)
@@ -1115,80 +1077,18 @@ class stdfExporter(QtWidgets.QDialog):
         self.exportUI.Overview_cb.setChecked(getSetting().gen.report_overview)
         self.exportUI.Overview_cb.toggled.connect(self.onOverviewToggled)
         self._sync_option_checkboxes()
-        # bind check/cancel button to function
-        self.exportUI.checkAll.clicked.connect(lambda: self.toggleSite(True))
-        self.exportUI.cancelAll.clicked.connect(lambda: self.toggleSite(False))
+        # wafer chip quick toggles (dialog-local selection, issue #102)
+        self.exportUI.waferAll.clicked.connect(lambda: self.toggleWafers(True))
+        self.exportUI.waferNone.clicked.connect(lambda: self.toggleWafers(False))
         # disable not implemented
         self.exportUI.PPQQ_cb.setHidden(True)
         self.exportUI.Correlation_cb.setHidden(True)
-
-    def _init_result_filter_controls(self, gen_cfg):
-        """fork(falbany): issue #210 — bind the DUT Result filter row (All /
-        Pass Only / Fail Only + Exclude Aborted) and the live manual-exclusion
-        toggle to their persisted settings."""
-        if gen_cfg.result_filter == "pass_only":
-            self.exportUI.ResultPass_rb.setChecked(True)
-        elif gen_cfg.result_filter == "fail_only":
-            self.exportUI.ResultFail_rb.setChecked(True)
-        else:
-            self.exportUI.ResultAll_rb.setChecked(True)
-        self.exportUI.ResultAll_rb.toggled.connect(self.onResultModeChanged)
-        self.exportUI.ResultPass_rb.toggled.connect(self.onResultModeChanged)
-        self.exportUI.ResultFail_rb.toggled.connect(self.onResultModeChanged)
-        self.exportUI.ExcludeAborted_cb.setChecked(gen_cfg.exclude_aborted)
-        self.exportUI.ExcludeAborted_cb.toggled.connect(self.onExcludeAbortedToggled)
-        self._manualExclusionCount = 0
-        if self.mainUI.data_interface is not None:
-            manual = self.mainUI.data_interface.getManualDutExclusions()
-            self._manualExclusionCount = sum(len(duts) for duts in manual.values())
-        self.exportUI.ManualExclusions_cb.setText(
-            self.tr("Apply manual DUT exclusions (%d)") % self._manualExclusionCount
-        )
-        self.exportUI.ManualExclusions_cb.setChecked(gen_cfg.export_manual_exclusions)
-        self.exportUI.ManualExclusions_cb.toggled.connect(self.onManualExclusionsToggled)
 
     def onModernToggled(self, checked: bool):
         # fork(falbany): persist modern exporter toggle
         getSetting().gen.modern_export = checked
         dumpConfigFile()
         self._sync_option_checkboxes()  # fork(falbany): options live only under Modern Report
-
-    def onSupersedeModeChanged(self, checked: bool):
-        if not checked:
-            return
-        # fork(falbany): persist tri-state DUT Selection mode
-        gen_cfg = getSetting().gen
-        gen_cfg.hide_remeasured = self.exportUI.SupersedeLatest_rb.isChecked()
-        gen_cfg.keep_all_runs = self.exportUI.SupersedeKeepAll_rb.isChecked()
-        dumpConfigFile()
-        self._sync_option_checkboxes()
-
-    def onMatchWaferXYToggled(self, checked: bool):
-        # fork(falbany): persist wafer (X, Y) retest match toggle
-        getSetting().gen.match_wafer_xy = checked
-        dumpConfigFile()
-
-    def onResultModeChanged(self, checked: bool):
-        """Persist the issue #210 result filter radio selection."""
-        if not checked:
-            return
-        if self.exportUI.ResultPass_rb.isChecked():
-            getSetting().gen.result_filter = "pass_only"
-        elif self.exportUI.ResultFail_rb.isChecked():
-            getSetting().gen.result_filter = "fail_only"
-        else:
-            getSetting().gen.result_filter = "all"
-        dumpConfigFile()
-
-    def onExcludeAbortedToggled(self, checked: bool):
-        """Persist the issue #210 Exclude Aborted toggle."""
-        getSetting().gen.exclude_aborted = checked
-        dumpConfigFile()
-
-    def onManualExclusionsToggled(self, checked: bool):
-        """Persist the issue #210 manual-exclusion toggle."""
-        getSetting().gen.export_manual_exclusions = checked
-        dumpConfigFile()
 
     def onSplitTemperatureToggled(self, checked: bool):
         # fork(falbany): persist split temperature toggle
@@ -1212,38 +1112,20 @@ class stdfExporter(QtWidgets.QDialog):
 
     def _sync_option_checkboxes(self):
         # fork(falbany): these options are Modern-only — disabled with it
+        # (issue #102: the DUT-selection surface is gone — window-fed now)
         enabled = self.exportUI.ModernReport_cb.isChecked()
-        # fork(falbany) issue #30: the DUT Selection and DUT Result groups
-        # live on the File/Head/Site page and are Modern-only like the
-        # other DUT-level filters — group visibility gates their content
-        self.exportUI.dut_selection_group.setVisible(enabled)
-        self.exportUI.dut_result_group.setVisible(enabled)
-        has_wafer = any(not item.startswith("-\t") for item in self.AllWaferItems)
-        self.exportUI.MatchWaferXY_cb.setEnabled(
-            self.exportUI.SupersedeLatest_rb.isChecked() and has_wafer
-        )
-        # the manual-exclusion checkbox additionally needs excluded DUTs
-        self.exportUI.ManualExclusions_cb.setEnabled(getattr(self, "_manualExclusionCount", 0) > 0)
         self.exportUI.WaferHeatMap_cb.setEnabled(enabled)
         self.exportUI.TestCorrelation_cb.setEnabled(enabled)
         self.exportUI.Overview_cb.setEnabled(
             enabled
         )  # fork(falbany): Report Overview is Modern-only too
-        # fork(falbany) issue #30: the Temperature Selection group (per-temp
-        # checkboxes + the Split Temperature option) lives on the
-        # File/Head/Site page and is Modern-only like the other DUT-level
-        # filters — the whole group's visibility gates its content, so the
-        # per-widget SplitTemperature_cb setEnabled is gone
-        self.temperature_selection.setVisible(enabled)
-        # the groups' visibility changes the site page's natural size —
-        # re-fit the scroll contents (issue #202 mechanics)
-        self.fitSitePageContents()
 
     def applyScreenBounds(self):
         """
         Cap the dialog to the available screen geometry, so it can never grow
-        taller/wider than the screen no matter how many files are loaded —
-        the File/Head/Site page scrolls inside itself instead (issue #202).
+        taller/wider than the screen no matter how long the test lists are —
+        the dialog's own scroll areas scroll instead (issue #202's cap,
+        kept for the single page).
         """
         screen = self.screen()
         if screen is None:
@@ -1251,139 +1133,19 @@ class stdfExporter(QtWidgets.QDialog):
         if screen is not None:
             avail = screen.availableGeometry()
             self.setMaximumSize(max(avail.width() - 40, 400), max(avail.height() - 40, 300))
-        # fork(falbany): issue #22 — always fit the content: the screen cap
-        # must not shrink the width below the File/Head/Site page's natural
-        # width, otherwise the horizontal scrollbar sits over the controls
-        # (Split Temperature). On small screens the dialog may extend past
-        # the screen edge rather than scroll sideways. The height stays
-        # capped: the page scrolls vertically by design (issue #202).
-        self.raiseWidthCapToContent()
-
-    def raiseWidthCapToContent(self):
-        """
-        Raise the width cap so the File/Head/Site page never needs a
-        horizontal scrollbar (issue #22). The page's natural width is driven
-        by its widest row (the DUT Selection/Result rows with their
-        right-aligned checkboxes), not by the file count — the file grid
-        wraps — so this is a constant floor, not a growing one.
-        """
-        ui = getattr(self, "exportUI", None)
-        if ui is None:
-            return
-        self.fitSitePageContents()
-        # the room around the pages: dialog margins + the button row
-        chrome = self.sizeHint() - ui.stackedWidget.sizeHint()
-        need_w = ui.siteScrollContents.width() + chrome.width()
-        if self.maximumSize().width() < need_w:
-            self.setMaximumSize(need_w, self.maximumSize().height())
 
     def showEvent(self, event):
         # re-apply the screen bounds in case the dialog is shown on another
         # screen than the one it was created on
         self.applyScreenBounds()
-        # fork(falbany) issue #30: mirror the viewer's current temperature
-        # selection on every open (session state, like the file checkboxes)
-        self.seedTemperatureSelection()
-        # fork(falbany): issue #22 — the pre-show size hints can lag the
-        # laid-out contents (fonts, spacers), so once the dialog is really
-        # on screen, compare the real viewport with the real contents and
-        # widen by the deficit: the page must never scroll sideways. The
-        # first pass is deferred to the event loop (showEvent runs before
-        # the first layout) and re-schedules itself until the geometry
-        # settles, since a resize only takes effect on the next iteration.
-        self._fitWidthPasses = 0
-        QtCore.QTimer.singleShot(0, self.fitWidthToViewport)
         super().showEvent(event)
-
-    def fitWidthToViewport(self):
-        """
-        Widen the dialog so the File/Head/Site page's viewport is at least
-        as wide as its contents (issue #22). Re-schedules itself until the
-        layout settles (stale geometry right after show, or a vertical
-        scrollbar appearing after a widen); a bounded number of passes.
-        """
-        ui = getattr(self, "exportUI", None)
-        if ui is None or not self.isVisible():
-            return
-        self._fitWidthPasses = getattr(self, "_fitWidthPasses", 0) + 1
-        if self._fitWidthPasses > 10:
-            return
-        viewport_w = ui.siteScrollArea.viewport().width()
-        contents_w = ui.siteScrollContents.width()
-        # stale geometry: the first layout after show has not run yet
-        if viewport_w <= 0 or viewport_w < self.width() - 200:
-            QtCore.QTimer.singleShot(0, self.fitWidthToViewport)
-            return
-        if viewport_w < contents_w:
-            deficit = contents_w - viewport_w
-            self.setMaximumSize(self.maximumSize().width() + deficit, self.maximumSize().height())
-            self.resize(self.width() + deficit, self.height())
-            # re-check: the widen may surface a vertical scrollbar that
-            # eats more viewport width
-            QtCore.QTimer.singleShot(0, self.fitWidthToViewport)
-
-    def fitSitePageContents(self):
-        """
-        Size the File/Head/Site page's scroll contents to the natural size
-        of its rows — the File/Head/Site group row plus the Temperature
-        Selection group below it. The page scroll area (not
-        widget-resizable) then scrolls whenever the page is smaller,
-        instead of squeezing the checkbox labels (issue #202).
-        """
-        ui = self.exportUI
-        # the natural sizes just changed (checkboxes, font): see refreshLayoutHints
-        refreshLayoutHints(ui.siteScrollContents)
-        ui.siteScrollContents.resize(ui.verticalLayout_siteScroll.sizeHint())
-
-    def fitToContent(self):
-        """
-        Resize the dialog to its content — including the File/Head/Site page's
-        natural grid size — within the screen cap set by applyScreenBounds(),
-        so the grids show without scrollbars when they can, and scroll instead
-        of clipping anything when they can't (issue #202).
-        """
-        self.ensurePolished()
-        # the room around the pages and the other pages are measured below:
-        # their size hints must be up to date too (e.g. after a font change)
-        refreshLayoutHints(self)
-        self.fitSitePageContents()
-        ui = self.exportUI
-        # the room around the pages: dialog margins + the button row
-        chrome = self.sizeHint() - ui.stackedWidget.sizeHint()
-        # the dialog's natural size for its other pages. The site page's
-        # scroll area reports a size hint of its own that depends on what it
-        # last displayed, so it takes no part in it.
-        others = (ui.contentPage, ui.testPage)
-        base = (
-            QtCore.QSize(
-                max(page.sizeHint().width() for page in others),
-                max(page.sizeHint().height() for page in others),
-            )
-            + chrome
-        )
-        # size showing the whole File/Head/Site grids
-        need = ui.siteScrollContents.size() + chrome
-        size = base.expandedTo(need).boundedTo(self.maximumSize())
-        # where the page must scroll, the scrollbar takes room from the other
-        # axis: make room for it so no second, pointless scrollbar appears
-        extent = self.style().pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent)
-        if size.height() < need.height():
-            size = size.expandedTo(QtCore.QSize(need.width() + extent, 0))
-        if size.width() < need.width():
-            size = size.expandedTo(QtCore.QSize(0, need.height() + extent))
-        self.resize(size.boundedTo(self.maximumSize()))
 
     def showUI(self):
         # used to determine the source of close event
         self.closeEventByThread = False
-        # init UI
-        self.exportUI.stackedWidget.setCurrentIndex(0)
-        self.exportUI.previousBtn.setDisabled(True)
-        self.previousPageIndex = 0
-        self.changeBtnStyle()
-        # cap to the screen of the parent window, then fit inside that cap
-        self.applyScreenBounds()
-        self.fitToContent()
+        # issue #102: the strip mirrors the window's live DUT-level state on
+        # every open — the dialogs are created once and re-shown
+        self.strip.set_summary(summarize_window_state(self.mainUI))
         self.exec_()
 
     def onAdd(self):
@@ -1459,195 +1221,61 @@ class stdfExporter(QtWidgets.QDialog):
         self.exportUI.ExportTestList.doubleClicked.connect(self.onRM)
         self.selModel_export = self.exportUI.ExportTestList.selectionModel()
 
-    def removeSiteCBs(self):
-        """
-        Called by main UI after loading database
-        """
-        for layout in [
-            self.exportUI.gridLayout_file,
-            self.exportUI.gridLayout_head,
-            self.exportUI.gridLayout_site,
-        ]:
-            cBList = []
-            for i in range(layout.count()):
-                cB = layout.itemAt(i).widget()
-                if cB.objectName() in ["All", "checkAll", "cancelAll"]:
-                    # do not delete default buttons
-                    continue
-                cBList.append(cB)
-            deleteWidget(cBList)
-        self.file_cb_dict = {}
-        self.head_cb_dict = {}
-        self.site_cb_dict = {}
-
-    def _buildTemperatureSelectionUI(self):
-        """fork(falbany) issue #30: the Temperature Selection group box on
-        the File/Head/Site page, after the Site Selection group — one
-        checkbox per resolved temperature group plus the Split Temperature
-        option (moved here from the first page's option list so every
-        temperature control lives in one place)."""
-        ui = self.exportUI
-        self.temperature_selection = QtWidgets.QGroupBox(ui.siteScrollContents)
-        self.temperature_selection.setObjectName("temperature_selection")
-        self.temperature_selection.setTitle(self.tr("Temperature Selection"))
-        font = QtGui.QFont()
-        font.setPointSize(11)
-        self.temperature_selection.setFont(font)
-        verticalLayout_temp = QtWidgets.QVBoxLayout(self.temperature_selection)
-        verticalLayout_temp.setContentsMargins(10, 5, 10, 5)
-        verticalLayout_temp.setSpacing(4)
-        verticalLayout_temp.setObjectName("verticalLayout_temp")
-        self.gridLayout_temp = QtWidgets.QGridLayout()
-        self.gridLayout_temp.setSizeConstraint(QtWidgets.QLayout.SetFixedSize)
-        self.gridLayout_temp.setSpacing(20)
-        self.gridLayout_temp.setObjectName("gridLayout_temp")
-        verticalLayout_temp.addLayout(self.gridLayout_temp)
-        # fork(falbany): the Split Temperature checkbox (Test Statistics
-        # sheet splitting) — moved from the first page's option list into
-        # this group; same object name and setting wiring as before
-        self.exportUI.SplitTemperature_cb = QtWidgets.QCheckBox(self.temperature_selection)
-        self.exportUI.SplitTemperature_cb.setObjectName("SplitTemperature_cb")
-        self.exportUI.SplitTemperature_cb.setText(self.tr("Split Temperature"))
-        self.exportUI.SplitTemperature_cb.setToolTip(
-            self.tr(
-                "Split the Test Statistics into extra sheets, one per\n"
-                "resolved temperature (T25°C, T85°C, …). Applies when\n"
-                "several temperatures resolve; otherwise the report\n"
-                "keeps a single sheet."
-            )
-        )
-        self.exportUI.SplitTemperature_cb.setAttribute(QtCore.Qt.WA_AlwaysShowToolTips, True)
-        verticalLayout_temp.addWidget(self.exportUI.SplitTemperature_cb)
-        ui.verticalLayout_siteScroll.addWidget(self.temperature_selection, 0, QtCore.Qt.AlignTop)
-        self.temperature_selection.hide()
-
-    def seedTemperatureSelection(self):
-        """Re-seed the temperature checkboxes from the main window's
-        current selection (issue #30, user ruling 8): all groups checked by
-        default with the viewer's unchecked groups unchecked; no groups
-        resolved leaves an empty grid above the Split Temperature option
-        (the group box itself stays — it hosts that option now)."""
-        for cb in self.temp_cb_dict.values():
-            self.gridLayout_temp.removeWidget(cb)
-            cb.deleteLater()
-        self.temp_cb_dict = {}
-
-        groups = []
-        viewer_checked = None
-        di = self.mainUI.data_interface if self.mainUI else None
-        if di is not None and di.hasTemperatureSplit():
-            groups = di.getTemperatureGroups()
-            viewer_checked = self.mainUI.getCheckedTemperatures()
-        checked_set = set(viewer_checked) if viewer_checked is not None else set(groups)
-        for index, temp in enumerate(groups):
-            cb = QtWidgets.QCheckBox(self.temperature_selection)
-            cb.setText(format_temperature_group(temp))
-            cb.setChecked(temp in checked_set)
-            row = index // self.FILE_CB_PER_ROW
-            col = index % self.FILE_CB_PER_ROW
-            self.gridLayout_temp.addWidget(cb, row, col)
-            self.temp_cb_dict[temp] = cb
-        # the group's visibility is Modern-only (_sync_option_checkboxes);
-        # here only the row of checkboxes comes and goes
-        self.fitSitePageContents()
-
-    def getSelectedTemperatures(self) -> list | None:
-        """The dialog's checked temperature groups, or None when the
-        selection is inactive (no checkboxes = no split / classic mode)."""
-        if not self.temp_cb_dict:
-            return None
-        return sorted(
-            (temp for temp, cb in self.temp_cb_dict.items() if cb.isChecked()),
-            key=temperature_sort_key,
-        )
-
-    def refreshUI(
-        self,
-        completeTestList: list,
-        completeWaferList: list,
-        heads: list,
-        sites: list,
-        num_files: int,
-    ):
-        """
-        Called by main UI after loading database
-        """
-        # get all test items from mainUI
-        self.remainTestItems = completeTestList  # mutable
-        self.exportTestItems = []
+    def refreshUI(self, completeTestList: list, completeWaferList: list):
+        """Called by the main UI after loading a database (#102): seeds the
+        dialog-local test picker (default = ALL tests) and rebuilds the
+        wafer chips from the window-checked files, all checked by default.
+        The DUT-level filters need no seeding — they are read live from the
+        window at Confirm time."""
+        # issue #102 ruled contract: tests default to ALL — the old dialog
+        # defaulted to none and demanded a selection
+        self.remainTestItems = []
+        self.exportTestItems = list(completeTestList)  # mutable copy
         # immutable, prevent parent list from modifying
-        self.AllTestItems = tuple(self.remainTestItems)
-        self.AllWaferItems = tuple(completeWaferList)
-        self.updateTestLists(remainList=list(self.AllTestItems), exportList=self.exportTestItems)
+        self.AllTestItems = tuple(completeTestList)
+        self.updateTestLists(
+            remainList=list(self.AllTestItems), exportList=self.exportTestItems
+        )
 
-        # add & enable checkboxes for files, heads and sites
-        for fid in range(num_files):
-            fileCB = QtWidgets.QCheckBox(self.exportUI.file_selection)
-            fileCB.setText(f"File {fid}")
-            # all file checkbox is checked by default
-            fileCB.setChecked(True)
-            # several checkboxes per row, like the main window's File
-            # Selection, to slow down the vertical growth of the group (issue #202)
-            row = fid // self.FILE_CB_PER_ROW
-            col = fid % self.FILE_CB_PER_ROW
-            self.exportUI.gridLayout_file.addWidget(fileCB, row, col)
-            self.file_cb_dict[fid] = fileCB
-
-        for i, headNum in enumerate(heads):
-            headName = f"Head {headNum}"
-            headCB = QtWidgets.QCheckBox(self.exportUI.site_selection)
-            headCB.setObjectName(headName)
-            headCB.setText(headName)
-            self.exportUI.gridLayout_head.addWidget(headCB, i, 0)
-            self.head_cb_dict[headNum] = headCB
-
-        for siteNum in sites:
-            siteName = f"Site {siteNum}"
-            siteCB = QtWidgets.QCheckBox(self.exportUI.site_selection)
-            siteCB.setObjectName(siteName)
-            siteCB.setText(siteName)
-            row = 1 + siteNum // 8
-            col = siteNum % 8
-            self.exportUI.gridLayout_site.addWidget(siteCB, row, col)
-            self.site_cb_dict[siteNum] = siteCB
-        self.fitSitePageContents()
+        # wafer chips: the wafers of the window-checked files, plus one
+        # (Merged) entry per WAFER_ID spanning 2+ of them (issue #20 rules;
+        # the same set the window's Wafer tab shows)
+        checked_files = set(self.mainUI.getCheckedFiles())
+        self.AllWaferItems = tuple(waferListWithMerged(completeWaferList, checked_files))
+        for cb in self.wafer_cb_dict.values():
+            self.exportUI.gridLayout_wafer.removeWidget(cb)
+            cb.deleteLater()
+        self.wafer_cb_dict = {}
+        for index, witem in enumerate(self.AllWaferItems):
+            _idx, _fid, name = parseTestString(witem, True)
+            chip = QtWidgets.QCheckBox(self.exportUI.wafersGroupBox)
+            chip.setText(name)
+            chip.setChecked(True)
+            row = index // self.WAFER_CB_PER_ROW
+            col = index % self.WAFER_CB_PER_ROW
+            self.exportUI.gridLayout_wafer.addWidget(chip, row, col)
+            self.wafer_cb_dict[witem] = chip
         self._sync_option_checkboxes()
 
-    def toggleSite(self, on=True):
-        self.exportUI.All.setChecked(on)
-        for cb in self.site_cb_dict.values():
+    def toggleWafers(self, on: bool):
+        """All/None quick toggles for the wafer chips (issue #102)."""
+        for cb in self.wafer_cb_dict.values():
             cb.setChecked(on)
 
-    def getSelected_FileHeadSite(self) -> tuple:
-        checkedFiles = []
-        checkedHeads = []
-        checkedSites = []
+    def waferChipDict(self) -> dict:
+        """The live wafer chips, keyed by their wafer-list item."""
+        return dict(self.wafer_cb_dict)
 
-        if self.exportUI.All.isChecked():
-            checkedSites.append(-1)
-
-        for fid, cb_f in self.file_cb_dict.items():
-            if cb_f.isChecked():
-                checkedFiles.append(fid)
-        for head_num, cb_h in self.head_cb_dict.items():
-            if cb_h.isChecked():
-                checkedHeads.append(head_num)
-        for site_num, cb_s in self.site_cb_dict.items():
-            if cb_s.isChecked():
-                checkedSites.append(site_num)
-
-        checkedSites.sort()
-        return checkedFiles, checkedHeads, checkedSites
-
-    def getExportWaferTuples(self) -> list:
-        """
-        Wafers to export: the stacked wafer map (fid == -1) plus the wafers of
-        the checked files.
-        """
-        checkedFiles, _, _ = self.getSelected_FileHeadSite()
-        checkedFileSet = set(checkedFiles)
-        waferTuples = [parseTestString(witem, True) for witem in self.AllWaferItems]
-        waferTuples = [wt for wt in waferTuples if wt[1] == -1 or wt[1] in checkedFileSet]
+    def getSelectedWaferTuples(self) -> list:
+        """Wafers to export (issue #102): the parsed tuples of the CHECKED
+        chips — dialog-local per the ruled contract; the stacked entry
+        carries through when present. No chips checked = no wafer sheets
+        (mirrors the empty-chart state, like every other filter)."""
+        waferTuples = [
+            parseTestString(witem, True)
+            for witem, cb in self.wafer_cb_dict.items()
+            if cb.isChecked()
+        ]
         if len(waferTuples) == 1:
             # only default stacked wafer is in list, no actual wafer data exists
             waferTuples = []
@@ -1695,153 +1323,75 @@ class stdfExporter(QtWidgets.QDialog):
 
         return path_out if hasWritableOutputDirectory(path_out) else None
 
-    def changeBtnStyle(self):
-        currentPage = self.exportUI.stackedWidget.currentIndex()
+    def _confirmClicked(self):
+        """The single-page validations (issue #102): path, non-empty
+        content selection, and — only when a chart sheet is selected — at
+        least one test. The old file/head/site-empty check is gone: that
+        state is not expressible anymore (the filters are window-fed), and
+        an empty window view legitimately exports an empty report."""
+        if self.getOutPath() is None:
+            QMessageBox.warning(
+                self,
+                self.tr("Warning"),
+                self.tr("Output directory is invalid, not writable or not existed\n"),
+            )
+            return
 
-        changeToConfirm = False
-        if currentPage == 0:
-            # change to "Confirm" only if file info & GDR/DTR are selected
-            info_dr_set = {ReportSelection.FileInfo, ReportSelection.GDR_DTR}
-            if set(self.getSelectedContents()) | info_dr_set == info_dr_set:
-                changeToConfirm = True
-        elif currentPage == 2:
-            changeToConfirm = True
+        selectedContents = self.getSelectedContents()
+        if len(selectedContents) == 0:
+            QMessageBox.warning(
+                self, self.tr("Warning"), self.tr("Select at least one report content\n")
+            )
+            return
 
-        if changeToConfirm:
-            # in site page, change to Confirm
-            # change the next button to Confirm
-            # fork(falbany): issue #22 — modern accessible green accent
-            style_primary_button(self.exportUI.nextBtn)
-            self.exportUI.nextBtn.setText(self.tr("Confirm"))
+        testCount = len(self.getExportTestTuples())
+        chart_sheets = {
+            ReportSelection.Trend,
+            ReportSelection.Histo,
+            ReportSelection.Stat,
+            ReportSelection.PPQQ,
+            # fork(falbany): the map is built from these tests
+            ReportSelection.TestCorrelation,
+        }
+        if testCount == 0 and len(set(selectedContents) & chart_sheets) > 0:
+            QMessageBox.warning(
+                self,
+                self.tr("Warning"),
+                self.tr(
+                    "At least one test item should be selected when Trend/Histo/Statistic/NormalValidation/Test Correlation is checked\n"
+                ),
+            )
+            return
 
-        else:
-            # restore to Next>
-            # fork(falbany): issue #22 — palette-aware neutral style
-            style_neutral_button(self.exportUI.nextBtn)
-            self.exportUI.nextBtn.setText(self.tr("Next >"))
-
-    def gotoPreviousPage(self):
-        self.exportUI.stackedWidget.setCurrentIndex(self.previousPageIndex)
-        if self.previousPageIndex == 0:
-            self.exportUI.previousBtn.setDisabled(True)
-        if self.previousPageIndex == 1:
-            # make sure the user can return to the 1st page
-            self.previousPageIndex = 0
-        # ensure the next button shows "Next >"
-        self.changeBtnStyle()
-
-    def gotoNextPage(self):
-        currentPage = self.exportUI.stackedWidget.currentIndex()
-        if currentPage == 0:
-            # content page
-            if self.getOutPath() is None:
-                QMessageBox.warning(
-                    self,
-                    self.tr("Warning"),
-                    self.tr("Output directory is invalid, not writable or not existed\n"),
-                )
-                return
-
-            selectedContents = self.getSelectedContents()
-            if (
-                len(
-                    set(selectedContents)
-                    & {
-                        ReportSelection.Trend,
-                        ReportSelection.Histo,
-                        ReportSelection.DUT,
-                        ReportSelection.Stat,
-                        ReportSelection.PPQQ,
-                        # fork(falbany): Test Correlation
-                        # selects its tests on the test page
-                        ReportSelection.TestCorrelation,
-                    }
-                )
-                > 0
-            ):  # fork(falbany): hook #6
-                # go to test page
-                self.previousPageIndex = 0
-                self.exportUI.previousBtn.setEnabled(True)
-                self.exportUI.stackedWidget.setCurrentIndex(1)
-
-            elif (
-                len(
-                    set(selectedContents)
-                    & {
-                        ReportSelection.Bin,
-                        ReportSelection.Wafer,
-                        ReportSelection.WaferHeatMap,
-                        ReportSelection.Correlation,
-                    }
-                )
-                > 0
-            ):
-                # go to site page
-                self.previousPageIndex = 0
-                self.exportUI.previousBtn.setEnabled(True)
-                self.exportUI.stackedWidget.setCurrentIndex(2)
-                self.changeBtnStyle()
-
-            elif len(selectedContents) == 0:
-                QMessageBox.warning(
-                    self, self.tr("Warning"), self.tr("Select at least one report content\n")
-                )
-                return
-
-            else:
-                # only file info & GDR/DTR are selected
-                self.start()
-
-        elif currentPage == 1:
-            # test page
-            testCount = len(self.getExportTestTuples())
-            if (
-                testCount > 0
-                or len(
-                    set(self.getSelectedContents())
-                    & {
-                        ReportSelection.Trend,
-                        ReportSelection.Histo,
-                        ReportSelection.Stat,
-                        ReportSelection.PPQQ,
-                        # fork(falbany): the map
-                        # is built from these tests
-                        ReportSelection.TestCorrelation,
-                    }
-                )
-                == 0
-            ):
-                # go to site page
-                self.previousPageIndex = 1
-                self.exportUI.previousBtn.setEnabled(True)
-                self.exportUI.stackedWidget.setCurrentIndex(2)
-                self.changeBtnStyle()
-            else:
-                QMessageBox.warning(
-                    self,
-                    self.tr("Warning"),
-                    self.tr(
-                        "At least one test item should be selected when Trend/Histo/Statistic/NormalValidation/Test Correlation is checked\n"
-                    ),
-                )
-
-        else:
-            # site page
-            fileList, headList, siteList = self.getSelected_FileHeadSite()
-            if 0 in [len(fileList), len(headList), len(siteList)]:
-                QMessageBox.warning(
-                    self, self.tr("Warning"), self.tr("File, Head and Site cannot be empty\n")
-                )
-            else:
-                # start exporting
-                self.start()
+        self.start()
 
     def start(self):
         selectedContents = self.getSelectedContents()
         reportPath = self.getOutPath()
-        selectedFiles, selectedHeads, selectedSites = self.getSelected_FileHeadSite()
+        # issue #102: snapshot the window's live DUT-filter state at Confirm
+        # time. The progress dialog is modal, so this state cannot change
+        # mid-export; the engine consumes the dict instead of reading
+        # settings (which the dialog's duplicate DUT panel used to write).
+        supersede_mode = self.mainUI.getSupersedeMode()
+        dut_flags = {
+            "hide_remeasured": supersede_mode == SupersedeMode.LATEST_ONLY,
+            "keep_all_runs": supersede_mode == SupersedeMode.KEEP_ALL,
+            "match_wafer_xy": self.mainUI.isMatchWaferXY(),
+            "result_filter": {
+                ResultMode.ALL: "all",
+                ResultMode.PASS_ONLY: "pass_only",
+                ResultMode.FAIL_ONLY: "fail_only",
+            }[self.mainUI.getResultMode()],
+            "exclude_aborted": self.mainUI.isExcludeAborted(),
+            "manual_exclusions": True,
+        }
+        # the DUT-level filters are the WINDOW's live state at Confirm time
+        # (the modal progress keeps it stable through export)
+        selectedFiles = self.mainUI.getCheckedFiles()
+        selectedHeads = self.mainUI.getCheckedHeads()
+        selectedSites = self.mainUI.getCheckedSites()
         testTuples = self.getExportTestTuples()
-        waferTuples = self.getExportWaferTuples()
+        waferTuples = self.getSelectedWaferTuples()
 
         # determine the max value of progress bar
         totalLoopCnt = 0
@@ -1890,7 +1440,7 @@ class stdfExporter(QtWidgets.QDialog):
                 totalLoopCnt += sum(1 for w in waferTuples if w[0] != -1)
             else:
                 totalLoopCnt += len(waferTuples)
-            if getSetting().gen.hide_remeasured:
+            if dut_flags["hide_remeasured"]:
                 # 2026-11-13 wafer merge: one extra (Merged) sheet per
                 # real wafer ID spanning 2+ tuples (one progress tick each)
                 from deps.exporter.wafer_merge import (
@@ -1919,23 +1469,6 @@ class stdfExporter(QtWidgets.QDialog):
         else:
             gen_class = reportGenerator
         self.pd = progressDisplayer(parent=self)
-        # issue #102: snapshot the window's live DUT-filter state at Confirm
-        # time. The progress dialog is modal, so this state cannot change
-        # mid-export; the engine consumes the dict instead of reading
-        # settings (which the dialog's duplicate DUT panel used to write).
-        supersede_mode = self.mainUI.getSupersedeMode()
-        dut_flags = {
-            "hide_remeasured": supersede_mode == SupersedeMode.LATEST_ONLY,
-            "keep_all_runs": supersede_mode == SupersedeMode.KEEP_ALL,
-            "match_wafer_xy": self.mainUI.isMatchWaferXY(),
-            "result_filter": {
-                ResultMode.ALL: "all",
-                ResultMode.PASS_ONLY: "pass_only",
-                ResultMode.FAIL_ONLY: "fail_only",
-            }[self.mainUI.getResultMode()],
-            "exclude_aborted": self.mainUI.isExcludeAborted(),
-            "manual_exclusions": True,
-        }
         rinfo = (
             selectedContents,
             testTuples,

@@ -7,7 +7,7 @@ the re-measure feature adds `hide_remeasured` / `split_temperature` and
 the pure `apply_dut_exclusion` numpy mask used by
 DataInterface.getTestStatistics. The dialog hooks stay widget-free: the
 layout test reads the generated UI file's grid calls, and the routing
-tests drive `stdfExporter.gotoNextPage` through a stub surface.
+tests drive `stdfExporter._confirmClicked` through a stub surface.
 """
 
 import ast
@@ -153,25 +153,21 @@ def test_classic_stat_tick_count_guarded_in_modern_mode():
 
 
 class TestStatRouting:
-    """2026-11-23 takeover: Stat_cb serves both modes — a Stat-only
-    selection enters the test-page flow (the classic stat table and the
-    Modern matrix both need test items)."""
+    """2026-11-23 takeover, issue #102 form: Stat_cb serves both modes —
+    a Stat-only selection still demands test items at Confirm."""
 
-    def test_stat_only_routes_through_test_page(self):
-        dialog = _DialogStub([ReportSelection.Stat])
-        stdfExporter.gotoNextPage(dialog)
-        assert dialog.exportUI.stackedWidget.currentIndex() == 1
-        assert dialog.started is False
+    def test_stat_with_a_test_starts(self):
+        dialog = _DialogStub([ReportSelection.Stat], tests=[(10, 0, "0_TXCC")])
+        stdfExporter._confirmClicked(dialog)
+        assert dialog.started is True
 
     def test_stat_requires_a_test_selection(self, monkeypatch):
         dialog = _DialogStub([ReportSelection.Stat])
-        dialog.exportUI.stackedWidget.setCurrentIndex(1)
         monkeypatch.setattr(
             QMessageBox, "warning", lambda *args, **kwargs: dialog.warnings.append(args)
         )
-        stdfExporter.gotoNextPage(dialog)
+        stdfExporter._confirmClicked(dialog)
         assert dialog.warnings
-        assert dialog.exportUI.stackedWidget.currentIndex() == 1
         assert dialog.started is False
 
 
@@ -400,14 +396,10 @@ class _FakeButton:
 
 
 class _DialogStub:
-    """The gotoNextPage surface, without constructing a real QDialog."""
+    """The _confirmClicked surface (issue #102: no wizard pages), without
+    constructing a real QDialog."""
 
     def __init__(self, contents, tests=()):
-        self.exportUI = SimpleNamespace(
-            stackedWidget=_FakeStackedWidget(),
-            previousBtn=_FakeButton(),
-        )
-        self.previousPageIndex = 0
         self._contents = list(contents)
         self._tests = list(tests)
         self.started = False
@@ -422,9 +414,6 @@ class _DialogStub:
     def getExportTestTuples(self):
         return list(self._tests)
 
-    def changeBtnStyle(self):
-        pass
-
     def start(self):
         self.started = True
 
@@ -433,32 +422,21 @@ class _DialogStub:
 
 
 class TestCorrelationExportRouting:
-    """2026-11-19: a correlation-only selection must enter the normal
-    test/site page flow — never fall through to the immediate `start()`
-    branch reserved for FileInfo/GDR_DTR-only exports."""
-
-    def test_correlation_only_routes_through_test_page(self):
-        dialog = _DialogStub([ReportSelection.TestCorrelation])
-        stdfExporter.gotoNextPage(dialog)
-        assert dialog.exportUI.stackedWidget.currentIndex() == 1
-        assert dialog.started is False
+    """2026-11-19 rule, issue #102 form: a correlation-only selection still
+    demands test items at Confirm — it never silently starts."""
 
     def test_correlation_requires_a_test_selection(self, monkeypatch):
         dialog = _DialogStub([ReportSelection.TestCorrelation])
-        dialog.exportUI.stackedWidget.setCurrentIndex(1)
         monkeypatch.setattr(
             QMessageBox, "warning", lambda *args, **kwargs: dialog.warnings.append(args)
         )
-        stdfExporter.gotoNextPage(dialog)
+        stdfExporter._confirmClicked(dialog)
         assert dialog.warnings
-        assert dialog.exportUI.stackedWidget.currentIndex() == 1
         assert dialog.started is False
 
-    def test_correlation_with_a_test_routes_to_site_page(self):
+    def test_correlation_with_a_test_starts(self):
         dialog = _DialogStub(
             [ReportSelection.TestCorrelation], tests=[(10, 0, "0_TXCC/VCCC_ASIC")]
         )
-        dialog.exportUI.stackedWidget.setCurrentIndex(1)
-        stdfExporter.gotoNextPage(dialog)
-        assert dialog.exportUI.stackedWidget.currentIndex() == 2
-        assert dialog.started is False
+        stdfExporter._confirmClicked(dialog)
+        assert dialog.started is True

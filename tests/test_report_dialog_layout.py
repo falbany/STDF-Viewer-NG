@@ -1,31 +1,35 @@
-"""Offscreen Qt tests for issue #202: the Report Generator dialog must stay
-screen-bounded no matter how many STDF files are loaded.
+"""Offscreen tests for #102: the Export dialog is the approved single page —
+current-view strip, inlined test picker, wafer chips, sheet grid, output
+path — with the wizard (stacked pages, Previous/Next) and the duplicated
+File/Head/Site + DUT-selection surface deleted.
 
-The File/Head/Site page previously added one file checkbox per row, so the
-page's minimum height (and thus the dialog's) grew linearly with the file
-count until the Previous/Next buttons were pushed off-screen. The fix:
-- the whole File/Head/Site selection row lives in a page-level QScrollArea
-  that scrolls the grids instead of squeezing them
-- file checkboxes use the same N-per-row grid as the main window's File
-  Selection
-- the dialog is capped to the available screen geometry, and showUI() opens
-  it fitted to its grids inside that cap
+Selection contract (ruled 2026-12-30): DUT-level filters are window-fed
+(see tests/test_export_filters_wysiwyg.py); TESTS and WAFERS are
+dialog-local per export, defaulting to all.
 """
 
 import os
-import re
-from pathlib import Path
 
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5 import QtGui, QtWidgets
+from PyQt5 import QtWidgets
 
-from deps.ui.forms.stdfViewer_exportUI import Ui_exportUI
+from deps.dut_supersede import ResultMode, SupersedeMode
+from deps.exporter.selection import ReportSelection
 from deps.ui.dialogs.uic_stdExporter import stdfExporter
 
-MAIN_SCRIPT = Path(__file__).resolve().parent.parent / "STDF-Viewer.py"
+# completeWaferList-style items (parseTestString's wafer grammar):
+# stacked entry + W08 on fids 0 and 2 (spans the checked set) + W09 on
+# the unchecked fid 1
+TEST_ITEMS = ["10000\t0\tVCCC_ASIC", "10002\t0\tFunc/scanchain", "10005\t0\tIO_PIN"]
+WAVER_ITEMS = [
+    "-\tSTACK",
+    "File0-#0\tW08",
+    "File1-#0\tW09",
+    "File2-#1\tW08",
+]
 
 
 @pytest.fixture(scope="module")
@@ -40,321 +44,224 @@ def qapp():
 def exporter(qapp):
     parent = QtWidgets.QWidget()
     parent.data_interface = None
+    # the window getters the strip reads (DUT-level, live)
+    parent.getCheckedFiles = lambda: [0, 2]
+    parent.getCheckedSites = lambda: [-1]
+    parent.getCheckedHeads = lambda: [0]
+    parent.getCheckedTemperatures = lambda: ["-40C", "25C"]
+    parent.getSupersedeMode = lambda: SupersedeMode.DEFAULT
+    parent.getResultMode = lambda: ResultMode.ALL
+    parent.isExcludeAborted = lambda: False
+    parent.isMatchWaferXY = lambda: False
     ex = stdfExporter(parent)
+    ex.refreshUI(TEST_ITEMS, WAVER_ITEMS)
     yield ex
     ex.deleteLater()
     parent.deleteLater()
 
 
-def _refresh(ex, num_files, sites=32):
-    ex.refreshUI(
-        completeTestList=[f"test_{i}" for i in range(5)],
-        completeWaferList=[],
-        heads=[0, 1],
-        sites=list(range(sites)),
-        num_files=num_files,
-    )
-
-
-class TestSitePageScrollArea:
-    def test_selection_row_wrapped_in_scroll_area(self, exporter):
+class TestWizardIsGone:
+    def test_removed_widgets_do_not_exist(self, exporter):
         ui = exporter.exportUI
-        assert isinstance(ui.siteScrollArea, QtWidgets.QScrollArea)
-        # not widget-resizable: the scroll area must never resize (and
-        # squeeze) the contents, it scrolls instead
-        assert ui.siteScrollArea.widgetResizable() is False
-        # the three group boxes now live inside the scroll contents
-        for group in (ui.file_selection, ui.head_selection, ui.site_selection):
-            assert group.parent() is ui.siteScrollContents
-        # and the scroll area replaces the raw layout in the page
-        assert ui.verticalLayout_3.indexOf(ui.siteScrollArea) >= 0
+        for name in (
+            "stackedWidget",
+            "testPage",
+            "sitePage",
+            "nextBtn",
+            "previousBtn",
+            "siteScrollArea",
+            "siteScrollContents",
+            "file_selection",
+            "head_selection",
+            "site_selection",
+            "gridLayout_file",
+            "gridLayout_head",
+            "gridLayout_site",
+            "dut_selection_group",
+            "dut_result_group",
+            "temperature_selection",
+            "SupersedeLatest_rb",
+            "ResultPass_rb",
+            "ExcludeAborted_cb",
+            "ManualExclusions_cb",
+            "MatchWaferXY_cb",
+        ):
+            assert not hasattr(ui, name), f"removed widget survived: {name}"
 
-    def test_dialog_minimum_height_does_not_scale_with_file_count(self, exporter):
-        _refresh(exporter, num_files=25)
-        small = exporter.minimumSizeHint().height()
-        _refresh(exporter, num_files=200)
-        large = exporter.minimumSizeHint().height()
-        # 200 files must not force the dialog to grow with the file count
-        assert large == small
-        assert large < 1000
+    def test_confirm_and_cancel_buttons_exist(self, exporter):
+        assert isinstance(exporter.exportUI.confirmBtn, QtWidgets.QPushButton)
+        assert isinstance(exporter.exportUI.cancelBtn, QtWidgets.QPushButton)
 
-
-class TestFileCheckboxGrid:
-    def test_files_per_row_match_the_main_window_file_selection(self, exporter):
-        # same grid as the main window's File Selection
-        # (MyWindow.refreshFileCheckbox, MyWindow.CHECKBOX_PER_ROW); read
-        # from the source so the two cannot drift apart unnoticed
-        source = MAIN_SCRIPT.read_text(encoding="utf-8")
-        per_row = int(re.search(r"^\s*CHECKBOX_PER_ROW\s*=\s*(\d+)",
-                                source, re.MULTILINE).group(1))
-        assert stdfExporter.FILE_CB_PER_ROW == per_row
-        assert per_row > 1
-        _refresh(exporter, num_files=200)
-        grid = exporter.exportUI.gridLayout_file
-        assert grid.count() == 200
-        for idx in range(200):
-            row, col, _, _ = grid.getItemPosition(idx)
-            assert (row, col) == (idx // per_row, idx % per_row)
-
-    def test_selection_survives_grid_relayout(self, exporter):
-        _refresh(exporter, num_files=17)
-        # files are checked by default, heads/sites are not
-        checkedFiles, checkedHeads, checkedSites = exporter.getSelected_FileHeadSite()
-        assert checkedFiles == list(range(17))
-        assert checkedHeads == []
-        assert checkedSites == []
-        exporter.toggleSite(True)
-        _, _, checkedSites = exporter.getSelected_FileHeadSite()
-        assert checkedSites == [-1] + list(range(32))
-
-
-class TestScreenBoundedDialog:
-    def test_maximum_size_capped_to_available_geometry(self, qapp, exporter):
+    def test_dialog_stays_within_screen_bounds(self, qapp, exporter):
         avail = qapp.primaryScreen().availableGeometry()
-        # height stays inside the screen: the page scrolls vertically
         assert exporter.maximumSize().height() <= avail.height()
-        # but never capped to something unusable
         assert exporter.maximumSize().height() >= 300
         assert exporter.maximumSize().width() >= 400
-        # fork(falbany): issue #22 — the width cap is raised to the File/Head/
-        # Site page's natural width so the content always fits horizontally
-        # (the dialog may extend past a narrow screen), never below the
-        # screen cap
-        assert exporter.maximumSize().width() >= max(avail.width() - 40, 400)
-
-    def test_shown_dialog_keeps_navigation_buttons_visible(self, qapp, exporter):
-        # 200 files: the site page content (~25 rows) cannot fit, it must
-        # scroll inside the page while the buttons stay inside the dialog
-        _refresh(exporter, num_files=200)
-        exporter.exportUI.stackedWidget.setCurrentIndex(2)
-        exporter.resize(exporter.sizeHint().boundedTo(exporter.maximumSize()))
-        exporter.show()
-        qapp.processEvents()
-
-        assert exporter.height() <= exporter.maximumSize().height()
-        for btn in (exporter.exportUI.nextBtn, exporter.exportUI.previousBtn):
-            assert btn.isVisibleTo(exporter)
-            assert btn.geometry().bottom() <= exporter.height()
-
-        contents = exporter.exportUI.siteScrollContents
-        scroll = exporter.exportUI.siteScrollArea
-        assert contents.height() > scroll.viewport().height()
-        assert scroll.verticalScrollBar().isVisible()
 
 
-def _open_dialog(monkeypatch, qapp, exporter, num_files=None, sites=2):
-    """Go through the real showUI() — the dialog's actual entry point — with
-    only its blocking exec_() event loop stubbed out, then land on the
-    File/Head/Site page. num_files=None leaves the current file/head/site
-    checkboxes untouched."""
-    if num_files is not None:
-        _refresh(exporter, num_files=num_files, sites=sites)
-    loops = []
-    monkeypatch.setattr(exporter, "exec_", lambda: loops.append(True))
-    exporter.showUI()
-    # exec_() was reached: nothing raised on the way
-    assert loops == [True]
-    exporter.show()
-    qapp.processEvents()
-    exporter.exportUI.stackedWidget.setCurrentIndex(2)
-    qapp.processEvents()
+class TestWaferChips:
+    def test_refresh_builds_one_chip_per_merged_list_entry(self, exporter):
+        # W08 spans fids 0 and 2 (both checked) -> gets a (Merged) entry;
+        # W09 belongs to fid 1 (unchecked) -> absent entirely
+        chips = exporter.waferChipDict()
+        names = [cb.text() for cb in chips.values()]
+        assert "W08" in names
+        assert "W08 (Merged)" in names
+        assert not any("W09" in n for n in names)
+        # the stacked entry is always kept (waferListWithMerged)
+        assert "STACK" in names
+
+    def test_all_chips_checked_by_default(self, exporter):
+        assert all(cb.isChecked() for cb in exporter.waferChipDict().values())
+
+    def test_none_then_all_buttons_toggle_every_chip(self, exporter):
+        exporter.exportUI.waferNone.click()
+        assert not any(cb.isChecked() for cb in exporter.waferChipDict().values())
+        assert exporter.getSelectedWaferTuples() == []
+        exporter.exportUI.waferAll.click()
+        assert all(cb.isChecked() for cb in exporter.waferChipDict().values())
+
+    def test_get_selected_wafer_tuples_returns_checked_entries(self, exporter):
+        tuples = exporter.getSelectedWaferTuples()
+        # stacked tuple + W08 + merged W08; W09 unchecked
+        names = [name for _idx, _fid, name in tuples]
+        assert "W08" in names
+        assert "W08 (Merged)" in names
+        assert "W09" not in names
+        assert (-1, -1, "STACK") in tuples
 
 
-class TestShowUI:
-    """showUI() sizes the dialog when the Report Generator is opened. The
-    first fix waves resized it there without any test ever running it
-    (exec_() blocks), and shipped an AttributeError to the first live run."""
-
-    def test_opens_before_any_file_is_loaded(self, qapp, monkeypatch, exporter):
-        _open_dialog(monkeypatch, qapp, exporter)
-
-    def test_opens_large_enough_to_show_every_grid_without_scrolling(
-            self, qapp, monkeypatch, exporter):
-        # a file count whose grids fit the screen: the dialog must open big
-        # enough that nothing needs a scrollbar and no label is clipped
-        _open_dialog(monkeypatch, qapp, exporter, num_files=2)
-        scroll = exporter.exportUI.siteScrollArea
-        contents = exporter.exportUI.siteScrollContents
-        assert scroll.viewport().width() >= contents.width()
-        assert scroll.viewport().height() >= contents.height()
-        assert not scroll.horizontalScrollBar().isVisible()
-        assert not scroll.verticalScrollBar().isVisible()
-        grid = exporter.exportUI.gridLayout_file
-        for idx in range(grid.count()):
-            cb = grid.itemAt(idx).widget()
-            assert cb.width() >= cb.sizeHint().width()
-
-    def test_height_capped_page_scrolls_and_buttons_stay_reachable(self, qapp, monkeypatch, exporter):
-        # 200 files cannot fit any screen: the dialog stops at the height
-        # cap, the page scrolls vertically and the buttons stay reachable
-        _open_dialog(monkeypatch, qapp, exporter, num_files=200)
-        # fork(falbany): issue #22 — the width cap is raised to the page's
-        # natural width, so the content always fits horizontally: no
-        # horizontal scrollbar even on the 800x600 offscreen screen
-        assert not exporter.exportUI.siteScrollArea.horizontalScrollBar().isVisible()
-        cap, floor = exporter.maximumSize(), exporter.minimumSize()
-        # Qt still honours the dialog's own layout minimum where that exceeds
-        # the height cap
-        assert exporter.height() == max(cap.height(), floor.height())
-        assert exporter.exportUI.siteScrollArea.verticalScrollBar().isVisible()
-        for btn in (exporter.exportUI.nextBtn, exporter.exportUI.previousBtn):
-            assert btn.isVisibleTo(exporter)
-            assert btn.geometry().bottom() <= exporter.height()
-            assert btn.geometry().right() <= exporter.width()
-        # and the capped page scrolls, it never squeezes the labels
-        grid = exporter.exportUI.gridLayout_file
-        for idx in range(grid.count()):
-            cb = grid.itemAt(idx).widget()
-            assert cb.width() >= cb.sizeHint().width()
-
-    def test_head_and_site_selection_stay_visible_when_the_file_grid_scrolls(
-            self, qapp, monkeypatch, exporter):
-        # the row used to centre its three groups vertically: with a file
-        # grid taller than the page, Head/Site Selection landed below the
-        # visible area and had to be scrolled to
-        _open_dialog(monkeypatch, qapp, exporter, num_files=200)
-        ui = exporter.exportUI
-        groups = (ui.file_selection, ui.head_selection, ui.site_selection)
-        tops = [group.geometry().top() for group in groups]
-        assert max(tops) - min(tops) <= 1
-        viewport_h = ui.siteScrollArea.viewport().height()
-        assert groups[0].geometry().bottom() > viewport_h      # the file grid does scroll
-        for group in groups[1:]:
-            assert group.geometry().bottom() <= viewport_h
-
-    def test_reopens_fitted_to_the_current_file_count(self, qapp, monkeypatch, exporter):
-        # opened again after more files were loaded: the dialog must fit the
-        # new grids (bounded by the screen), not keep its previous size.
-        # A cap above the offscreen screen: its 800px are narrower than the
-        # dialog's content page, which would mask the fit.
-        monkeypatch.setattr(exporter, "applyScreenBounds",
-                            lambda: exporter.setMaximumSize(1200, 560))
-        _open_dialog(monkeypatch, qapp, exporter, num_files=2)
-        small = exporter.width()
-        exporter.hide()
-        exporter.removeSiteCBs()
-        _open_dialog(monkeypatch, qapp, exporter, num_files=40)
-        assert small < exporter.width() <= exporter.maximumSize().width()
-
-    @pytest.mark.parametrize("flow", ["first open",
-                                      "reopened with more files",
-                                      "reopened after a font change"])
-    def test_no_group_box_extends_beyond_the_page(self, qapp, monkeypatch, exporter, flow):
-        # a page that is not on screen keeps stale layout caches at every
-        # nesting level: whatever happened before the open, the page's scroll
-        # contents must end up large enough for the three group boxes laid
-        # out on it (a font change is what MyWindow.changeLanguage does to
-        # every widget while files are loaded)
-        if flow != "first open":
-            _open_dialog(monkeypatch, qapp, exporter, num_files=2)
-            exporter.hide()
-            qapp.processEvents()
-            exporter.removeSiteCBs()
-        if flow == "reopened after a font change":
-            _refresh(exporter, num_files=17)
-            bigger = QtGui.QFont(exporter.exportUI.file_selection.font())
-            bigger.setPointSize(bigger.pointSize() + 6)
-            for widget in exporter.findChildren(QtWidgets.QWidget):
-                widget.setFont(bigger)
-            # the user reopens later: pending layout events are processed
-            qapp.processEvents()
-            _open_dialog(monkeypatch, qapp, exporter)
-        else:
-            _open_dialog(monkeypatch, qapp, exporter, num_files=17)
-
-        ui = exporter.exportUI
-        contents = ui.siteScrollContents
-        assert contents.width() > 600 and contents.height() > 200   # 17 files were loaded
-        for group in (ui.file_selection, ui.head_selection, ui.site_selection):
-            assert group.geometry().right() < contents.width(), flow
-            assert group.geometry().bottom() < contents.height(), flow
+class TestStripOnShow:
+    def test_showui_refreshes_strip_from_window_getters(self, qapp, monkeypatch, exporter):
+        loops = []
+        monkeypatch.setattr(exporter, "exec_", lambda: loops.append(True))
+        exporter.showUI()
+        assert loops == [True]  # exec_ reached: nothing raised on the way
+        chips = [
+            c.text() for c in exporter.strip.findChildren(QtWidgets.QLabel, "stripChip")
+        ]
+        assert chips[:2] == ["2 files", "All sites"]
+        assert "Temps: -40C, 25C" in chips
+        # default modes: no accent chips
+        assert not [
+            c
+            for c in exporter.strip.findChildren(QtWidgets.QLabel, "stripChip")
+            if c.property("class") == "mode"
+        ]
 
 
-class TestLabelsNeverCompressed:
-    """Regression for the squeeze reported after the first fix wave: the
-    group boxes were laid out below their natural size (checkbox labels
-    clipped to zero width) instead of getting a horizontal scrollbar."""
+class TestTestPickerDefaultsToAll:
+    def test_refresh_seeds_export_list_with_every_test(self, exporter):
+        assert exporter.exportTestItems == TEST_ITEMS
+        assert exporter.remainTestItems == []
+        assert len(exporter.getExportTestTuples()) == 3
 
-    def _show_site_page(self, qapp, exporter):
-        # a dialog narrower than the grids (shrunk by the user, or a small
-        # screen): the page must scroll, never squeeze
-        _refresh(exporter, num_files=17)
-        exporter.exportUI.stackedWidget.setCurrentIndex(2)
-        exporter.resize(exporter.sizeHint().boundedTo(exporter.maximumSize()))
-        exporter.show()
-        qapp.processEvents()
+    def test_remove_all_empties_the_export_list(self, exporter):
+        exporter.onRMAll()
+        assert exporter.exportTestItems == []
+        assert exporter.getExportTestTuples() == []
+        exporter.onAddAll()
+        assert len(exporter.getExportTestTuples()) == 3
 
-    def test_narrow_page_scrolls_instead_of_clipping_labels(self, qapp, exporter):
-        self._show_site_page(qapp, exporter)
-        scroll = exporter.exportUI.siteScrollArea
-        contents = exporter.exportUI.siteScrollContents
-        grid = exporter.exportUI.gridLayout_file
-        # every checkbox keeps at least its natural (labelled) width
-        for idx in range(grid.count()):
-            cb = grid.itemAt(idx).widget()
-            assert cb.width() >= cb.sizeHint().width() - 2
-        # any content bigger than the page must surface as a scrollbar
-        if contents.width() > scroll.viewport().width():
-            assert scroll.horizontalScrollBar().isVisible()
-        if contents.height() > scroll.viewport().height():
-            assert scroll.verticalScrollBar().isVisible()
-
-    def test_contents_sized_to_natural_grid_size(self, exporter):
-        _refresh(exporter, num_files=17)
-        contents = exporter.exportUI.siteScrollContents
-        # issue #30: the natural size comes from the vertical stack
-        # (File/Head/Site row + the Temperature Selection group below it)
-        hint = exporter.exportUI.verticalLayout_siteScroll.sizeHint()
-        assert contents.width() == hint.width()
-        assert contents.height() == hint.height()
-        # activate the (hidden) layout so the group boxes get their geometry
-        exporter.exportUI.horizontalLayout_HSselection.activate()
-        # the file group is at its full natural width (8 columns)
-        assert exporter.exportUI.file_selection.width() == \
-            exporter.exportUI.file_selection.sizeHint().width()
-
-    def test_contents_follow_the_grids_when_files_change_after_a_first_show(
-            self, qapp, exporter):
-        # regression: once the dialog had been shown, the row layout kept a
-        # cached size — reloading with more files left the scroll contents at
-        # the old size, and the grids overflowed (were clipped by) the page
-        _refresh(exporter, num_files=2)
-        exporter.show()
-        qapp.processEvents()
-        exporter.hide()
-        exporter.removeSiteCBs()
-        _refresh(exporter, num_files=40)
-
-        ui = exporter.exportUI
-        groups = (ui.file_selection, ui.head_selection, ui.site_selection)
-        contents = ui.siteScrollContents
-        assert contents.height() >= max(group.sizeHint().height() for group in groups)
-        assert contents.width() >= sum(group.sizeHint().width() for group in groups)
+    def test_split_temperature_option_survives_in_the_options_row(self, exporter):
+        cb = exporter.exportUI.SplitTemperature_cb
+        assert cb.parentWidget() is exporter.exportUI.contentPage
+        assert cb.isVisibleTo(exporter)
 
 
-class TestCleanupStillWorks:
-    def test_remove_site_cbs_clears_grids_and_dicts(self, exporter):
-        _refresh(exporter, num_files=50)
-        exporter.removeSiteCBs()
-        assert exporter.exportUI.gridLayout_file.count() == 0
-        assert exporter.exportUI.gridLayout_head.count() == 0
-        # the site grid keeps the default All/checkAll/cancelAll widgets
-        assert exporter.exportUI.gridLayout_site.count() == 3
-        assert exporter.file_cb_dict == {}
-        assert exporter.head_cb_dict == {}
-        assert exporter.site_cb_dict == {}
+class TestStartReadsTheWindow:
+    """Task 5 gate (#102): start() builds rinfo from the WINDOW's live
+    getters — files/heads/sites — plus the dialog-local tests/wafers, and
+    snapshots the DUT flags. An empty window view exports an empty report
+    (no guard): the Review Focus case."""
 
+    @pytest.fixture()
+    def started_rinfo(self, exporter, monkeypatch):
+        captured = {}
+        from deps.ui.dialogs.uic_stdExporter import progressDisplayer
 
-class TestUiSetupDirectly:
-    """The raw Ui_exportUI (e.g. as instantiated by other tests/tools) must
-    expose the same scroll-wrapped structure without stdfExporter."""
+        monkeypatch.setattr(
+            progressDisplayer,
+            "setReportInfo",
+            lambda self, rinfo, generator_class: captured.update(rinfo=rinfo),
+        )
+        # an unstubbed pd.start() spawns the real worker thread + modal
+        # loop and deadlocks on the unstubbed waitFor* handshake
+        monkeypatch.setattr(progressDisplayer, "start", lambda self: None)
+        monkeypatch.setattr(
+            "deps.ui.dialogs.uic_stdExporter.showCompleteMessage", lambda *a, **k: None
+        )
+        ex = exporter
+        ex.getSelectedContents = lambda: [ReportSelection.FileInfo, ReportSelection.GDR_DTR]
+        ex.getOutPath = lambda: "/tmp/report.xlsx"
+        ex.start()
+        return captured["rinfo"]
 
-    @pytest.mark.usefixtures("qapp")
-    def test_ui_setup_uses_scroll_area_for_site_page(self):
-        holder = QtWidgets.QDialog()
-        ui = Ui_exportUI()
-        ui.setupUi(holder)
-        assert isinstance(ui.siteScrollArea, QtWidgets.QScrollArea)
-        assert ui.siteScrollArea.widget() is ui.siteScrollContents
-        assert ui.verticalLayout_3.indexOf(ui.siteScrollArea) >= 0
-        holder.deleteLater()
+    def test_rinfo_files_heads_sites_come_from_the_window(self, started_rinfo):
+        _contents, _tests, files, heads, sites, _path, _wafers, _cnt, _flags = started_rinfo
+        assert files == [0, 2]
+        assert heads == [0]
+        assert sites == [-1]
+
+    def test_rinfo_flags_snapshot_the_window_modes(self, exporter, monkeypatch):
+        ex = exporter
+        # flip the window state: the flags must follow at Confirm time
+        ex.mainUI.getSupersedeMode = lambda: SupersedeMode.LATEST_ONLY
+        ex.mainUI.getResultMode = lambda: ResultMode.FAIL_ONLY
+        ex.mainUI.isExcludeAborted = lambda: True
+        ex.mainUI.isMatchWaferXY = lambda: True
+        captured = {}
+        from deps.ui.dialogs.uic_stdExporter import progressDisplayer
+
+        monkeypatch.setattr(
+            progressDisplayer,
+            "setReportInfo",
+            lambda self, rinfo, generator_class: captured.update(rinfo=rinfo),
+        )
+        monkeypatch.setattr(progressDisplayer, "start", lambda self: None)
+        monkeypatch.setattr(
+            "deps.ui.dialogs.uic_stdExporter.showCompleteMessage", lambda *a, **k: None
+        )
+        ex.getSelectedContents = lambda: [ReportSelection.FileInfo, ReportSelection.GDR_DTR]
+        ex.getOutPath = lambda: "/tmp/report.xlsx"
+        ex.start()
+        _contents, _tests, _f, _h, _s, _path, _w, _cnt, flags = captured["rinfo"]
+        assert flags == {
+            "hide_remeasured": True,
+            "keep_all_runs": False,
+            "match_wafer_xy": True,
+            "result_filter": "fail_only",
+            "exclude_aborted": True,
+            "manual_exclusions": True,
+        }
+        ex.deleteLater()
+
+    def test_empty_window_view_exports_without_a_guard(self, exporter, monkeypatch):
+        ex = exporter
+        ex.mainUI.getCheckedFiles = lambda: []
+        ex.mainUI.getCheckedHeads = lambda: []
+        ex.mainUI.getCheckedSites = lambda: []
+        warnings = []
+        monkeypatch.setattr(
+            "deps.ui.dialogs.uic_stdExporter.QMessageBox.warning",
+            lambda *args, **kwargs: warnings.append(args),
+        )
+        captured = {}
+        from deps.ui.dialogs.uic_stdExporter import progressDisplayer
+
+        monkeypatch.setattr(
+            progressDisplayer,
+            "setReportInfo",
+            lambda self, rinfo, generator_class: captured.update(rinfo=rinfo),
+        )
+        monkeypatch.setattr(progressDisplayer, "start", lambda self: None)
+        monkeypatch.setattr(
+            "deps.ui.dialogs.uic_stdExporter.showCompleteMessage", lambda *a, **k: None
+        )
+        ex.getSelectedContents = lambda: [ReportSelection.FileInfo, ReportSelection.GDR_DTR]
+        ex.getOutPath = lambda: "/tmp/report.xlsx"
+        ex.start()
+        assert warnings == []  # no guard: the empty view exports
+        _contents, _tests, files, heads, sites, _path, _w, _cnt, _flags = captured["rinfo"]
+        assert (files, heads, sites) == ([], [], [])
+        ex.deleteLater()

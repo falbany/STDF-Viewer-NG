@@ -721,6 +721,9 @@ class TestMergeDialogDarkCleanup:
 
 
 class TestExporterButtonsDarkCleanup:
+    """issue #102: the wizard's Previous/Next are gone — the single page
+    keeps the #22 contract with a primary Confirm and a neutral Cancel."""
+
     def _exporter(self, qapp):
         from deps.ui.dialogs.uic_stdExporter import stdfExporter
 
@@ -728,33 +731,25 @@ class TestExporterButtonsDarkCleanup:
         parent.data_interface = None
         return parent, stdfExporter(parent)
 
-    def test_navigation_buttons_use_palette_roles(self, qapp):
+    def test_confirm_uses_the_green_accent(self, qapp):
         parent, exporter = self._exporter(qapp)
         try:
-            for btn in (exporter.exportUI.previousBtn, exporter.exportUI.nextBtn):
-                qss = btn.styleSheet()
-                assert "rgb(120, 120, 120)" not in qss
-                assert "palette(button)" in qss
-                assert "palette(button-text)" in qss
-                assert "palette(midlight)" in qss  # hover
-                assert "border-radius: 6px" in qss
+            qss = exporter.exportUI.confirmBtn.styleSheet()
+            assert "#1F883D" in qss
+            assert "border-radius: 6px" in qss
         finally:
             exporter.deleteLater()
             parent.deleteLater()
 
-    def test_next_button_returns_to_palette_aware_style(self, qapp):
-        from deps.exporter.selection import ReportSelection
-
+    def test_cancel_uses_palette_roles(self, qapp):
         parent, exporter = self._exporter(qapp)
         try:
-            exporter.getSelectedContents = lambda: [ReportSelection.Trend]
-            exporter.exportUI.stackedWidget.setCurrentIndex(0)
-            exporter.changeBtnStyle()
-            assert "palette(button)" in exporter.exportUI.nextBtn.styleSheet()
-            # the green Confirm action is an intentional accent and stays
-            exporter.getSelectedContents = lambda: [ReportSelection.FileInfo]
-            exporter.changeBtnStyle()
-            assert "#1F883D" in exporter.exportUI.nextBtn.styleSheet()
+            qss = exporter.exportUI.cancelBtn.styleSheet()
+            assert "rgb(120, 120, 120)" not in qss
+            assert "palette(button)" in qss
+            assert "palette(button-text)" in qss
+            assert "palette(midlight)" in qss  # hover
+            assert "border-radius: 6px" in qss
         finally:
             exporter.deleteLater()
             parent.deleteLater()

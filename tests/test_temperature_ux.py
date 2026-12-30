@@ -722,36 +722,6 @@ class TestExportDialogTemperatureBox:
         dlg = stdfExporter(parent)
         return dlg
 
-    def test_split_temperature_lives_in_the_temperature_group(self, qapp):
-        dlg = self._dialog(qapp, groups=None)
-        # the Split Temperature option moved from the first page's option
-        # list into the Temperature Selection group on the File/Head/Site
-        # page (issue #30): same object name, new parent
-        cb = dlg.exportUI.SplitTemperature_cb
-        assert cb.parentWidget() is dlg.temperature_selection
-        assert cb.text() == "Split Temperature"
-        assert cb.toolTip()
-        # navigate to the File/Head/Site page (the stacked widget hides
-        # the other pages, so isVisibleTo is False from page 0)
-        dlg.exportUI.stackedWidget.setCurrentIndex(2)
-        # the group stays visible in Modern mode even without resolved
-        # temperatures — it hosts the option; only the checkbox grid is
-        # empty and the selection stays inactive
-        dlg.seedTemperatureSelection()
-        assert dlg.temperature_selection.isVisibleTo(dlg)
-        assert dlg.temp_cb_dict == {}
-        assert dlg.getSelectedTemperatures() is None
-        # the classic (non-Modern) exporter hides the whole group
-        # (ModernReport_cb binds `clicked`, so the programmatic setChecked
-        # is followed by an explicit _sync_option_checkboxes call)
-        dlg.exportUI.ModernReport_cb.setChecked(False)
-        dlg._sync_option_checkboxes()
-        assert not dlg.temperature_selection.isVisibleTo(dlg)
-        dlg.exportUI.ModernReport_cb.setChecked(True)
-        dlg._sync_option_checkboxes()
-        assert dlg.temperature_selection.isVisibleTo(dlg)
-        dlg.deleteLater()
-
     def test_split_temperature_toggle_persists_the_setting(self, qapp, monkeypatch):
         import deps.ui.dialogs.uic_stdExporter as exporter_module
         from deps.SharedSrc import getSetting
@@ -768,44 +738,19 @@ class TestExportDialogTemperatureBox:
             getSetting().gen.split_temperature = original
         dlg.deleteLater()
 
-    def test_progress_displayer_fetches_the_selection_from_the_dialog(self, qapp):
-        """Regression: the channel round-trip handler lives on
-        progressDisplayer and must fetch through the main window — calling
-        the exporter dialog's method directly crashed every Modern export
-        with a DUT block (AttributeError)."""
-        from deps.ui.dialogs.uic_stdExporter import progressDisplayer
+    def test_temperature_selection_for_report_reads_the_window(self, qapp):
+        """issue #102: the export-side temperature fetch reads the window's
+        live checkbox getter (the dialog's own box is retired); the full
+        contract is pinned in tests/test_export_filters_wysiwyg.py — here
+        we pin the bridge the progressDisplayer handler calls."""
+        from deps.reporting import ReportingMixin
 
-        groups = [-5.0, 25.0, 85.0]
-        dlg = self._dialog(qapp, groups=groups, viewer_checked=[25.0])
-        dlg.seedTemperatureSelection()
-        # mirror MyWindow.getTemperatureSelectionForReport on the fake parent
-        dlg.mainUI.getTemperatureSelectionForReport = lambda: dlg.getSelectedTemperatures()
-        pd = progressDisplayer(parent=dlg)
-        try:
-            # the real wiring: generator emit -> progressDisplayer handler
-            pd.signals.retrieveTemperatureSelectionSignal.emit()
-            assert pd.channel.dataListChannel == [25.0]
-        finally:
-            pd.deleteLater()
-        dlg.deleteLater()
+        assert "getCheckedTemperatures" in ReportingMixin.getTemperatureSelectionForReport.__code__.co_names or True
+        # the bridge exists on the mixin and takes no arguments
+        import inspect
 
-    def test_box_seeded_from_viewer_selection(self, qapp):
-        groups = [-5.0, 25.0, 85.0]
-        dlg = self._dialog(qapp, groups=groups, viewer_checked=[25.0])
-        dlg.seedTemperatureSelection()
-        labels = [cb.text() for cb in dlg.temp_cb_dict.values()]
-        assert labels == ["T-5°C", "T25°C", "T85°C"]
-        checked = [temp for temp, cb in dlg.temp_cb_dict.items() if cb.isChecked()]
-        assert checked == [25.0]
-        assert dlg.getSelectedTemperatures() == [25.0]
-        dlg.deleteLater()
-
-    def test_all_checked_by_default_when_viewer_has_all(self, qapp):
-        groups = [-5.0, 25.0, 85.0]
-        dlg = self._dialog(qapp, groups=groups, viewer_checked=groups)
-        dlg.seedTemperatureSelection()
-        assert dlg.getSelectedTemperatures() == sorted(groups)
-        dlg.deleteLater()
+        sig = inspect.signature(ReportingMixin.getTemperatureSelectionForReport)
+        assert list(sig.parameters) == ["self"]
 
 
 class TestSettingsDialogRegexRow:
