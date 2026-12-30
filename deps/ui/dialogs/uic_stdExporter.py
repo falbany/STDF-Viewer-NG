@@ -45,6 +45,8 @@ from deps.exporter.selection import ReportSelection, dataChannel
 from deps.SharedSrc import (
     FAIL_DUT_COLOR,
     LOG_NAME,
+    MERGED_LABEL_SUFFIX,
+    MERGED_WAFER_INDEX,
     OVRD_DUT_COLOR,
     REC,
     UNKN_DUT_COLOR,
@@ -122,19 +124,6 @@ class sv:
         sv.dutCol = 0
 
         sv.waferRow = 0
-
-
-def list_operation(main, method, other):
-    main = [] if main is None else main
-    other = [] if other is None else other
-
-    if method == "+":
-        tmp = set(main) | set(other)
-        return sorted(tmp, key=lambda item: int(item.split("\t")[0]))
-
-    elif method == "-":
-        tmp = set(main) - set(other)
-        return sorted(tmp, key=lambda item: int(item.split("\t")[0]))
 
 
 def ceil(n):
@@ -1259,50 +1248,73 @@ class stdfExporter(QtWidgets.QDialog):
         """(Re)build the wafer chips from the window's CURRENT file
         selection (issue #102 review fix): the wafers of the checked files,
         plus one (Merged) entry per WAFER_ID spanning 2+ of them (issue #20
-        rules; the same set the window's Wafer tab shows). All checked."""
+        rules; the same set the window's Wafer tab shows). All checked.
+        The self-wrapping list bounds the dialog's width — many wafers
+        never grow the window sideways."""
         checked_files = set(self.mainUI.getCheckedFiles())
         self.AllWaferItems = tuple(
             waferListWithMerged(getattr(self, "_completeWaferList", []), checked_files)
         )
-        for cb in self.wafer_cb_dict.values():
-            self.exportUI.gridLayout_wafer.removeWidget(cb)
-            cb.deleteLater()
+        self.exportUI.waferList.clear()
         self.wafer_cb_dict = {}
-        for index, witem in enumerate(self.AllWaferItems):
+        for witem in self.AllWaferItems:
             _idx, _fid, name = parseTestString(witem, True)
-            chip = QtWidgets.QCheckBox(self.exportUI.wafersGroupBox)
-            chip.setText(name)
-            chip.setChecked(True)
-            chip.setProperty("waferChip", True)
-            row = index // self.WAFER_CB_PER_ROW
-            col = index % self.WAFER_CB_PER_ROW
-            self.exportUI.gridLayout_wafer.addWidget(chip, row, col)
-            self.wafer_cb_dict[witem] = chip
+            item = QtWidgets.QListWidgetItem(f"✓ {name}", self.exportUI.waferList)
+            item.setData(QtCore.Qt.ItemDataRole.UserRole, witem)
+            item.setFlags(item.flags() | QtCore.Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(QtCore.Qt.CheckState.Checked)
+            self.wafer_cb_dict[witem] = item
         self._sync_option_checkboxes()
 
     def toggleWafers(self, on: bool):
         """All/None quick toggles for the wafer chips (issue #102)."""
-        for cb in self.wafer_cb_dict.values():
-            cb.setChecked(on)
+        state = (
+            QtCore.Qt.CheckState.Checked if on else QtCore.Qt.CheckState.Unchecked
+        )
+        for item in self.wafer_cb_dict.values():
+            item.setCheckState(state)
 
     def waferChipDict(self) -> dict:
-        """The live wafer chips, keyed by their wafer-list item."""
+        """The live wafer chips (QListWidgetItems), keyed by their
+        wafer-list item."""
         return dict(self.wafer_cb_dict)
 
     def getSelectedWaferTuples(self) -> list:
         """Wafers to export (issue #102): the parsed tuples of the CHECKED
-        chips — dialog-local per the ruled contract; the stacked entry
-        carries through when present. No chips checked = no wafer sheets
-        (mirrors the empty-chart state, like every other filter)."""
-        waferTuples = [
-            parseTestString(witem, True)
-            for witem, cb in self.wafer_cb_dict.items()
-            if cb.isChecked()
-        ]
+        chips — dialog-local per the ruled contract. A checked (Merged)
+        chip maps to its underlying per-file REAL tuples (live-use fix:
+        the -2 fid never matches a fetch — that was the empty sheet the
+        user saw); the generator re-synthesizes the merged sheet from the
+        real tuples."""
+        waferTuples: list = []
+        for witem, item in self.wafer_cb_dict.items():
+            if item.checkState() != QtCore.Qt.CheckState.Checked:
+                continue
+            idx, fid, name = parseTestString(witem, True)
+            if idx == MERGED_WAFER_INDEX:
+                base = name[: -len(MERGED_LABEL_SUFFIX)]
+                for other in self.AllWaferItems:
+                    o_idx, o_fid, o_name = parseTestString(other, True)
+                    if o_idx >= 0 and o_name == base:
+                        waferTuples.append((o_idx, o_fid, o_name))
+            else:
+                waferTuples.append((idx, fid, name))
+        # order-preserving dedupe (a merged chip + its real chips overlap)
+        waferTuples = list(dict.fromkeys(waferTuples))
         if len(waferTuples) == 1:
             # only default stacked wafer is in list, no actual wafer data exists
             waferTuples = []
         return waferTuples
+
+    def mergedWaferRequested(self) -> bool:
+        """Whether a (Merged) chip is checked — the generator synthesizes
+        the merged map even outside Latest Only mode (live-use fix: the
+        chip is first-class now)."""
+        return any(
+            item.checkState() == QtCore.Qt.CheckState.Checked
+            and parseTestString(witem, True)[0] == MERGED_WAFER_INDEX
+            for witem, item in self.wafer_cb_dict.items()
+        )
 
     def getSelectedContents(self):
         selectedContents = []
@@ -1391,6 +1403,8 @@ class stdfExporter(QtWidgets.QDialog):
     def start(self):
         selectedContents = self.getSelectedContents()
         reportPath = self.getOutPath()
+        waferTuples = self.getSelectedWaferTuples()
+        merged_requested = self.mergedWaferRequested()
         # issue #102: snapshot the window's live DUT-filter state at Confirm
         # time. The progress dialog is modal, so this state cannot change
         # mid-export; the engine consumes the dict instead of reading
@@ -1407,6 +1421,7 @@ class stdfExporter(QtWidgets.QDialog):
             }[self.mainUI.getResultMode()],
             "exclude_aborted": self.mainUI.isExcludeAborted(),
             "manual_exclusions": True,
+            "merged_wafers_requested": merged_requested,
         }
         # the DUT-level filters are the WINDOW's live state at Confirm time
         # (the modal progress keeps it stable through export)
@@ -1414,7 +1429,6 @@ class stdfExporter(QtWidgets.QDialog):
         selectedHeads = self.mainUI.getCheckedHeads()
         selectedSites = self.mainUI.getCheckedSites()
         testTuples = self.getExportTestTuples()
-        waferTuples = self.getSelectedWaferTuples()
 
         # determine the max value of progress bar
         totalLoopCnt = 0
@@ -1463,9 +1477,11 @@ class stdfExporter(QtWidgets.QDialog):
                 totalLoopCnt += sum(1 for w in waferTuples if w[0] != -1)
             else:
                 totalLoopCnt += len(waferTuples)
-            if dut_flags["hide_remeasured"]:
+            if dut_flags["hide_remeasured"] or dut_flags.get("merged_wafers_requested"):
                 # 2026-11-13 wafer merge: one extra (Merged) sheet per
-                # real wafer ID spanning 2+ tuples (one progress tick each)
+                # real wafer ID spanning 2+ tuples (one progress tick each);
+                # issue #102 live-use: a checked (Merged) chip requests the
+                # merged sheet in any mode
                 from deps.exporter.wafer_merge import (
                     merged_wafer_groups,
                 )  # lazy, like the generator import below

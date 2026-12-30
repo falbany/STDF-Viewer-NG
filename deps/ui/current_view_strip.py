@@ -42,7 +42,7 @@ Contract (design doc, "Reusable widget: the current-view strip"):
   the dict from any object exposing the Filters-panel getters).
 """
 
-from PyQt5 import QtWidgets
+from PyQt5 import QtCore, QtWidgets
 
 from deps.dut_supersede import ResultMode, SupersedeMode
 
@@ -146,6 +146,9 @@ class CurrentViewStrip(QtWidgets.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("currentViewStrip")
+        # a plain-QWidget subclass ignores QSS background/border unless it
+        # paints the styled background itself (the card was invisible)
+        self.setAttribute(QtCore.Qt.WA_StyledBackground, True)
         self.setStyleSheet(STRIP_QSS)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(10, 7, 10, 7)

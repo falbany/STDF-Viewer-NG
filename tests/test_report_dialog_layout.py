@@ -92,6 +92,29 @@ class TestWizardIsGone:
         assert isinstance(exporter.exportUI.confirmBtn, QtWidgets.QPushButton)
         assert isinstance(exporter.exportUI.cancelBtn, QtWidgets.QPushButton)
 
+    def test_footer_inline_options_with_enlarged_actions(self, exporter):
+        """Live-use pass: options inline with the actions, Confirm RIGHT of
+        Cancel, both enlarged."""
+        ui = exporter.exportUI
+        # footer band hosts options + actions together
+        for w in (
+            ui.ModernReport_cb,
+            ui.SplitTemperature_cb,
+            ui.cancelBtn,
+            ui.confirmBtn,
+        ):
+            assert w.parentWidget() is ui.footerWidget
+        # Confirm sits to the RIGHT of Cancel (layout order — geometry
+        # is not laid out on an unshown dialog)
+        lo = ui.footerLayout
+        assert lo.indexOf(ui.cancelBtn) < lo.indexOf(ui.confirmBtn)
+        # enlarged
+        assert ui.confirmBtn.minimumSize().width() >= 150
+        assert ui.confirmBtn.minimumSize().height() >= 34
+        assert ui.cancelBtn.minimumSize().width() >= 120
+        # both pinned below the scroll, not inside it
+        assert ui.footerWidget.parent() is not ui.contentScroll
+
     def test_dialog_stays_within_screen_bounds(self, qapp, exporter):
         avail = qapp.primaryScreen().availableGeometry()
         assert exporter.maximumSize().height() <= avail.height()
@@ -99,12 +122,21 @@ class TestWizardIsGone:
         assert exporter.maximumSize().width() >= 400
 
 
+def _chip_names(ex):
+    return [item.text().removeprefix("✓ ") for item in ex.waferChipDict().values()]
+
+
+def _checked(item) -> bool:
+    from PyQt5.QtCore import Qt
+
+    return item.checkState() == Qt.CheckState.Checked
+
+
 class TestWaferChips:
     def test_refresh_builds_one_chip_per_merged_list_entry(self, exporter):
         # W08 spans fids 0 and 2 (both checked) -> gets a (Merged) entry;
         # W09 belongs to fid 1 (unchecked) -> absent entirely
-        chips = exporter.waferChipDict()
-        names = [cb.text() for cb in chips.values()]
+        names = _chip_names(exporter)
         assert "W08" in names
         assert "W08 (Merged)" in names
         assert not any("W09" in n for n in names)
@@ -112,23 +144,31 @@ class TestWaferChips:
         assert "STACK" in names
 
     def test_all_chips_checked_by_default(self, exporter):
-        assert all(cb.isChecked() for cb in exporter.waferChipDict().values())
+        assert all(_checked(i) for i in exporter.waferChipDict().values())
 
     def test_none_then_all_buttons_toggle_every_chip(self, exporter):
         exporter.exportUI.waferNone.click()
-        assert not any(cb.isChecked() for cb in exporter.waferChipDict().values())
+        assert not any(_checked(i) for i in exporter.waferChipDict().values())
         assert exporter.getSelectedWaferTuples() == []
         exporter.exportUI.waferAll.click()
-        assert all(cb.isChecked() for cb in exporter.waferChipDict().values())
+        assert all(_checked(i) for i in exporter.waferChipDict().values())
 
-    def test_get_selected_wafer_tuples_returns_checked_entries(self, exporter):
+    def test_get_selected_wafer_tuples_maps_merged_to_real_tuples(self, exporter):
+        """A checked (Merged) chip exports the underlying per-file tuples —
+        the raw (-2, -2) tuple never matches a fetch (live-use fix: that
+        was the empty worksheet)."""
         tuples = exporter.getSelectedWaferTuples()
-        # stacked tuple + W08 + merged W08; W09 unchecked
         names = [name for _idx, _fid, name in tuples]
-        assert "W08" in names
-        assert "W08 (Merged)" in names
+        assert names.count("W08") == 2  # both real files of the merged ID
+        assert "W08 (Merged)" not in names  # the sentinel tuple is not exported
         assert "W09" not in names
         assert (-1, -1, "STACK") in tuples
+        assert exporter.mergedWaferRequested() is True
+
+    def test_split_temperature_checkbox_lives_in_the_footer(self, exporter):
+        cb = exporter.exportUI.SplitTemperature_cb
+        assert cb.parentWidget() is exporter.exportUI.footerWidget
+        assert cb.isVisibleTo(exporter)
 
 
 class TestStripOnShow:
@@ -200,7 +240,7 @@ class TestTestPickerDefaultsToAll:
         loops = []
         monkeypatch.setattr(ex, "exec_", lambda: loops.append(True))
         ex.showUI()
-        names = [cb.text() for cb in ex.waferChipDict().values()]
+        names = _chip_names(ex)
         assert "W09" not in names
         # W08 no longer spans 2+ checked files: no (Merged) entry
         assert "W08 (Merged)" not in names
@@ -208,7 +248,7 @@ class TestTestPickerDefaultsToAll:
 
     def test_split_temperature_option_survives_in_the_options_row(self, exporter):
         cb = exporter.exportUI.SplitTemperature_cb
-        assert cb.parentWidget() is exporter.exportUI.contentPage
+        assert cb.parentWidget() is exporter.exportUI.footerWidget
         assert cb.isVisibleTo(exporter)
 
 
@@ -276,6 +316,8 @@ class TestStartReadsTheWindow:
             "result_filter": "fail_only",
             "exclude_aborted": True,
             "manual_exclusions": True,
+            # the fixture's default has every chip checked — incl. a (Merged)
+            "merged_wafers_requested": True,
         }
         ex.deleteLater()
 

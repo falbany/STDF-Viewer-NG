@@ -122,8 +122,10 @@ class Ui_exportUI:
         self.verticalLayout_tests.addLayout(self.horizontalLayout_box)
         self.verticalLayout_2.addWidget(self.testsGroupBox)
 
-        # ---- wafer chips (dialog-local; the grid is populated by
-        # stdfExporter.refreshUI from waferListWithMerged, issue #102)
+        # ---- wafer chips (dialog-local; the self-wrapping LIST is
+        # populated by stdfExporter.refreshUI/_rebuildWaferChips from
+        # waferListWithMerged, issue #102 — bounded width, never grows
+        # the dialog sideways)
         self.wafersGroupBox = QtWidgets.QGroupBox(self.contentPage)
         self.wafersGroupBox.setObjectName("wafersGroupBox")
         self.wafersGroupBox.setTitle("Wafers")
@@ -131,15 +133,16 @@ class Ui_exportUI:
         self.horizontalLayout_wafer.setContentsMargins(10, 5, 10, 5)
         self.horizontalLayout_wafer.setSpacing(20)
         self.horizontalLayout_wafer.setObjectName("horizontalLayout_wafer")
-        self.gridLayout_wafer = QtWidgets.QGridLayout()
-        self.gridLayout_wafer.setSizeConstraint(QtWidgets.QLayout.SetFixedSize)
-        self.gridLayout_wafer.setSpacing(12)
-        self.gridLayout_wafer.setObjectName("gridLayout_wafer")
-        self.horizontalLayout_wafer.addLayout(self.gridLayout_wafer)
-        spacer_wafer = QtWidgets.QSpacerItem(
-            40, 10, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
-        )
-        self.horizontalLayout_wafer.addItem(spacer_wafer)
+        self.waferList = QtWidgets.QListWidget(self.wafersGroupBox)
+        self.waferList.setObjectName("waferList")
+        self.waferList.setViewMode(QtWidgets.QListView.ViewMode.IconMode)
+        self.waferList.setFlow(QtWidgets.QListView.Flow.LeftToRight)
+        self.waferList.setWrapping(True)
+        self.waferList.setResizeMode(QtWidgets.QListView.ResizeMode.Adjust)
+        self.waferList.setSpacing(6)
+        self.waferList.setMinimumHeight(64)
+        self.waferList.setMaximumHeight(104)
+        self.horizontalLayout_wafer.addWidget(self.waferList)
         self.waferAll = QtWidgets.QPushButton(self.wafersGroupBox)
         self.waferAll.setObjectName("waferAll")
         self.waferAll.setText("All")
@@ -215,47 +218,6 @@ class Ui_exportUI:
         self.horizontalLayout_3.addWidget(self.toolButton)
         self.verticalLayout_2.addWidget(self.exportPath_selection)
 
-        # ---- options row (issue #102: Split Temperature lives here — its
-        # old home, the deleted temperature group, is window-fed now)
-        self.horizontalLayout_options = QtWidgets.QHBoxLayout()
-        self.horizontalLayout_options.setObjectName("horizontalLayout_options")
-        self.ModernReport_cb = QtWidgets.QCheckBox(self.contentPage)
-        self.ModernReport_cb.setObjectName("ModernReport_cb")
-        self.horizontalLayout_options.addWidget(self.ModernReport_cb)
-        self.SplitTemperature_cb = QtWidgets.QCheckBox(self.contentPage)
-        self.SplitTemperature_cb.setObjectName("SplitTemperature_cb")
-        self.SplitTemperature_cb.setText("Split Temperature")
-        self.SplitTemperature_cb.setToolTip(
-            "Split the Test Statistics into extra sheets, one per\n"
-            "resolved temperature (T25°C, T85°C, …). Applies when\n"
-            "several temperatures resolve; otherwise the report\n"
-            "keeps a single sheet."
-        )
-        self.SplitTemperature_cb.setAttribute(QtCore.Qt.WA_AlwaysShowToolTips, True)
-        self.horizontalLayout_options.addWidget(self.SplitTemperature_cb)
-        spacer_options = QtWidgets.QSpacerItem(
-            40, 10, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
-        )
-        self.horizontalLayout_options.addItem(spacer_options)
-        self.verticalLayout_2.addLayout(self.horizontalLayout_options)
-
-        # ---- Confirm / Cancel
-        self.horizontalLayout_buttons = QtWidgets.QHBoxLayout()
-        self.horizontalLayout_buttons.setObjectName("horizontalLayout_buttons")
-        spacer_buttons = QtWidgets.QSpacerItem(
-            40, 10, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
-        )
-        self.horizontalLayout_buttons.addItem(spacer_buttons)
-        self.confirmBtn = QtWidgets.QPushButton(self.contentPage)
-        self.confirmBtn.setObjectName("confirmBtn")
-        self.confirmBtn.setText("Confirm")
-        self.confirmBtn.setDefault(True)
-        self.horizontalLayout_buttons.addWidget(self.confirmBtn)
-        self.cancelBtn = QtWidgets.QPushButton(self.contentPage)
-        self.cancelBtn.setObjectName("cancelBtn")
-        self.cancelBtn.setText("Cancel")
-        self.horizontalLayout_buttons.addWidget(self.cancelBtn)
-        self.verticalLayout_2.addLayout(self.horizontalLayout_buttons)
 
         # English defaults; MyWindow.changeLanguage re-translates via the
         # dialog's translator as before
@@ -289,10 +251,49 @@ class Ui_exportUI:
         self.contentScroll.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.contentScroll.setObjectName("contentScroll")
         self.contentScroll.setWidget(self.contentPage)
+        # ---- footer: options inline with the actions, pinned below the
+        # scroll (issue #102 live-use: Confirm right of Cancel, enlarged)
+        self.footerWidget = QtWidgets.QWidget(exportUI)
+        self.footerWidget.setObjectName("footerWidget")
+        self.footerLayout = QtWidgets.QHBoxLayout(self.footerWidget)
+        self.footerLayout.setContentsMargins(0, 6, 0, 0)
+        self.footerLayout.setSpacing(12)
+        self.footerLayout.setObjectName("footerLayout")
+        self.ModernReport_cb = QtWidgets.QCheckBox(self.footerWidget)
+        self.ModernReport_cb.setObjectName("ModernReport_cb")
+        self.footerLayout.addWidget(self.ModernReport_cb)
+        self.SplitTemperature_cb = QtWidgets.QCheckBox(self.footerWidget)
+        self.SplitTemperature_cb.setObjectName("SplitTemperature_cb")
+        self.SplitTemperature_cb.setText("Split Temperature")
+        self.SplitTemperature_cb.setToolTip(
+            "Split the Test Statistics into extra sheets, one per\n"
+            "resolved temperature (T25°C, T85°C, …). Applies when\n"
+            "several temperatures resolve; otherwise the report\n"
+            "keeps a single sheet."
+        )
+        self.SplitTemperature_cb.setAttribute(QtCore.Qt.WA_AlwaysShowToolTips, True)
+        self.footerLayout.addWidget(self.SplitTemperature_cb)
+        spacer_footer = QtWidgets.QSpacerItem(
+            40, 10, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
+        )
+        self.footerLayout.addItem(spacer_footer)
+        self.cancelBtn = QtWidgets.QPushButton(self.footerWidget)
+        self.cancelBtn.setObjectName("cancelBtn")
+        self.cancelBtn.setText("Cancel")
+        self.cancelBtn.setMinimumSize(132, 36)
+        self.footerLayout.addWidget(self.cancelBtn)
+        self.confirmBtn = QtWidgets.QPushButton(self.footerWidget)
+        self.confirmBtn.setObjectName("confirmBtn")
+        self.confirmBtn.setText("Confirm")
+        self.confirmBtn.setDefault(True)
+        self.confirmBtn.setMinimumSize(160, 36)
+        self.footerLayout.addWidget(self.confirmBtn)
+
         _layout = QtWidgets.QVBoxLayout(exportUI)
         _layout.setContentsMargins(12, 12, 12, 12)
         _layout.setObjectName("verticalLayout_main")
         _layout.addWidget(self.contentScroll)
+        _layout.addWidget(self.footerWidget)
 
         self.retranslateUi(exportUI)
         QtCore.QMetaObject.connectSlotsByName(exportUI)

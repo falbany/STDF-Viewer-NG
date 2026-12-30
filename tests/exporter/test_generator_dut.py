@@ -297,6 +297,7 @@ def build_generated(
     hide_remeasured=False,
     result_filter="all",
     exclude_aborted=False,
+    extra_flags=None,
     with_test_summary=True,
     with_per_dut=True,
     wafer_tuples=None,
@@ -391,6 +392,7 @@ def build_generated(
             hide_remeasured=hide_remeasured,
             result_filter=result_filter,
             exclude_aborted=exclude_aborted,
+            **(extra_flags or {}),
         ),
     )
 
@@ -2007,6 +2009,20 @@ class TestResultFilterAndManualPrune:
         assert len(gen._dut_ctx_order) == 1
         assert gen._dut_ctx_order == [(1, 0)]
         assert gen._dut210_drop_count == 2
+
+    def test_merged_wafers_requested_synthesizes_the_merged_sheet(
+        self, tmp_path, qapp
+    ):
+        """Live-use fix (issue #102): a checked (Merged) chip requests the
+        merged sheet in ANY supersede mode — previously the synthesis was
+        gated on hide_remeasured and the sheet came out empty."""
+        gen, wb, _path, _closed, _errors = build_generated(
+            tmp_path, qapp, wafer_tuples=[(0, 0, "W08"), (1, 1, "W08")],
+            extra_flags={"merged_wafers_requested": True},
+        )
+        assert "Wafer W08 (Merged)" in wb.sheetnames
+        assert gen._remeasure_drops == set()  # Default mode: nothing dropped
+
 
     def test_filters_off_keeps_all_columns(self, tmp_path, qapp):
         gen, wb, _, _, _ = build_generated(tmp_path, qapp)

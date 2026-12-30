@@ -121,10 +121,12 @@ class WaferMapMixin(ReportHost):
         row = self._row.get(key, 0)
         # merged groups only exist when the filter is ON (2026-11-13
         # wafer merge): real IDs spanning 2+ tuples; NULL/empty excluded
-        # (issue #102: filter state rides dutFlags, not settings)
+        # (issue #102: filter state rides dutFlags, not settings) — or when
+        # a (Merged) chip was checked in the new picker (live-use fix)
         merge_ids = (
             set(merged_wafer_groups(self.waferTuples))
             if self.dutFlags.get("hide_remeasured", False)
+            or self.dutFlags.get("merged_wafers_requested", False)
             else set()
         )
         fetched = []  # (tuple index, wafer tuple, payload) in tuple order

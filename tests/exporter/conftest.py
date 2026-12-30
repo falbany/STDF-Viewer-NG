@@ -60,4 +60,5 @@ DUT_FLAGS = {
     "result_filter": "all",
     "exclude_aborted": False,
     "manual_exclusions": True,
+    "merged_wafers_requested": False,
 }
