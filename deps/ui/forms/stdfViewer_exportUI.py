@@ -180,21 +180,23 @@ class Ui_exportUI:
         self.GDR_DTR_cb = QtWidgets.QCheckBox(self.content_selection)
         self.GDR_DTR_cb.setObjectName("GDR_DTR_cb")
         self.gridLayout_2.addWidget(self.GDR_DTR_cb, 1, 3, 1, 1)
-        self.PPQQ_cb = QtWidgets.QCheckBox(self.content_selection)
-        self.PPQQ_cb.setObjectName("PPQQ_cb")
-        self.gridLayout_2.addWidget(self.PPQQ_cb, 2, 0, 1, 1)
         self.WaferHeatMap_cb = QtWidgets.QCheckBox(self.content_selection)
         self.WaferHeatMap_cb.setObjectName("WaferHeatMap_cb")
-        self.gridLayout_2.addWidget(self.WaferHeatMap_cb, 2, 1, 1, 1)
+        self.gridLayout_2.addWidget(self.WaferHeatMap_cb, 2, 0, 1, 1)
         self.TestCorrelation_cb = QtWidgets.QCheckBox(self.content_selection)
         self.TestCorrelation_cb.setObjectName("TestCorrelation_cb")
-        self.gridLayout_2.addWidget(self.TestCorrelation_cb, 2, 2, 1, 1)
-        self.Correlation_cb = QtWidgets.QCheckBox(self.content_selection)
-        self.Correlation_cb.setObjectName("Correlation_cb")
-        self.gridLayout_2.addWidget(self.Correlation_cb, 3, 0, 1, 1)
+        self.gridLayout_2.addWidget(self.TestCorrelation_cb, 2, 1, 1, 1)
         self.Overview_cb = QtWidgets.QCheckBox(self.content_selection)
         self.Overview_cb.setObjectName("Overview_cb")
-        self.gridLayout_2.addWidget(self.Overview_cb, 3, 1, 1, 1)
+        self.gridLayout_2.addWidget(self.Overview_cb, 2, 2, 1, 1)
+        # not implemented — kept last so the hidden cells collapse (issue
+        # #102: the visible sheet grid stays compact, mockup order)
+        self.PPQQ_cb = QtWidgets.QCheckBox(self.content_selection)
+        self.PPQQ_cb.setObjectName("PPQQ_cb")
+        self.gridLayout_2.addWidget(self.PPQQ_cb, 3, 0, 1, 1)
+        self.Correlation_cb = QtWidgets.QCheckBox(self.content_selection)
+        self.Correlation_cb.setObjectName("Correlation_cb")
+        self.gridLayout_2.addWidget(self.Correlation_cb, 3, 1, 1, 1)
         self.verticalLayout_2.addWidget(self.content_selection)
 
         # ---- output path (unchanged widgets)
@@ -204,7 +206,7 @@ class Ui_exportUI:
         self.horizontalLayout_3 = QtWidgets.QHBoxLayout(self.exportPath_selection)
         self.horizontalLayout_3.setObjectName("horizontalLayout_3")
         self.plainTextEdit = QtWidgets.QPlainTextEdit(self.exportPath_selection)
-        self.plainTextEdit.setMaximumSize(QtCore.QSize(16777215, 60))
+        self.plainTextEdit.setFixedHeight(32)
         self.plainTextEdit.setObjectName("plainTextEdit")
         self.horizontalLayout_3.addWidget(self.plainTextEdit)
         self.toolButton = QtWidgets.QToolButton(self.exportPath_selection)
@@ -257,6 +259,12 @@ class Ui_exportUI:
 
         # English defaults; MyWindow.changeLanguage re-translates via the
         # dialog's translator as before
+        self.FileInfo_cb.setChecked(True)  # the old form's working default
+        self.DUT_cb.setChecked(True)
+        self.Addbutton.setToolTip("Add")
+        self.AddAllbutton.setToolTip("Add all")
+        self.Removebutton.setToolTip("Remove")
+        self.RemoveAllbutton.setToolTip("Remove all")
         self.Search.setText("Search: ")
         self.toolButton.setText("...")
         self.FileInfo_cb.setText("File Info")
@@ -273,10 +281,18 @@ class Ui_exportUI:
         self.TestCorrelation_cb.setText("Test Correlation")
         self.Overview_cb.setText("Report Overview")
 
+        # issue #102 review fix: the single page scrolls when the wafer
+        # chip grid outgrows the screen (issue #202's guarantee kept) —
+        # the layout minimum must never exceed the dialog's screen cap
+        self.contentScroll = QtWidgets.QScrollArea(exportUI)
+        self.contentScroll.setWidgetResizable(True)
+        self.contentScroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.contentScroll.setObjectName("contentScroll")
+        self.contentScroll.setWidget(self.contentPage)
         _layout = QtWidgets.QVBoxLayout(exportUI)
         _layout.setContentsMargins(12, 12, 12, 12)
         _layout.setObjectName("verticalLayout_main")
-        _layout.addWidget(self.contentPage)
+        _layout.addWidget(self.contentScroll)
 
         self.retranslateUi(exportUI)
         QtCore.QMetaObject.connectSlotsByName(exportUI)

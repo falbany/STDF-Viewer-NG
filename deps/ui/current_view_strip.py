@@ -25,10 +25,14 @@
 
 One reusable widget for every dialog in the Export menu (Excel Report now;
 STDF File #90 and Device States #24 later): it *displays* the DUT-level
-export contract instead of only documenting it. Gray chips = the population
-actually in view (the DUTs the charts render); accent chips = active modes
-(only when active). Nothing here is editable — the caption points at the
-Filters panel as the single place to change it.
+export contract instead of only documenting it. Gray pill chips = the
+population actually in view (the DUTs the charts render); accent pill
+chips = active modes (only when active). Nothing here is editable — the
+caption points at the Filters panel as the single place to change it.
+
+Styling is palette-driven (issue #22 rules): population chips read
+``palette(button)``, mode chips ``palette(highlight)`` — both themes get
+the pill look with no hardcoded colors.
 
 Contract (design doc, "Reusable widget: the current-view strip"):
 - One input: `set_summary(dict)` with `{"population": [str], "modes": [str]}`.
@@ -43,6 +47,38 @@ from PyQt5 import QtWidgets
 from deps.dut_supersede import ResultMode, SupersedeMode
 
 STRIP_CAPTION = "Follows the Filters panel — change filters in the main window"
+STRIP_HEADER = "EXPORTING — CURRENT VIEW (DUTs)"
+
+# palette-driven: the card, the pill chips and the small header/caption
+# follow both themes (palette(mid) instead of placeholder-text — Qt 5.15
+# QSS silently drops roles it does not know, see the qt5-qss notes)
+STRIP_QSS = """
+QWidget#currentViewStrip {
+    background: palette(window);
+    border: 1px solid palette(mid);
+    border-radius: 8px;
+}
+QWidget#currentViewStrip QLabel#stripHeader {
+    color: palette(mid);
+    font-size: 10px;
+    letter-spacing: 1px;
+}
+QWidget#currentViewStrip QLabel#stripCaption {
+    color: palette(mid);
+    font-size: 10px;
+}
+QLabel#stripChip {
+    background: palette(button);
+    color: palette(button-text);
+    border-radius: 10px;
+    padding: 3px 9px;
+    font-size: 11px;
+}
+QLabel#stripChip[class="mode"] {
+    background: palette(highlight);
+    color: palette(highlighted-text);
+}
+"""
 
 
 def _format_index_selection(label: str, values: list[int], all_sentinel: int = -1) -> str:
@@ -53,9 +89,9 @@ def _format_index_selection(label: str, values: list[int], all_sentinel: int = -
         return f"{label}: none"
     if values == [all_sentinel]:
         return f"All {noun}"
-    if len(values) == 1:
-        return f"{label} {values[0]}" if noun == "head" else f"{label} {values[0]}"
     sorted_vals = sorted(values)
+    if len(sorted_vals) == 1:
+        return f"{label} {sorted_vals[0]}"
     consecutive = all(b - a == 1 for a, b in zip(sorted_vals, sorted_vals[1:], strict=False))
     if consecutive:
         return f"{label} {sorted_vals[0]}-{sorted_vals[-1]}"
@@ -71,7 +107,8 @@ def summarize_window_state(win) -> dict:
     temperature selection is inactive, i.e. the getter returns `None`).
     Mode chips, fixed order, only when active: Latest Only · Pass only /
     Fail only · Exclude Aborted. KEEP_ALL supersede renders no chip (it is
-    a bookkeeping mode, not a visible filter).
+    a bookkeeping mode, not a visible filter). Temperatures keep the
+    getter's order — it owns the sort semantics (temperature_sort_key).
     """
     population = []
 
@@ -81,7 +118,9 @@ def summarize_window_state(win) -> dict:
     population.append(_format_index_selection("Sites", win.getCheckedSites()))
 
     heads = win.getCheckedHeads()
-    population.append(f"{len(heads)} head" if len(heads) == 1 else _format_index_selection("Heads", heads))
+    population.append(
+        f"{len(heads)} head" if len(heads) == 1 else _format_index_selection("Heads", heads)
+    )
 
     temps = win.getCheckedTemperatures()
     if temps is not None:
@@ -107,9 +146,14 @@ class CurrentViewStrip(QtWidgets.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("currentViewStrip")
+        self.setStyleSheet(STRIP_QSS)
         layout = QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(10, 7, 10, 7)
         layout.setSpacing(4)
+
+        self.header = QtWidgets.QLabel(STRIP_HEADER, self)
+        self.header.setObjectName("stripHeader")
+        layout.addWidget(self.header)
 
         self.chipRow = QtWidgets.QWidget(self)
         self.chipRow.setObjectName("stripChips")
@@ -123,8 +167,8 @@ class CurrentViewStrip(QtWidgets.QWidget):
         layout.addWidget(self.caption)
 
     def set_summary(self, summary: dict):
-        """Render one gray label per population chip and one accent label
-        per mode chip, replacing any previous chips."""
+        """Render one gray pill per population chip and one accent pill per
+        mode chip, replacing any previous chips."""
         while self.chipLayout.count():
             item = self.chipLayout.takeAt(0)
             widget = item.widget()

@@ -320,10 +320,12 @@ def _grid_slots() -> dict[str, list[tuple[int, ...]]]:
 
 def test_test_correlation_checkbox_takes_freed_slot():
     # 2026-11-23: TestSummary_cb removed (Stat_cb drives the matrix now)
-    # — the Test Correlation Map moves into its freed (2,2) slot
+    # — the Test Correlation Map took its slot; issue #102 regrouped the
+    # visible sheets (heat/correlation/overview on one row, the hidden
+    # PPQQ/Correlation pair moved to the end) -> the (2,1) slot
     slots = _grid_slots()
     assert "TestSummary_cb" not in slots
-    assert slots["TestCorrelation_cb"] == [(2, 2, 1, 1)]
+    assert slots["TestCorrelation_cb"] == [(2, 1, 1, 1)]
 
 
 class _FakeStackedWidget:

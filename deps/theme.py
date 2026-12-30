@@ -541,3 +541,30 @@ def apply_saved_theme(app) -> None:
     if mode == "Auto":
         mode = resolve_system_mode()
     apply_theme(app, mode)
+
+
+def style_export_dialog(dialog) -> None:
+    """Palette-aware styling for the single-page Export dialog (issue #102):
+    the wafer chips read as pills (checked = accent border), not plain
+    checkboxes — the mockup's chip language."""
+    dialog.setStyleSheet(
+        dialog.styleSheet()
+        + """
+QCheckBox[waferChip="true"] {
+    background: palette(button);
+    color: palette(button-text);
+    border: 1px solid palette(mid);
+    border-radius: 10px;
+    padding: 3px 9px;
+}
+QCheckBox[waferChip="true"]::indicator {
+    width: 0;
+    height: 0;
+}
+QCheckBox[waferChip="true"]:checked {
+    background: palette(highlight);
+    color: palette(highlighted-text);
+    border: 1px solid palette(highlight);
+}
+"""
+    )

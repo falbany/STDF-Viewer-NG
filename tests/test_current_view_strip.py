@@ -125,3 +125,15 @@ class TestCurrentViewStrip:
         strip = CurrentViewStrip()
         assert not strip.findChildren(QtWidgets.QLineEdit)
         assert not strip.findChildren(QtWidgets.QCheckBox)
+
+
+class TestStripChrome:
+    def test_header_label_present(self, qapp):
+        strip = CurrentViewStrip()
+        header = strip.findChild(QtWidgets.QLabel, "stripHeader")
+        assert header is not None
+        assert header.text() == "EXPORTING — CURRENT VIEW (DUTs)"
+
+    def test_single_site_renders_individually(self, qapp):
+        win = _stub_win(getCheckedSites=lambda: [5])
+        assert "Sites 5" in summarize_window_state(win)["population"]

@@ -58,7 +58,11 @@ from deps.SharedSrc import (
     tab,
     waferListWithMerged,
 )
-from deps.theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
+from deps.theme import (  # fork(falbany): issue #22
+    style_export_dialog,
+    style_neutral_button,
+    style_primary_button,
+)
 from deps.ui.current_view_strip import CurrentViewStrip, summarize_window_state
 from deps.ui.forms.stdfViewer_exportUI import Ui_exportUI
 from deps.ui.forms.stdfViewer_loadingUI import Ui_loadingUI
@@ -1082,6 +1086,8 @@ class stdfExporter(QtWidgets.QDialog):
         # disable not implemented
         self.exportUI.PPQQ_cb.setHidden(True)
         self.exportUI.Correlation_cb.setHidden(True)
+        # issue #102: wafer chips read as pills (mockup language)
+        style_export_dialog(self)
 
     def onModernToggled(self, checked: bool):
         # fork(falbany): persist modern exporter toggle
@@ -1142,41 +1148,47 @@ class stdfExporter(QtWidgets.QDialog):
     def showUI(self):
         # used to determine the source of close event
         self.closeEventByThread = False
-        # issue #102: the strip mirrors the window's live DUT-level state on
-        # every open — the dialogs are created once and re-shown
+        # issue #102 (review finding): the wafer chips must mirror the
+        # window's CURRENT file selection on every open — the user may have
+        # re-filtered files since this dialog's lists were seeded
+        self._rebuildWaferChips()
+        # the strip mirrors the window's live DUT-level state on every open
+        # — the dialogs are created once and re-shown
         self.strip.set_summary(summarize_window_state(self.mainUI))
         self.exec_()
 
     def onAdd(self):
+        """Add the catalog-selected tests to the export set (no duplicates —
+        the catalog is a browse view, not a partition; issue #102 review
+        fix keeps Search working with the default-all selection)."""
         selectedIndex = self.selModel_remain.selection().indexes()
 
         if selectedIndex:
             items = [i.data() for i in selectedIndex]
-            self.remainTestItems = list_operation(self.remainTestItems, "-", items)
-            self.exportTestItems = list_operation(self.exportTestItems, "+", items)
+            exported = list(dict.fromkeys(self.exportTestItems + items))
+            self.exportTestItems = exported
             self.updateTestLists(exportList=self.exportTestItems)
 
         # if user add items from the filtered list, filter should be applied to the updated remainTestItems
         self.searchInBox()
 
     def onAddAll(self):
-        self.remainTestItems = []
         self.exportTestItems = list(self.AllTestItems)
-        self.updateTestLists(self.remainTestItems, self.exportTestItems)
+        self.updateTestLists(exportList=self.exportTestItems)
 
     def onRM(self):
         selectedIndex = self.selModel_export.selection().indexes()
 
         if selectedIndex:
             items = [i.data() for i in selectedIndex]
-            self.remainTestItems = list_operation(self.remainTestItems, "+", items)
-            self.exportTestItems = list_operation(self.exportTestItems, "-", items)
-            self.updateTestLists(self.remainTestItems, self.exportTestItems)
+            self.exportTestItems = [
+                item for item in self.exportTestItems if item not in items
+            ]
+            self.updateTestLists(exportList=self.exportTestItems)
 
     def onRMAll(self):
-        self.remainTestItems = list(self.AllTestItems)
         self.exportTestItems = []
-        self.updateTestLists(self.remainTestItems, self.exportTestItems)
+        self.updateTestLists(exportList=self.exportTestItems)
 
     def outFileDialog(self):
         outPath = QFileDialog.getSaveFileName(
@@ -1222,25 +1234,36 @@ class stdfExporter(QtWidgets.QDialog):
 
     def refreshUI(self, completeTestList: list, completeWaferList: list):
         """Called by the main UI after loading a database (#102): seeds the
-        dialog-local test picker (default = ALL tests) and rebuilds the
-        wafer chips from the window-checked files, all checked by default.
-        The DUT-level filters need no seeding — they are read live from the
-        window at Confirm time."""
+        test picker (export defaults to ALL tests) and stores the wafer
+        universe. The DUT-level filters need no seeding — they are read
+        live from the window at Confirm time."""
         # issue #102 ruled contract: tests default to ALL — the old dialog
-        # defaulted to none and demanded a selection
-        self.remainTestItems = []
-        self.exportTestItems = list(completeTestList)  # mutable copy
-        # immutable, prevent parent list from modifying
-        self.AllTestItems = tuple(completeTestList)
+        # defaulted to none and demanded a selection.
+        #
+        # The picker works as catalog + selection set (review fix): the
+        # AVAILABLE list always shows the full catalog (it is what Search
+        # filters — with default-all, a partition-style "remaining" list
+        # would be empty and search would dead-end), while the EXPORT list
+        # carries the selected tests (default = all). onAdd/onRM edit the
+        # selection without shrinking the catalog.
+        self.AllTestItems = tuple(completeTestList)  # immutable
+        self.remainTestItems = list(self.AllTestItems)  # the catalog
+        self.exportTestItems = list(completeTestList)  # default = all
         self.updateTestLists(
             remainList=list(self.AllTestItems), exportList=self.exportTestItems
         )
+        self._completeWaferList = list(completeWaferList)
+        self._rebuildWaferChips()
 
-        # wafer chips: the wafers of the window-checked files, plus one
-        # (Merged) entry per WAFER_ID spanning 2+ of them (issue #20 rules;
-        # the same set the window's Wafer tab shows)
+    def _rebuildWaferChips(self):
+        """(Re)build the wafer chips from the window's CURRENT file
+        selection (issue #102 review fix): the wafers of the checked files,
+        plus one (Merged) entry per WAFER_ID spanning 2+ of them (issue #20
+        rules; the same set the window's Wafer tab shows). All checked."""
         checked_files = set(self.mainUI.getCheckedFiles())
-        self.AllWaferItems = tuple(waferListWithMerged(completeWaferList, checked_files))
+        self.AllWaferItems = tuple(
+            waferListWithMerged(getattr(self, "_completeWaferList", []), checked_files)
+        )
         for cb in self.wafer_cb_dict.values():
             self.exportUI.gridLayout_wafer.removeWidget(cb)
             cb.deleteLater()
@@ -1250,6 +1273,7 @@ class stdfExporter(QtWidgets.QDialog):
             chip = QtWidgets.QCheckBox(self.exportUI.wafersGroupBox)
             chip.setText(name)
             chip.setChecked(True)
+            chip.setProperty("waferChip", True)
             row = index // self.WAFER_CB_PER_ROW
             col = index % self.WAFER_CB_PER_ROW
             self.exportUI.gridLayout_wafer.addWidget(chip, row, col)

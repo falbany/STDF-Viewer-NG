@@ -5,7 +5,7 @@ for everything else, so an upgrade never breaks startup."""
 
 import pytest
 
-from deps.SharedSrc import SettingParams
+from deps.SharedSrc import GeneralConfig, SettingParams
 
 # the six keys the retired exporter-dialog writers used to produce,
 # by their config-file aliases (SharedSrc GeneralConfig Field aliases)
@@ -43,7 +43,7 @@ def test_retired_fields_no_longer_exist_on_the_model():
         "exclude_aborted",
         "export_manual_exclusions",
     ):
-        assert name not in SettingParams().gen.model_fields
+        assert name not in GeneralConfig.model_fields
 
 
 @pytest.mark.parametrize(

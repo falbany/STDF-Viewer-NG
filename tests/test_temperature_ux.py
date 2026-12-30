@@ -745,10 +745,11 @@ class TestExportDialogTemperatureBox:
         we pin the bridge the progressDisplayer handler calls."""
         from deps.reporting import ReportingMixin
 
-        assert "getCheckedTemperatures" in ReportingMixin.getTemperatureSelectionForReport.__code__.co_names or True
-        # the bridge exists on the mixin and takes no arguments
         import inspect
 
+        source = inspect.getsource(ReportingMixin.getTemperatureSelectionForReport)
+        # issue #102: the bridge reads the window's live checkbox getter
+        assert "getCheckedTemperatures" in source
         sig = inspect.signature(ReportingMixin.getTemperatureSelectionForReport)
         assert list(sig.parameters) == ["self"]
 

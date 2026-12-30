@@ -152,8 +152,11 @@ class TestStripOnShow:
 
 class TestTestPickerDefaultsToAll:
     def test_refresh_seeds_export_list_with_every_test(self, exporter):
+        # catalog + selection set (issue #102 review fix): the Available
+        # pane keeps showing the full catalog (Search filters it), the
+        # Export list starts with ALL tests
         assert exporter.exportTestItems == TEST_ITEMS
-        assert exporter.remainTestItems == []
+        assert exporter.remainTestItems == TEST_ITEMS
         assert len(exporter.getExportTestTuples()) == 3
 
     def test_remove_all_empties_the_export_list(self, exporter):
@@ -162,6 +165,46 @@ class TestTestPickerDefaultsToAll:
         assert exporter.getExportTestTuples() == []
         exporter.onAddAll()
         assert len(exporter.getExportTestTuples()) == 3
+
+    def test_search_never_blanks_the_catalog(self, qapp, exporter):
+        """Regression (review Important #1): with default-all, typing in
+        Search must filter the Available catalog and clearing must restore
+        it — the old model had an empty behind-search set, so the pane
+        blanked permanently."""
+        exporter.exportUI.SearchBox.setText("10000")
+        exporter.searchInBox()
+        shown = [
+            exporter.slm_remain.index(r, 0).data()
+            for r in range(exporter.slm_remain.rowCount())
+        ]
+        assert shown == [TEST_ITEMS[0]]
+        exporter.exportUI.SearchBox.clear()
+        exporter.searchInBox()
+        assert exporter.slm_remain.rowCount() == 3
+
+    def test_add_does_not_duplicate_an_exported_test(self, exporter):
+        exporter.onAddAll()  # everything already exported
+        exporter.exportUI.SearchBox.setText("10002")
+        exporter.searchInBox()
+        exporter.exportUI.TestList.selectAll()
+        exporter.onAdd()
+        assert len(exporter.getExportTestTuples()) == 3
+
+    def test_wafer_chips_rebuild_on_show_after_refilter(self, qapp, monkeypatch, exporter):
+        """Regression (review Important #2): the chips must mirror the
+        window's CURRENT file selection at every open — unchecking a file
+        in the Filters panel drops its wafers (and its now-single-file
+        Merged entry) from the picker."""
+        ex = exporter
+        ex.mainUI.getCheckedFiles = lambda: [0]
+        loops = []
+        monkeypatch.setattr(ex, "exec_", lambda: loops.append(True))
+        ex.showUI()
+        names = [cb.text() for cb in ex.waferChipDict().values()]
+        assert "W09" not in names
+        # W08 no longer spans 2+ checked files: no (Merged) entry
+        assert "W08 (Merged)" not in names
+        assert "W08" in names
 
     def test_split_temperature_option_survives_in_the_options_row(self, exporter):
         cb = exporter.exportUI.SplitTemperature_cb
@@ -265,3 +308,37 @@ class TestStartReadsTheWindow:
         _contents, _tests, files, heads, sites, _path, _w, _cnt, _flags = captured["rinfo"]
         assert (files, heads, sites) == ([], [], [])
         ex.deleteLater()
+
+
+class TestScreenOverflow:
+    """issue #202's guarantee, single-page form (review Important #3): a
+    wafer grid taller than the screen must scroll inside the dialog — the
+    Confirm button stays reachable and the layout minimum never exceeds
+    the dialog's screen cap."""
+
+    def test_many_wafer_chips_scroll_instead_of_overflowing(self, qapp, exporter):
+        avail = qapp.primaryScreen().availableGeometry()
+        # 60 chips ≈ one merged session's worth; the old site page overflowed
+        # a 768-900px laptop around this count
+        items = ["-\tSTACK"] + [f"File{f}-#{i}\tW{i:02d}" for i, f in enumerate(range(59))]
+        exporter.refreshUI(TEST_ITEMS, items)
+        exporter.resize(
+            exporter.sizeHint().boundedTo(exporter.maximumSize())
+        )
+        exporter.show()
+        qapp.processEvents()
+
+        assert exporter.height() <= max(
+            exporter.maximumSize().height(), exporter.minimumSize().height()
+        )
+        scroll = exporter.exportUI.contentScroll
+        assert isinstance(scroll, QtWidgets.QScrollArea)
+        assert scroll.widget() is exporter.exportUI.contentPage
+        # the content outgrew the viewport -> the page scrolls, the button
+        # stays inside the dialog's geometry (reachable through the scroll)
+        assert (
+            exporter.exportUI.contentPage.height() > scroll.viewport().height()
+        )
+        assert scroll.verticalScrollBar().isVisible()
+        assert exporter.exportUI.confirmBtn.isVisibleTo(exporter)
+        exporter.hide()
