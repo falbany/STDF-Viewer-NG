@@ -47,6 +47,9 @@ class ReportHost:  # pylint: disable=too-few-public-methods
     _bin_banner: str  # Bin-sheet banner; File Info overwrites it
     _remeasure_drops: set | None  # drop-set stored by _prepare_dut_context (§7.2)
     _fid_ranks_cache: dict | None  # None until the first _fid_ranks() call
+    # issue #102: the window's DUT-filter state at Confirm time, riding
+    # reportInfo — the worksheets read it instead of settings
+    dutFlags: dict
     _wafer_fetched: list  # per-run stash (issue #13): (index, wafer, payload)
     # triples writeWaferMap fetched; [] until then
     _dut_sheet_block: list  # DUT-derived sheets, base first (§7.4 reorder)

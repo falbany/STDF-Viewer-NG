@@ -92,12 +92,10 @@ class TestResultFromLiveRadio:
 
 
 class TestManualExclusionsAlwaysOn:
-    def test_manual_exclusions_apply_even_with_legacy_toggle_off(self, monkeypatch):
+    def test_manual_exclusions_apply_without_any_toggle(self):
         # the window's charts apply manual exclusions unconditionally;
-        # the export must too — even when the retired settings toggle says off
-        from deps.SharedSrc import getSetting
-
-        monkeypatch.setattr(getSetting().gen, "export_manual_exclusions", False)
+        # the export must too (the gen.export_manual_exclusions gate is
+        # retired with the dialog that wrote it — issue #102)
         di = _di_with({"getManualDutExclusions": {2: {9}}})
         host = _Host()
         host.data_interface = di

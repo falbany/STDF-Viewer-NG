@@ -60,7 +60,7 @@ from deps.exporter.selection import ReportSelection
 from deps.exporter.theme import TAB_COLOR_HEXES
 from deps.exporter.wafer_merge import merge_wafer_payloads, merged_wafer_groups
 from deps.exporter.writer import FOOTER_TEXT
-from deps.SharedSrc import getSetting, tab
+from deps.SharedSrc import tab
 
 
 class WaferMapMixin(ReportHost):

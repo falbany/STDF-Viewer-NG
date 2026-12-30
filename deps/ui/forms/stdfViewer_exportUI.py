@@ -36,7 +36,7 @@ in this repo (no .ui sources), like its predecessor.
 from PyQt5 import QtCore, QtWidgets
 
 
-class Ui_exportUI(object):
+class Ui_exportUI:
     def setupUi(self, exportUI):
         exportUI.setObjectName("exportUI")
         exportUI.resize(760, 640)

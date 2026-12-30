@@ -31,7 +31,7 @@ from itertools import product
 import numpy as np
 
 # pyqt5
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt5 import QtCore, QtWidgets
 from PyQt5.QtCore import QTranslator
 from PyQt5.QtCore import pyqtSignal as Signal
 from PyQt5.QtCore import pyqtSlot as Slot
@@ -41,9 +41,6 @@ from xlsxwriter.worksheet import Worksheet
 
 from deps.dut_supersede import ResultMode, SupersedeMode
 from deps.exporter.dedup import compute_fid_ranks
-from deps.SharedSrc import waferListWithMerged
-from deps.theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
-from deps.ui.current_view_strip import CurrentViewStrip, summarize_window_state
 from deps.exporter.selection import ReportSelection, dataChannel
 from deps.SharedSrc import (
     FAIL_DUT_COLOR,
@@ -51,7 +48,6 @@ from deps.SharedSrc import (
     OVRD_DUT_COLOR,
     REC,
     UNKN_DUT_COLOR,
-    deleteWidget,
     dumpConfigFile,
     get_png_size,
     getSetting,
@@ -60,7 +56,10 @@ from deps.SharedSrc import (
     parseTestString,
     showCompleteMessage,
     tab,
+    waferListWithMerged,
 )
+from deps.theme import style_neutral_button, style_primary_button  # fork(falbany): issue #22
+from deps.ui.current_view_strip import CurrentViewStrip, summarize_window_state
 from deps.ui.forms.stdfViewer_exportUI import Ui_exportUI
 from deps.ui.forms.stdfViewer_loadingUI import Ui_loadingUI
 

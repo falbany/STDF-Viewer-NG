@@ -184,24 +184,11 @@ class GeneralConfig(BaseModel):
     modern_export: bool = Field(
         True, alias="Modern Export"
     )  # fork(falbany): modern exporter toggle
-    hide_remeasured: bool = Field(
-        False, alias="Hide Remeasured"
-    )  # fork(falbany): hide re-measured DUTs toggle (Latest Only)
-    keep_all_runs: bool = Field(
-        False, alias="Keep All Runs"
-    )  # fork(falbany): Keep All (R&R) exporter mode
-    match_wafer_xy: bool = Field(
-        False, alias="Match Wafer XY"
-    )  # fork(falbany): match wafer dies by (WAFER_ID, X, Y)
-    result_filter: str = Field(
-        "all", alias="DUT Result Filter"
-    )  # fork(falbany): issue #210 exporter result filter — "all" | "pass_only" | "fail_only"
-    exclude_aborted: bool = Field(
-        False, alias="Exclude Aborted"
-    )  # fork(falbany): issue #210 drop abnormal-end / Unknown DUTs in exports
-    export_manual_exclusions: bool = Field(
-        True, alias="Export Manual Exclusions"
-    )  # fork(falbany): issue #210 apply the live manually-excluded DUT set to exports
+    # issue #102: the exporter dialog's DUT-filter settings (Hide Remeasured,
+    # Keep All Runs, Match Wafer XY, DUT Result Filter, Exclude Aborted,
+    # Export Manual Exclusions) are retired — the export reads the window's
+    # live Filters-panel state. Old config files carrying those keys load
+    # fine: unknown keys are ignored (pydantic extra-ignore).
     split_temperature: bool = Field(
         False, alias="Split Temperature"
     )  # fork(falbany): split Test Summary by temperature

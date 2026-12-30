@@ -56,7 +56,7 @@ def _format_index_selection(label: str, values: list[int], all_sentinel: int = -
     if len(values) == 1:
         return f"{label} {values[0]}" if noun == "head" else f"{label} {values[0]}"
     sorted_vals = sorted(values)
-    consecutive = all(b - a == 1 for a, b in zip(sorted_vals, sorted_vals[1:]))
+    consecutive = all(b - a == 1 for a, b in zip(sorted_vals, sorted_vals[1:], strict=False))
     if consecutive:
         return f"{label} {sorted_vals[0]}-{sorted_vals[-1]}"
     return f"{label} " + ", ".join(str(v) for v in sorted_vals)

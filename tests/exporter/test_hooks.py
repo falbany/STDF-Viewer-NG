@@ -40,56 +40,6 @@ def test_modern_export_false_round_trips():
     assert params.gen.modern_export is False
 
 
-def test_hide_remeasured_default_false():
-    assert SettingParams().gen.hide_remeasured is False
-
-
-def test_hide_remeasured_alias_in_dump():
-    dumped = SettingParams().model_dump(by_alias=True)
-    assert dumped["General"]["Hide Remeasured"] is False
-
-
-def test_hide_remeasured_round_trips():
-    params = SettingParams()
-    params.gen.hide_remeasured = True
-    dumped = params.model_dump(by_alias=True)
-    assert dumped["General"]["Hide Remeasured"] is True
-    assert params.gen.hide_remeasured is True
-
-
-def test_keep_all_runs_and_match_wafer_xy_settings():
-    params = SettingParams()
-    assert params.gen.keep_all_runs is False
-    assert params.gen.match_wafer_xy is False
-    dumped = params.model_dump(by_alias=True)
-    assert dumped["General"]["Keep All Runs"] is False
-    assert dumped["General"]["Match Wafer XY"] is False
-    params.gen.keep_all_runs = True
-    params.gen.match_wafer_xy = True
-    dumped2 = params.model_dump(by_alias=True)
-    assert dumped2["General"]["Keep All Runs"] is True
-    assert dumped2["General"]["Match Wafer XY"] is True
-
-
-def test_result_filter_and_manual_exclusion_settings():
-    # fork(falbany): issue #210 exporter parity
-    params = SettingParams()
-    assert params.gen.result_filter == "all"
-    assert params.gen.exclude_aborted is False
-    assert params.gen.export_manual_exclusions is True
-    dumped = params.model_dump(by_alias=True)
-    assert dumped["General"]["DUT Result Filter"] == "all"
-    assert dumped["General"]["Exclude Aborted"] is False
-    assert dumped["General"]["Export Manual Exclusions"] is True
-    params.gen.result_filter = "pass_only"
-    params.gen.exclude_aborted = True
-    params.gen.export_manual_exclusions = False
-    dumped2 = params.model_dump(by_alias=True)
-    assert dumped2["General"]["DUT Result Filter"] == "pass_only"
-    assert dumped2["General"]["Exclude Aborted"] is True
-    assert dumped2["General"]["Export Manual Exclusions"] is False
-
-
 def test_split_temperature_default_false():
     assert SettingParams().gen.split_temperature is False
 
