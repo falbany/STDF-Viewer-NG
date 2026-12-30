@@ -1074,6 +1074,7 @@ class stdfExporter(QtWidgets.QDialog):
         # live-use: the wafer section is active only with wafers in the data
         # AND the Wafer Map sheet selected (user ruling)
         self.exportUI.Wafer_cb.toggled.connect(self._updateWaferGroupEnabled)
+        self.exportUI.WaferHeatMap_cb.toggled.connect(self._updateWaferGroupEnabled)
         # disable not implemented
         self.exportUI.PPQQ_cb.setHidden(True)
         self.exportUI.Correlation_cb.setHidden(True)
@@ -1168,25 +1169,29 @@ class stdfExporter(QtWidgets.QDialog):
 
     def _updateWaferGroupEnabled(self):
         """Live-use ruling: the wafer section is active only when the data
-        has wafers AND the Wafer Map sheet is selected. An inactive section
-        contributes no wafer tuples at Confirm."""
+        has wafers AND a wafer sheet is selected (Wafer Map for per-file /
+        merged chips, Wafer Heat Map for the Stacked chip). An inactive
+        section contributes no wafer tuples at Confirm."""
         has_wafers = bool(self.AllWaferItems) and any(
             not witem.startswith("-\t") for witem in self.AllWaferItems
         )
         self.exportUI.wafersGroupBox.setEnabled(
-            has_wafers and self.exportUI.Wafer_cb.isChecked()
+            has_wafers
+            and (
+                self.exportUI.Wafer_cb.isChecked()
+                or self.exportUI.WaferHeatMap_cb.isChecked()
+            )
         )
 
     def onAdd(self):
-        """Add the catalog-selected tests to the export set (no duplicates —
-        the catalog is a browse view, not a partition; issue #102 review
-        fix keeps Search working with the default-all selection)."""
+        """Move the selected AVAILABLE tests to the export list (a test
+        lives in exactly one list — the partition the mockup shows)."""
         selectedIndex = self.selModel_remain.selection().indexes()
 
         if selectedIndex:
             items = [i.data() for i in selectedIndex]
-            exported = list(dict.fromkeys(self.exportTestItems + items))
-            self.exportTestItems = exported
+            self.remainTestItems = [item for item in self.remainTestItems if item not in items]
+            self.exportTestItems = self.exportTestItems + items
             self.updateTestLists(exportList=self.exportTestItems)
 
         # if user add items from the filtered list, filter should be applied to the updated remainTestItems
@@ -1194,9 +1199,11 @@ class stdfExporter(QtWidgets.QDialog):
 
     def onAddAll(self):
         self.exportTestItems = list(self.AllTestItems)
-        self.updateTestLists(exportList=self.exportTestItems)
+        self.remainTestItems = []
+        self.updateTestLists(remainList=[], exportList=self.exportTestItems)
 
     def onRM(self):
+        """Move the selected EXPORT tests back to the available list."""
         selectedIndex = self.selModel_export.selection().indexes()
 
         if selectedIndex:
@@ -1204,11 +1211,14 @@ class stdfExporter(QtWidgets.QDialog):
             self.exportTestItems = [
                 item for item in self.exportTestItems if item not in items
             ]
-            self.updateTestLists(exportList=self.exportTestItems)
+            self.remainTestItems = self.remainTestItems + items
+            self.updateTestLists(remainList=None, exportList=self.exportTestItems)
+            self.searchInBox()
 
     def onRMAll(self):
+        self.remainTestItems = list(self.AllTestItems)
         self.exportTestItems = []
-        self.updateTestLists(exportList=self.exportTestItems)
+        self.updateTestLists(remainList=self.remainTestItems, exportList=[])
 
     def outFileDialog(self):
         outPath = QFileDialog.getSaveFileName(
@@ -1239,6 +1249,10 @@ class stdfExporter(QtWidgets.QDialog):
             self.slm_remain.setStringList(remainList)
         if exportList is not None:
             self.slm_export.setStringList(exportList)
+        # the mockup's live count on the export list header
+        self.exportUI.exportTest.setTitle(
+            self.tr("Export list · %d selected") % self.slm_export.rowCount()
+        )
 
     def initTestListBox(self):
         self.slm_remain = QtCore.QStringListModel()
@@ -1261,20 +1275,13 @@ class stdfExporter(QtWidgets.QDialog):
         universe. The DUT-level filters need no seeding — they are read
         live from the window at Confirm time."""
         # issue #102 ruled contract: tests default to ALL — the old dialog
-        # defaulted to none and demanded a selection.
-        #
-        # The picker works as catalog + selection set (review fix): the
-        # AVAILABLE list always shows the full catalog (it is what Search
-        # filters — with default-all, a partition-style "remaining" list
-        # would be empty and search would dead-end), while the EXPORT list
-        # carries the selected tests (default = all). onAdd/onRM edit the
-        # selection without shrinking the catalog.
+        # defaulted to none and demanded a selection. True dual-list
+        # partition (user ruling 2026-12-31): a test lives in exactly one
+        # list; Search filters the AVAILABLE list.
         self.AllTestItems = tuple(completeTestList)  # immutable
-        self.remainTestItems = list(self.AllTestItems)  # the catalog
         self.exportTestItems = list(completeTestList)  # default = all
-        self.updateTestLists(
-            remainList=list(self.AllTestItems), exportList=self.exportTestItems
-        )
+        self.remainTestItems = []
+        self.updateTestLists(remainList=[], exportList=self.exportTestItems)
         self._completeWaferList = list(completeWaferList)
         self._rebuildWaferChips()
 
@@ -1452,7 +1459,10 @@ class stdfExporter(QtWidgets.QDialog):
         reportPath = self.getOutPath()
         wafer_selection = self.getWaferSelection()
         waferTuples = list(wafer_selection["fetch_tuples"])
-        if wafer_selection["stacked"]:
+        # the Stacked chip feeds the heat-map sheet — its own sheet gate
+        # decides whether that tuple rides (WYSIWYG: unchecked chip = no
+        # stacked data in the export)
+        if wafer_selection["stacked"] and ReportSelection.WaferHeatMap in selectedContents:
             waferTuples.append((-1, -1, "STACK"))
         merged_requested = wafer_selection["merged_requested"]
         # issue #102: snapshot the window's live DUT-filter state at Confirm

@@ -59,12 +59,13 @@ QWidget#currentViewStrip {
     border-radius: 8px;
 }
 QWidget#currentViewStrip QLabel#stripHeader {
-    color: palette(mid);
+    color: palette(button-text);
     font-size: 10px;
+    font-weight: bold;
     letter-spacing: 1px;
 }
 QWidget#currentViewStrip QLabel#stripCaption {
-    color: palette(mid);
+    color: palette(dark);
     font-size: 10px;
 }
 QLabel#stripChip {

@@ -2010,15 +2010,15 @@ class TestResultFilterAndManualPrune:
         assert gen._dut_ctx_order == [(1, 0)]
         assert gen._dut210_drop_count == 2
 
-    def test_merged_only_ids_suppress_per_file_sheets(self, tmp_path, qapp):
-        """Live-use ruling (issue #102): merged-only IDs write ONLY their
-        merged sheet — the per-file sheets are suppressed while their
-        payloads still feed the merge."""
+    def test_merged_only_selection_writes_only_the_merged_sheet(self, tmp_path, qapp):
+        """WYSIWYG (issue #102 live-use): a (Merged) chip checked WITHOUT its
+        per-file chips fetches the per-file payloads (the merge needs them)
+        but writes ONLY the merged sheet."""
         gen, wb, _path, _closed, _errors = build_generated(
             tmp_path, qapp, wafer_tuples=[(0, 0, "W08"), (1, 1, "W08")],
             extra_flags={
                 "merged_wafers_requested": True,
-                "merged_only_ids": ("W08",),
+                "explicit_wafer_tuples": (),  # key present = WYSIWYG, nothing checked
             },
         )
         assert "Wafer W08 (Merged)" in wb.sheetnames
@@ -2029,6 +2029,34 @@ class TestResultFilterAndManualPrune:
         duts = dict(gen._ov_facts["wafer_sheet_duts"])
         assert duts["Wafer W08 (Merged)"] > 0
 
+    def test_merged_plus_per_file_selection_writes_both(self, tmp_path, qapp):
+        """WYSIWYG: (Merged) + per-file chips both checked -> both sheets."""
+        _gen, wb, _path, _closed, _errors = build_generated(
+            tmp_path, qapp, wafer_tuples=[(0, 0, "W08"), (1, 1, "W08")],
+            extra_flags={
+                "merged_wafers_requested": True,
+                "explicit_wafer_tuples": ((0, 0, "W08"), (1, 1, "W08")),
+            },
+        )
+        assert "Wafer W08 (Merged)" in wb.sheetnames
+        assert "Wafer W08" in wb.sheetnames
+        assert "Wafer W08_2" in wb.sheetnames
+
+    def test_unchecked_per_file_chip_writes_no_sheet_even_when_fetched(
+        self, tmp_path, qapp
+    ):
+        """WYSIWYG: a per-file tuple fetched only as a (Merged) payload
+        source, with a sibling per-file chip checked, writes no own sheet."""
+        _gen, wb, _path, _closed, _errors = build_generated(
+            tmp_path, qapp, wafer_tuples=[(0, 0, "W08"), (1, 1, "W08")],
+            extra_flags={
+                "merged_wafers_requested": True,
+                "explicit_wafer_tuples": ((0, 0, "W08"),),  # only file 0 checked
+            },
+        )
+        assert "Wafer W08" in wb.sheetnames
+        assert "Wafer W08_2" not in wb.sheetnames
+        assert "Wafer W08 (Merged)" in wb.sheetnames
 
     def test_merged_wafers_requested_synthesizes_the_merged_sheet(
         self, tmp_path, qapp

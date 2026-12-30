@@ -561,7 +561,8 @@ def style_export_dialog(dialog) -> None:
     subcontrol-origin: margin;
     subcontrol-position: top left;
     left: 2px;
-    color: palette(mid);
+    color: palette(window-text);
+    font-weight: bold;
 }
 QListWidget#waferList {
     background: palette(window);
@@ -579,18 +580,6 @@ QListWidget#waferList::item {
 QListWidget#waferList::item:selected {
     background: palette(button);
     color: palette(button-text);
-    border: 1px solid palette(highlight);
-}
-QListWidget#waferList::indicator {
-    width: 12px;
-    height: 12px;
-    margin-left: 2px;
-    border: 1px solid palette(mid);
-    border-radius: 6px;
-    background: palette(window);
-}
-QListWidget#waferList::indicator:checked {
-    background: palette(highlight);
     border: 1px solid palette(highlight);
 }
 QListWidget#waferList::item:hover {

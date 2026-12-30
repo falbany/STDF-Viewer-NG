@@ -129,10 +129,15 @@ class WaferMapMixin(ReportHost):
             or self.dutFlags.get("merged_wafers_requested", False)
             else set()
         )
-        # issue #102 live-use: a checked (Merged) chip suppresses its ID's
-        # per-file sheets — the payloads still fetch (the merged sheet is
-        # synthesized from them)
-        merged_only_ids = set(self.dutFlags.get("merged_only_ids") or ())
+        # issue #102 live-use (WYSIWYG): only EXPLICITLY checked per-file
+        # tuples write per-file sheets; (Merged)-chip payloads still fetch
+        # (the merged sheet synthesizes from them). An empty/absent set
+        # keeps the legacy behavior (every fetched tuple writes a sheet).
+        # the dialog opts in by carrying the key at all — an EMPTY set
+        # then legitimately means "no per-file chip checked"
+        explicit_mode = "explicit_wafer_tuples" in self.dutFlags
+        explicit = {tuple(w) for w in self.dutFlags.get("explicit_wafer_tuples") or ()}
+        self._wafer_explicit = explicit if explicit_mode else None
         fetched = []  # (tuple index, wafer tuple, payload) in tuple order
         # pass 1 — fetch payloads in tuple order (no ticks here); the
         # stacked tuple is skipped — the WaferHeatMapMixin owns its fetch
@@ -167,7 +172,7 @@ class WaferMapMixin(ReportHost):
             # issue #102 live-use: a checked (Merged) chip suppresses its
             # ID's per-file sheet — the payload still feeds the merged
             # sheet synthesized at the group's last entry below
-            if wafer[2] not in merged_only_ids:
+            if self._wafer_explicit is None or tuple(wafer) in self._wafer_explicit:
                 name = wafer_sheet_name(index, wafer[2], taken)
                 taken.add(name)
                 WaferSheet = wb.add_worksheet(name)

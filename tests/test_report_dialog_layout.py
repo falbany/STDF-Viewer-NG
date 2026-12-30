@@ -220,25 +220,33 @@ class TestStripOnShow:
 
 class TestTestPickerDefaultsToAll:
     def test_refresh_seeds_export_list_with_every_test(self, exporter):
-        # catalog + selection set (issue #102 review fix): the Available
-        # pane keeps showing the full catalog (Search filters it), the
-        # Export list starts with ALL tests
+        # default ALL exported -> the Available list starts EMPTY (a test
+        # lives in exactly one list: the partition the mockup shows)
         assert exporter.exportTestItems == TEST_ITEMS
-        assert exporter.remainTestItems == TEST_ITEMS
+        assert exporter.remainTestItems == []
         assert len(exporter.getExportTestTuples()) == 3
 
-    def test_remove_all_empties_the_export_list(self, exporter):
+    def test_export_list_title_carries_the_count(self, exporter):
+        assert "3 selected" in exporter.exportUI.exportTest.title()
         exporter.onRMAll()
-        assert exporter.exportTestItems == []
-        assert exporter.getExportTestTuples() == []
-        exporter.onAddAll()
-        assert len(exporter.getExportTestTuples()) == 3
+        assert "0 selected" in exporter.exportUI.exportTest.title()
 
-    def test_search_never_blanks_the_catalog(self, qapp, exporter):
-        """Regression (review Important #1): with default-all, typing in
-        Search must filter the Available catalog and clearing must restore
-        it — the old model had an empty behind-search set, so the pane
-        blanked permanently."""
+    def test_remove_moves_tests_back_to_available(self, exporter):
+        """Partition (user ruling): a removed test is AVAILABLE again."""
+        exporter.onRMAll()
+        assert sorted(exporter.remainTestItems) == sorted(TEST_ITEMS)
+        assert exporter.slm_remain.rowCount() == 3
+        # add one back: it leaves the available list
+        exporter.exportUI.TestList.selectAll()
+        exporter.onAdd()
+        assert len(exporter.exportTestItems) == 3
+        assert exporter.remainTestItems == []
+        assert exporter.slm_remain.rowCount() == 0
+
+    def test_search_filters_the_available_list(self, exporter):
+        """With default-all the Available list is empty; after Remove all,
+        Search filters the available tests and clearing restores them."""
+        exporter.onRMAll()
         exporter.exportUI.SearchBox.setText("10000")
         exporter.searchInBox()
         shown = [
@@ -250,13 +258,15 @@ class TestTestPickerDefaultsToAll:
         exporter.searchInBox()
         assert exporter.slm_remain.rowCount() == 3
 
-    def test_add_does_not_duplicate_an_exported_test(self, exporter):
-        exporter.onAddAll()  # everything already exported
-        exporter.exportUI.SearchBox.setText("10002")
+    def test_add_from_a_filtered_list_keeps_the_partition(self, exporter):
+        exporter.onRMAll()
+        exporter.exportUI.SearchBox.setText("10000")
         exporter.searchInBox()
         exporter.exportUI.TestList.selectAll()
         exporter.onAdd()
-        assert len(exporter.getExportTestTuples()) == 3
+        # the added test is no longer available (anywhere)
+        assert TEST_ITEMS[0] not in exporter.remainTestItems
+        assert TEST_ITEMS[0] in exporter.exportTestItems
 
     def test_wafer_chips_rebuild_on_show_after_refilter(self, qapp, monkeypatch, exporter):
         """Regression (review Important #2): the chips must mirror the
@@ -421,7 +431,9 @@ class TestWaferGroupGating:
     data AND the Wafer Map sheet selected; an inactive section exports no
     wafer tuples."""
 
-    def test_disabled_when_wafer_map_unchecked(self, exporter):
+    def test_disabled_when_no_wafer_sheet_is_selected(self, exporter):
+        # neither Wafer Map nor Wafer Heat Map selected -> the section is off
+        exporter.exportUI.WaferHeatMap_cb.setChecked(False)
         exporter.exportUI.Wafer_cb.setChecked(False)
         assert not exporter.exportUI.wafersGroupBox.isEnabled()
         sel = exporter.getWaferSelection()
@@ -432,6 +444,14 @@ class TestWaferGroupGating:
         exporter.exportUI.Wafer_cb.setChecked(True)
         assert exporter.exportUI.wafersGroupBox.isEnabled()
         assert exporter.getWaferSelection()["checked_tuples"] != []
+
+    def test_heat_map_alone_enables_the_stacked_chip(self, exporter):
+        """The Stacked chip feeds the Wafer Heat Map sheet — selecting that
+        sheet alone activates the wafer section (stacked exports never
+        happened before this gate)."""
+        exporter.exportUI.Wafer_cb.setChecked(False)
+        exporter.exportUI.WaferHeatMap_cb.setChecked(True)
+        assert exporter.exportUI.wafersGroupBox.isEnabled()
 
     def test_disabled_when_data_has_no_wafers(self, qapp):
         from deps.ui.dialogs.uic_stdExporter import stdfExporter
