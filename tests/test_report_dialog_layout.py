@@ -126,17 +126,11 @@ class TestWizardIsGone:
 
 
 def _chip_names(ex):
-    # live-use: the styled indicator shows the check state — the TEXT must
-    # carry no extra "✓" prefix (the double-check bug)
-    names = [item.text() for item in ex.waferChipDict().values()]
-    assert not any(n.startswith("✓") for n in names), "double check indicator"
-    return names
+    return [pill.text() for pill in ex.waferChipDict().values()]
 
 
-def _checked(item) -> bool:
-    from PyQt5.QtCore import Qt
-
-    return item.checkState() == Qt.CheckState.Checked
+def _checked(pill) -> bool:
+    return pill.isChecked()
 
 
 class TestWaferChips:
@@ -166,9 +160,9 @@ class TestWaferChips:
         marks NO tuple as explicitly exported — so the writer writes only
         the merged sheet."""
         exporter.exportUI.waferNone.click()
-        for item in exporter.waferChipDict().values():
-            if item.text() == "W08 (Merged)":
-                item.setCheckState(QtCore.Qt.CheckState.Checked)
+        for pill in exporter.waferChipDict().values():
+            if pill.text() == "W08 (Merged)":
+                pill.setChecked(True)
         sel = exporter.getWaferSelection()
         assert sel["merged_requested"] is True
         # the real tuples ride along ONLY as merged-payload fetch sources
@@ -179,9 +173,9 @@ class TestWaferChips:
     def test_stacked_chip_feeds_the_stacked_request(self, exporter):
         exporter.exportUI.waferNone.click()
         # check only the stacked entry
-        for item in exporter.waferChipDict().values():
-            if item.text() == "STACK":
-                item.setCheckState(QtCore.Qt.CheckState.Checked)
+        for pill in exporter.waferChipDict().values():
+            if pill.text() == "STACK":
+                pill.setChecked(True)
         sel = exporter.getWaferSelection()
         assert sel["stacked"] is True
         assert sel["checked_tuples"] == []
@@ -401,7 +395,8 @@ class TestScreenOverflow:
         avail = qapp.primaryScreen().availableGeometry()
         # 60 chips ≈ one merged session's worth; the old site page overflowed
         # a 768-900px laptop around this count
-        items = ["-\tSTACK"] + [f"File{f}-#{i}\tW{i:02d}" for i, f in enumerate(range(59))]
+        exporter.mainUI.getCheckedFiles = lambda: list(range(59))
+        items = ["-\tSTACK"] + [f"File{f}-#0\tW{f:02d}" for f in range(59)]
         exporter.refreshUI(TEST_ITEMS, items)
         exporter.resize(
             exporter.sizeHint().boundedTo(exporter.maximumSize())
@@ -415,13 +410,14 @@ class TestScreenOverflow:
         scroll = exporter.exportUI.contentScroll
         assert isinstance(scroll, QtWidgets.QScrollArea)
         assert scroll.widget() is exporter.exportUI.contentPage
-        # the wrapping wafer LIST scrolls internally — the dialog itself
-        # stays within the screen cap (never overflows, never grows)
-        wafer_scroll = exporter.exportUI.waferList.verticalScrollBar()
-        assert wafer_scroll.isVisible() or wafer_scroll.maximum() == 0
+        # the pills WRAP in the flow layout — the dialog stays within the
+        # screen cap (never overflows, never grows sideways); the canvas
+        # scrolls for the overflow
+        assert len(exporter.waferChipDict()) == 60
         assert exporter.height() <= max(
             exporter.maximumSize().height(), exporter.minimumSize().height()
         )
+        assert exporter.exportUI.contentScroll.verticalScrollBar().maximum() > 0
         assert exporter.exportUI.confirmBtn.isVisibleTo(exporter)
         exporter.hide()
 
@@ -431,27 +427,63 @@ class TestWaferGroupGating:
     data AND the Wafer Map sheet selected; an inactive section exports no
     wafer tuples."""
 
-    def test_disabled_when_no_wafer_sheet_is_selected(self, exporter):
-        # neither Wafer Map nor Wafer Heat Map selected -> the section is off
-        exporter.exportUI.WaferHeatMap_cb.setChecked(False)
+    def test_disabled_when_wafer_map_is_unchecked_and_nothing_stacked(self, exporter):
+        """Per-file / merged pills need the Wafer Map sheet. The Stacked
+        pill is its own destination (the heat map): with it checked the
+        card stays live — the gate that closed the card here was the root
+        cause of the stacked-only sheet never exporting (user report)."""
+        exporter.exportUI.waferNone.click()  # stacked off too
         exporter.exportUI.Wafer_cb.setChecked(False)
         assert not exporter.exportUI.wafersGroupBox.isEnabled()
         sel = exporter.getWaferSelection()
         assert sel["checked_tuples"] == [] and sel["fetch_tuples"] == []
+        assert sel["stacked"] is False
         assert sel["merged_requested"] is False
+
+    def test_wafer_map_unchecked_drops_per_file_pills_only(self, exporter):
+        exporter.exportUI.Wafer_cb.setChecked(False)
+        # stacked stays checked (the default) -> the card stays live
+        assert exporter.exportUI.wafersGroupBox.isEnabled()
+        sel = exporter.getWaferSelection()
+        assert sel["checked_tuples"] == [] and sel["fetch_tuples"] == []
+        assert sel["stacked"] is True
 
     def test_enabled_with_wafer_map_and_wafers(self, exporter):
         exporter.exportUI.Wafer_cb.setChecked(True)
         assert exporter.exportUI.wafersGroupBox.isEnabled()
         assert exporter.getWaferSelection()["checked_tuples"] != []
 
-    def test_heat_map_alone_enables_the_stacked_chip(self, exporter):
-        """The Stacked chip feeds the Wafer Heat Map sheet — selecting that
-        sheet alone activates the wafer section (stacked exports never
-        happened before this gate)."""
-        exporter.exportUI.Wafer_cb.setChecked(False)
-        exporter.exportUI.WaferHeatMap_cb.setChecked(True)
-        assert exporter.exportUI.wafersGroupBox.isEnabled()
+    def test_stacked_pill_is_the_heat_map_request(self, exporter):
+        """Single source of truth (user ruling): the Stacked Wafer Map pill
+        IS the Wafer Heat Map sheet request — the Report Content checkbox
+        is gone (hidden alias), and the selection follows the pill."""
+        from deps.exporter.selection import ReportSelection
+
+        alias = exporter.exportUI.WaferHeatMap_cb
+        assert not alias.isVisibleTo(exporter)  # retired from the grid
+        # default: the stacked pill is checked -> the heat map is requested
+        assert ReportSelection.WaferHeatMap in exporter.getSelectedContents()
+        exporter.exportUI.waferNone.click()
+        assert ReportSelection.WaferHeatMap not in exporter.getSelectedContents()
+        for pill in exporter.waferChipDict().values():
+            if pill.text() == "STACK":
+                pill.setChecked(True)
+        assert ReportSelection.WaferHeatMap in exporter.getSelectedContents()
+        # and the stacked tuple rides exactly then
+        assert exporter.getWaferSelection()["stacked"] is True
+
+    def test_stacked_pill_does_not_need_the_wafer_map_sheet(self, exporter):
+        """The heat map is reachable without the Wafer Map sheet: the user
+        unchecks every per-file sheet and still gets the stacked map."""
+        exporter.exportUI.waferNone.click()
+        for pill in exporter.waferChipDict().values():
+            if pill.text() == "STACK":
+                pill.setChecked(True)
+        captured = {}
+        from deps.ui.dialogs.uic_stdExporter import progressDisplayer
+
+        from deps.exporter.selection import ReportSelection
+        assert ReportSelection.WaferHeatMap in exporter.getSelectedContents()
 
     def test_disabled_when_data_has_no_wafers(self, qapp):
         from deps.ui.dialogs.uic_stdExporter import stdfExporter
@@ -477,9 +509,9 @@ class TestWaferGroupGating:
 
     def test_wafers_group_sits_below_the_sheet_grid(self, exporter):
         lo = exporter.exportUI.verticalLayout_2
-        assert lo.indexOf(exporter.exportUI.content_selection) < lo.indexOf(
-            exporter.exportUI.wafersGroupBox
-        )
+        content_container = exporter.exportUI.content_selection.parentWidget()
+        wafers_container = exporter.exportUI.wafersGroupBox.parentWidget()
+        assert lo.indexOf(content_container) < lo.indexOf(wafers_container)
 
 
 class TestOutPathPrefill:
@@ -499,3 +531,88 @@ class TestOutPathPrefill:
         exporter.exportUI.plainTextEdit.setPlainText("/tmp/custom.xlsx")
         exporter.showUI()
         assert exporter.exportUI.plainTextEdit.toPlainText() == "/tmp/custom.xlsx"
+
+
+class TestHeatMapSingleSource:
+    """User ruling 2026-12-31: the Stacked Wafer Map pill IS the Wafer Heat
+    Map sheet request — the Report Content checkbox is retired (hidden
+    alias), and it was the root cause of the sheet never exporting (two
+    independent gates had to agree). These tests capture what reaches the
+    ENGINE at the dialog boundary."""
+
+    def _capture(self, exporter, monkeypatch):
+        captured = {}
+        from deps.ui.dialogs.uic_stdExporter import progressDisplayer
+
+        monkeypatch.setattr(
+            progressDisplayer,
+            "setReportInfo",
+            lambda self, rinfo, generator_class: captured.update(rinfo=rinfo),
+        )
+        monkeypatch.setattr(progressDisplayer, "start", lambda self: None)
+        monkeypatch.setattr(
+            "deps.ui.dialogs.uic_stdExporter.showCompleteMessage", lambda *a, **k: None
+        )
+        exporter.getSelectedContents = lambda: (
+            exporter._origGetSelectedContents()
+            if hasattr(exporter, "_origGetSelectedContents")
+            else exporter.__class__.getSelectedContents(exporter)
+        )
+        exporter.getOutPath = lambda: "/tmp/report.xlsx"
+        exporter.start()
+        return captured["rinfo"]
+
+    def test_default_pills_export_the_heat_map(self, exporter, monkeypatch):
+        """Fresh dialog, every pill checked (the default): the selection
+        carries WaferHeatMap AND the stacked tuple rides — without the
+        user touching anything in Report Content."""
+        from deps.exporter.selection import ReportSelection
+
+        rinfo = self._capture(exporter, monkeypatch)
+        contents = rinfo[0]
+        wafer_tuples = rinfo[6]
+        assert ReportSelection.WaferHeatMap in contents
+        assert (-1, -1, "STACK") in wafer_tuples
+
+    def test_unchecking_stacked_drops_the_heat_map(self, exporter, monkeypatch):
+        from deps.exporter.selection import ReportSelection
+
+        for pill in exporter.waferChipDict().values():
+            if pill.text() == "STACK":
+                pill.setChecked(False)
+        rinfo = self._capture(exporter, monkeypatch)
+        assert ReportSelection.WaferHeatMap not in rinfo[0]
+        assert (-1, -1, "STACK") not in rinfo[6]
+        # the per-file wafers are untouched by the stacked toggle
+        assert any(w[0] >= 0 for w in rinfo[6])
+
+    def test_heat_map_without_the_wafer_map_sheet(self, qapp, monkeypatch):
+        """The heat map must be reachable with ONLY the stacked pill: no
+        Wafer Map sheet, nothing else in Report Content — the exact case
+        that silently produced no worksheet before."""
+        from deps.exporter.selection import ReportSelection
+
+        parent = QtWidgets.QWidget()
+        parent.data_interface = None
+        for name, value in (
+            ("getCheckedFiles", lambda: [0, 2]),
+            ("getCheckedSites", lambda: [-1]),
+            ("getCheckedHeads", lambda: [0]),
+            ("getCheckedTemperatures", lambda: None),
+            ("getSupersedeMode", lambda: SupersedeMode.DEFAULT),
+            ("getResultMode", lambda: ResultMode.ALL),
+            ("isExcludeAborted", lambda: False),
+            ("isMatchWaferXY", lambda: False),
+        ):
+            setattr(parent, name, value)
+        ex = stdfExporter(parent)
+        ex.refreshUI(TEST_ITEMS, WAVER_ITEMS)
+        # only the stacked pill is checked; Wafer Map unchecked
+        ex.exportUI.Wafer_cb.setChecked(False)
+        for pill in ex.waferChipDict().values():
+            pill.setChecked(pill.text() == "STACK")
+        rinfo = self._capture(ex, monkeypatch)
+        assert ReportSelection.WaferHeatMap in rinfo[0]
+        assert ReportSelection.Wafer not in rinfo[0]
+        assert rinfo[6] == [(-1, -1, "STACK")]
+        ex.deleteLater()

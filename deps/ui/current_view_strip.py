@@ -30,9 +30,10 @@ population actually in view (the DUTs the charts render); accent pill
 chips = active modes (only when active). Nothing here is editable — the
 caption points at the Filters panel as the single place to change it.
 
-Styling is palette-driven (issue #22 rules): population chips read
-``palette(button)``, mode chips ``palette(highlight)`` — both themes get
-the pill look with no hardcoded colors.
+Styling lives in the host dialog's stylesheet
+(``theme.export_dialog_qss`` — palette tokens per theme mode): the card,
+the pills and the caption re-resolve on a live theme switch because the
+host re-applies its stylesheet; this widget carries no private QSS.
 
 Contract (design doc, "Reusable widget: the current-view strip"):
 - One input: `set_summary(dict)` with `{"population": [str], "modes": [str]}`.
@@ -47,39 +48,25 @@ from PyQt5 import QtCore, QtWidgets
 from deps.dut_supersede import ResultMode, SupersedeMode
 
 STRIP_CAPTION = "Follows the Filters panel — change filters in the main window"
+
+
+def strip_mode_chip_qss() -> str:
+    """The active-mode chip's accent fill, from the ACTIVE theme's export
+    surface tokens (re-resolved on every set_summary, so a live theme
+    switch restyles the strip with its host)."""
+    from deps.theme import EXPORT_SURFACES, resolve_theme_mode  # lazy: theme imports SharedSrc
+
+    s = EXPORT_SURFACES[resolve_theme_mode()]
+    return (
+        f"QLabel#stripChip {{ background: {s['mode']}; color: #FFFFFF; "
+        f"border: 1px solid {s['mode']}; border-radius: 11px; padding: 3px 10px; }}"
+    )
 STRIP_HEADER = "EXPORTING — CURRENT VIEW (DUTs)"
 
 # palette-driven: the card, the pill chips and the small header/caption
 # follow both themes (palette(mid) instead of placeholder-text — Qt 5.15
 # QSS silently drops roles it does not know, see the qt5-qss notes)
-STRIP_QSS = """
-QWidget#currentViewStrip {
-    background: palette(window);
-    border: 1px solid palette(mid);
-    border-radius: 8px;
-}
-QWidget#currentViewStrip QLabel#stripHeader {
-    color: palette(button-text);
-    font-size: 10px;
-    font-weight: bold;
-    letter-spacing: 1px;
-}
-QWidget#currentViewStrip QLabel#stripCaption {
-    color: palette(dark);
-    font-size: 10px;
-}
-QLabel#stripChip {
-    background: palette(button);
-    color: palette(button-text);
-    border-radius: 10px;
-    padding: 3px 9px;
-    font-size: 11px;
-}
-QLabel#stripChip[class="mode"] {
-    background: palette(highlight);
-    color: palette(highlighted-text);
-}
-"""
+
 
 
 def _format_index_selection(label: str, values: list[int], all_sentinel: int = -1) -> str:
@@ -149,8 +136,9 @@ class CurrentViewStrip(QtWidgets.QWidget):
         self.setObjectName("currentViewStrip")
         # a plain-QWidget subclass ignores QSS background/border unless it
         # paints the styled background itself (the card was invisible)
+        # a plain-QWidget subclass ignores QSS background/border unless it
+        # paints the styled background itself — this IS the strip card
         self.setAttribute(QtCore.Qt.WA_StyledBackground, True)
-        self.setStyleSheet(STRIP_QSS)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(10, 7, 10, 7)
         layout.setSpacing(4)
@@ -192,7 +180,14 @@ class CurrentViewStrip(QtWidgets.QWidget):
             self.chipLayout.addWidget(self._make_chip(text, "mode"))
 
     def _make_chip(self, text: str, kind: str) -> QtWidgets.QLabel:
+        """One pill label. Mode chips carry their OWN stylesheet (the
+        accent fill): Qt evaluates `[class="mode"]` property selectors at
+        the construction polish — before `setProperty` runs — so a
+        property rule on the host never matched (mode chips rendered as
+        plain outlined pills in the first render)."""
         chip = QtWidgets.QLabel(text, self.chipRow)
         chip.setObjectName("stripChip")
         chip.setProperty("class", kind)
+        if kind == "mode":
+            chip.setStyleSheet(strip_mode_chip_qss())
         return chip

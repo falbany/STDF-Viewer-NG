@@ -62,6 +62,8 @@ from deps.SharedSrc import (
     waferListWithMerged,
 )
 from deps.theme import (  # fork(falbany): issue #22
+    EXPORT_SURFACES,
+    resolve_theme_mode,
     style_export_dialog,
     style_neutral_button,
     style_primary_button,
@@ -1014,6 +1016,52 @@ def refreshLayoutHints(widget: QtWidgets.QWidget):
         layout.invalidate()
 
 
+class _WaferPill(QtWidgets.QToolButton):
+    """A checkable pill (issue #102 mockup), styled by its OWN stylesheet
+    rather than a property selector on the dialog: Qt evaluates property
+    selectors at the widget's construction polish, which runs inside the
+    QToolButton constructor — before any Python-level `setProperty` — so a
+    `[waferPill="true"]` rule on the dialog never matched (the pills
+    rendered as default buttons). Building the rule here, from the same
+    theme tokens, sidesteps the timing problem and still follows the live
+    theme switch (style_export_dialog re-polishes every pill)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setCheckable(True)
+
+    def applyPillStyle(self, surfaces: dict) -> None:  # noqa: N802 (Qt API)
+        """(Re)apply the pill's stylesheet from `EXPORT_SURFACES` tokens."""
+        self.setStyleSheet(_wafer_pill_qss(surfaces))
+
+    def setChecked(self, checked: bool):  # noqa: N802 (Qt API)
+        super().setChecked(checked)
+        # :checked lives on the style — re-resolve for the new state
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+
+def _wafer_pill_qss(s: dict) -> str:
+    return f"""
+    QToolButton {{
+        background: {s["pill"]};
+        color: {s["text"]};
+        border: 1px solid {s["pill_border"]};
+        border-radius: 13px;
+        padding: 4px 12px;
+        font-size: 11px;
+    }}
+    QToolButton:hover {{
+        border: 1px solid {s["mode"]};
+    }}
+    QToolButton:checked {{
+        background: {s["accent"]};
+        color: {s["accent_text"]};
+        border: 1px solid {s["accent"]};
+    }}
+    """
+
+
 class stdfExporter(QtWidgets.QDialog):
 
     def __init__(self, parent=None):
@@ -1059,8 +1107,10 @@ class stdfExporter(QtWidgets.QDialog):
         self.exportUI.SplitTemperature_cb.setChecked(gen_cfg.split_temperature)
         self.exportUI.SplitTemperature_cb.toggled.connect(self.onSplitTemperatureToggled)
         # fork(falbany): Wafer Heat Map toggle (modern-only)
-        self.exportUI.WaferHeatMap_cb.setChecked(getSetting().gen.wafer_heat_map)
-        self.exportUI.WaferHeatMap_cb.toggled.connect(self.onWaferHeatMapToggled)
+        # Wafer Heat Map: requested by the Stacked Wafer Map pill (single
+        # source of truth) — the hidden alias starts unchecked and follows
+        # the pill; the persisted setting no longer drives the sheet
+        self.exportUI.WaferHeatMap_cb.setChecked(False)
         # fork(falbany): Test Correlation Map toggle (modern-only)
         self.exportUI.TestCorrelation_cb.setChecked(getSetting().gen.test_correlation)
         self.exportUI.TestCorrelation_cb.toggled.connect(self.onTestCorrelationToggled)
@@ -1074,12 +1124,23 @@ class stdfExporter(QtWidgets.QDialog):
         # live-use: the wafer section is active only with wafers in the data
         # AND the Wafer Map sheet selected (user ruling)
         self.exportUI.Wafer_cb.toggled.connect(self._updateWaferGroupEnabled)
-        self.exportUI.WaferHeatMap_cb.toggled.connect(self._updateWaferGroupEnabled)
         # disable not implemented
         self.exportUI.PPQQ_cb.setHidden(True)
         self.exportUI.Correlation_cb.setHidden(True)
         # issue #102: wafer chips read as pills (mockup language)
         style_export_dialog(self)
+
+    def reapplyTheme(self) -> None:
+        """Re-resolve every theme-token surface for the ACTIVE mode — the
+        live theme switch (theme._refresh_stylesheet_widgets) calls this
+        instead of re-setting stale literals: the dialog stylesheet, the
+        wafer pills' own stylesheets, and the confirm/cancel accents."""
+        style_export_dialog(self)
+        surfaces = EXPORT_SURFACES[resolve_theme_mode()]
+        for pill in self.wafer_cb_dict.values():
+            pill.applyPillStyle(surfaces)
+        style_primary_button(self.exportUI.confirmBtn)
+        style_neutral_button(self.exportUI.cancelBtn)
 
     def onModernToggled(self, checked: bool):
         # fork(falbany): persist modern exporter toggle
@@ -1111,7 +1172,7 @@ class stdfExporter(QtWidgets.QDialog):
         # fork(falbany): these options are Modern-only — disabled with it
         # (issue #102: the DUT-selection surface is gone — window-fed now)
         enabled = self.exportUI.ModernReport_cb.isChecked()
-        self.exportUI.WaferHeatMap_cb.setEnabled(enabled)
+        # (the Wafer Heat Map alias is driven by the stacked pill only)
         self.exportUI.TestCorrelation_cb.setEnabled(enabled)
         self.exportUI.Overview_cb.setEnabled(
             enabled
@@ -1175,12 +1236,14 @@ class stdfExporter(QtWidgets.QDialog):
         has_wafers = bool(self.AllWaferItems) and any(
             not witem.startswith("-\t") for witem in self.AllWaferItems
         )
+        # The card stays live whenever a wafer destination is open: the
+        # Wafer Map sheet (per-file / merged pills) OR a stacked request
+        # already in flight — the Stacked pill feeds the Wafer Heat Map
+        # sheet on its own, so a stacked-only export must reach the pills
+        # (the gate used to close the card and silently drop that sheet).
         self.exportUI.wafersGroupBox.setEnabled(
             has_wafers
-            and (
-                self.exportUI.Wafer_cb.isChecked()
-                or self.exportUI.WaferHeatMap_cb.isChecked()
-            )
+            and (self.exportUI.Wafer_cb.isChecked() or self._stackedPillChecked())
         )
 
     def onAdd(self):
@@ -1296,28 +1359,51 @@ class stdfExporter(QtWidgets.QDialog):
         self.AllWaferItems = tuple(
             waferListWithMerged(getattr(self, "_completeWaferList", []), checked_files)
         )
-        self.exportUI.waferList.clear()
+        # clear the flow layout of the previous pills
+        while self.exportUI.waferFlow.count():
+            item = self.exportUI.waferFlow.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
         self.wafer_cb_dict = {}
         for witem in self.AllWaferItems:
             _idx, _fid, name = parseTestString(witem, True)
-            item = QtWidgets.QListWidgetItem(name, self.exportUI.waferList)
-            item.setData(QtCore.Qt.ItemDataRole.UserRole, witem)
-            item.setFlags(item.flags() | QtCore.Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(QtCore.Qt.CheckState.Checked)
-            self.wafer_cb_dict[witem] = item
+            pill = _WaferPill(self.exportUI.wafersGroupBox)
+            pill.setText(name)
+            pill.applyPillStyle(EXPORT_SURFACES[resolve_theme_mode()])
+            pill.setChecked(True)
+            pill.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+            pill.toggled.connect(self._onWaferPillToggled)
+            self.exportUI.waferFlow.addWidget(pill)
+            self.wafer_cb_dict[witem] = pill
+        # the pills are (re)built checked: sync the heat-map alias now —
+        # it only updated on a user toggle before, so the DEFAULT stacked
+        # request never registered (live-use: the sheet never exported)
+        self.exportUI.WaferHeatMap_cb.setChecked(self._stackedPillChecked())
         self._updateWaferGroupEnabled()
 
     def toggleWafers(self, on: bool):
-        """All/None quick toggles for the wafer chips (issue #102)."""
-        state = (
-            QtCore.Qt.CheckState.Checked if on else QtCore.Qt.CheckState.Unchecked
-        )
-        for item in self.wafer_cb_dict.values():
-            item.setCheckState(state)
+        """All/None quick toggles for the wafer pills (issue #102)."""
+        for pill in self.wafer_cb_dict.values():
+            pill.setChecked(on)
+
+    def _stackedPillChecked(self) -> bool:
+        for witem, pill in self.wafer_cb_dict.items():
+            if parseTestString(witem, True)[0] == -1:
+                return pill.isChecked()
+        return False
+
+    def _onWaferPillToggled(self, _checked: bool):
+        """The Stacked Wafer Map pill IS the Wafer Heat Map sheet request
+        (single source of truth, user ruling 2026-12-31): keep the hidden
+        engine alias in sync so `getSelectedContents` reports the section
+        exactly when the stacked pill is checked."""
+        self.exportUI.WaferHeatMap_cb.setChecked(self._stackedPillChecked())
 
     def waferChipDict(self) -> dict:
-        """The live wafer chips (QListWidgetItems), keyed by their
-        wafer-list item."""
+        """The live wafer pills (QToolButtons), keyed by their wafer-list
+        item."""
         return dict(self.wafer_cb_dict)
 
     def getWaferSelection(self) -> dict:
@@ -1339,16 +1425,21 @@ class stdfExporter(QtWidgets.QDialog):
             "fetch_tuples": [],
             "merged_requested": False,
         }
-        if not self.exportUI.wafersGroupBox.isEnabled():
+        # the stacked pill is its own destination (the heat-map sheet): it
+        # is read regardless of the Wafer Map sheet gate
+        selection["stacked"] = self._stackedPillChecked()
+        # per-file / merged pills are meaningful only with the Wafer Map
+        # sheet selected — otherwise they contribute no tuples at all
+        if not self.exportUI.Wafer_cb.isChecked():
             return selection
         checked: list = []
         fetch: list = []
-        for witem, item in self.wafer_cb_dict.items():
-            if item.checkState() != QtCore.Qt.CheckState.Checked:
+        for witem, pill in self.wafer_cb_dict.items():
+            if not pill.isChecked():
                 continue
             idx, fid, name = parseTestString(witem, True)
             if idx == -1:
-                selection["stacked"] = True
+                continue
             elif idx == MERGED_WAFER_INDEX:
                 selection["merged_requested"] = True
                 base = name[: -len(MERGED_LABEL_SUFFIX)]
@@ -1368,7 +1459,7 @@ class stdfExporter(QtWidgets.QDialog):
         """Whether a (Merged) chip is checked — the generator synthesizes
         the merged map even outside Latest Only mode (live-use fix: the
         chip is first-class now)."""
-        return bool(self.getWaferSelection()["merged_only_ids"])
+        return bool(self.getWaferSelection()["merged_requested"])
 
     def getSelectedContents(self):
         selectedContents = []
@@ -1462,7 +1553,7 @@ class stdfExporter(QtWidgets.QDialog):
         # the Stacked chip feeds the heat-map sheet — its own sheet gate
         # decides whether that tuple rides (WYSIWYG: unchecked chip = no
         # stacked data in the export)
-        if wafer_selection["stacked"] and ReportSelection.WaferHeatMap in selectedContents:
+        if wafer_selection["stacked"]:
             waferTuples.append((-1, -1, "STACK"))
         merged_requested = wafer_selection["merged_requested"]
         # issue #102: snapshot the window's live DUT-filter state at Confirm

@@ -308,7 +308,13 @@ def _grid_slots() -> dict[str, list[tuple[int, ...]]]:
         func = node.func
         if not (isinstance(func, ast.Attribute) and func.attr == "addWidget"):
             continue
-        if not (isinstance(func.value, ast.Attribute) and func.value.attr == "gridLayout_2"):
+        # the mockup-grid form binds `grid = self.gridLayout_2` before the
+        # sheet checkboxes (issue #102) — accept either receiver form
+        receiver = func.value
+        is_grid = (isinstance(receiver, ast.Attribute) and receiver.attr == "gridLayout_2") or (
+            isinstance(receiver, ast.Name) and receiver.id == "grid"
+        )
+        if not is_grid:
             continue
         widget = node.args[0]
         if isinstance(widget, ast.Attribute):
@@ -320,12 +326,12 @@ def _grid_slots() -> dict[str, list[tuple[int, ...]]]:
 
 def test_test_correlation_checkbox_takes_freed_slot():
     # 2026-11-23: TestSummary_cb removed (Stat_cb drives the matrix now)
-    # — the Test Correlation Map took its slot; issue #102 regrouped the
-    # visible sheets (heat/correlation/overview on one row, the hidden
-    # PPQQ/Correlation pair moved to the end) -> the (2,1) slot
+    # — the Test Correlation Map took its slot; issue #102's mockup grid
+    # puts it at (2,0) with Report Overview beside it (the Wafer Heat Map
+    # checkbox is retired — the stacked pill requests that sheet)
     slots = _grid_slots()
     assert "TestSummary_cb" not in slots
-    assert slots["TestCorrelation_cb"] == [(2, 1, 1, 1)]
+    assert slots["TestCorrelation_cb"] == [(2, 0, 1, 1)]
 
 
 class _FakeStackedWidget:

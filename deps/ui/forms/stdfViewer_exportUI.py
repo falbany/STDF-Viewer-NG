@@ -4,7 +4,7 @@
 # Author: noonchen - chennoon233@foxmail.com
 # Created Date: Dec 12 2022
 # -----
-# Last Modified: Dec 30 2026
+# Last Modified: Dec 31 2026
 # Modified By: falbany
 # -----
 # Copyright (c) 2022 noonchen
@@ -23,31 +23,74 @@
 #
 """The Export dialog form — the approved SINGLE PAGE (issue #102).
 
-One page, no wizard: the current-view strip host, the dialog-local test
-picker (moved verbatim from the old testPage), the wafer chip grid
-(dialog-local, replaces the old file-derived wafer set), the report
-content sheet grid, the output path and the Confirm/Cancel buttons. The
-duplicated File/Head/Site grids and DUT Selection/Result groups are gone —
-DUT-level filters are window-fed (docs/superpowers/specs/
-2026-12-29-export-menu-design.md). This "generated" form is hand-edited
-in this repo (no .ui sources), like its predecessor.
+Mockup-faithful layout: a canvas of flat SECTION CARDS, each with its
+title as a small bold caps label ABOVE the card (never on its border —
+the group-box-title-through-the-frame look the first cut had). Inside a
+card: frameless rounded wells for the lists and inputs. The wafer
+selection is a wrapping row of checkable PILL buttons (accent-filled when
+checked), the current-view strip is the reusable `CurrentViewStrip`.
+
+Section order (user ruling): current view · tests · report content ·
+wafers · export path, with the options + Cancel/Confirm pinned in a
+footer. Every object name the dialog and the tests rely on is kept.
+This "generated" form is hand-edited in this repo (no .ui sources).
 """
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt5 import QtCore, QtGui, QtWidgets
+
+from deps.customizedQtClass import FlowLayout
+from deps.SharedSrc import getSetting
+
+# the mockup's 8-pt rhythm
+_CARD_SPACING = 14
+_CARD_PADDING = 12
+
+
+def _card(parent, title: str, object_name: str, hint: str = ""):
+    """One section: a title label (and optional hint) above a bordered
+    `QFrame#exportCard`. Returns `(container, card_frame, card_layout)`.
+    The card frame carries `object_name` so callers keep addressing the
+    section by its historical name (enable/disable, geometry queries)."""
+    container = QtWidgets.QWidget(parent)
+    container.setObjectName(f"{object_name}_section")
+    outer = QtWidgets.QVBoxLayout(container)
+    outer.setContentsMargins(0, 0, 0, 0)
+    outer.setSpacing(6)
+
+    title_label = QtWidgets.QLabel(title, container)
+    title_label.setObjectName("exportCardTitle")
+    outer.addWidget(title_label)
+    if hint:
+        hint_label = QtWidgets.QLabel(hint, container)
+        hint_label.setObjectName("exportCardHint")
+        outer.addWidget(hint_label)
+
+    card = QtWidgets.QFrame(container)
+    card.setObjectName("exportCard")
+    card.setProperty("section", object_name)
+    layout = QtWidgets.QVBoxLayout(card)
+    layout.setContentsMargins(_CARD_PADDING, _CARD_PADDING, _CARD_PADDING, _CARD_PADDING)
+    layout.setSpacing(8)
+    outer.addWidget(card)
+    return container, card, layout
 
 
 class Ui_exportUI:
     def setupUi(self, exportUI):
         exportUI.setObjectName("exportUI")
-        exportUI.resize(760, 640)
+        exportUI.resize(880, 1080)
 
+        # ---------- the scrolling canvas ----------
         self.contentPage = QtWidgets.QWidget(exportUI)
         self.contentPage.setObjectName("contentPage")
+        self.contentPage.setStyleSheet("background: transparent;")
         self.verticalLayout_2 = QtWidgets.QVBoxLayout(self.contentPage)
+        self.verticalLayout_2.setContentsMargins(0, 0, 6, 0)
+        self.verticalLayout_2.setSpacing(_CARD_SPACING)
         self.verticalLayout_2.setObjectName("verticalLayout_2")
 
-        # ---- current-view strip host (issue #102: the CurrentViewStrip is
-        # inserted here by stdfExporter.__init__ and refreshed on show)
+        # ---- current-view strip (the CurrentViewStrip widget is inserted
+        # by stdfExporter.__init__ and refreshed on show)
         self.stripHost = QtWidgets.QWidget(self.contentPage)
         self.stripHost.setObjectName("stripHost")
         self.stripLayout = QtWidgets.QVBoxLayout(self.stripHost)
@@ -55,144 +98,165 @@ class Ui_exportUI:
         self.stripLayout.setObjectName("stripLayout")
         self.verticalLayout_2.addWidget(self.stripHost)
 
-        # ---- tests picker (dialog-local, defaults to all) — widgets moved
-        # verbatim from the old testPage, same object names
-        self.testsGroupBox = QtWidgets.QGroupBox(self.contentPage)
-        self.testsGroupBox.setObjectName("testsGroupBox")
-        self.testsGroupBox.setTitle("TESTS")
-        self.verticalLayout_tests = QtWidgets.QVBoxLayout(self.testsGroupBox)
-        self.verticalLayout_tests.setObjectName("verticalLayout_tests")
+        # ---- TESTS: search + the dual-list picker in one card
+        tests_container, self.testsGroupBox, tests_layout = _card(
+            self.contentPage, "TESTS", "testsGroupBox", "Per-export choice · defaults to all"
+        )
+        self.verticalLayout_2.addWidget(tests_container)
+        self.verticalLayout_tests = tests_layout
 
         self.horizontalLayout_search = QtWidgets.QHBoxLayout()
         self.horizontalLayout_search.setObjectName("horizontalLayout_search")
+        self.horizontalLayout_search.setSpacing(8)
         self.Search = QtWidgets.QLabel(self.testsGroupBox)
         self.Search.setObjectName("Search")
         self.horizontalLayout_search.addWidget(self.Search)
         self.SearchBox = QtWidgets.QLineEdit(self.testsGroupBox)
         self.SearchBox.setObjectName("SearchBox")
-        self.horizontalLayout_search.addWidget(self.SearchBox)
+        self.SearchBox.setPlaceholderText("search…")
+        self.SearchBox.setClearButtonEnabled(True)
+        self.horizontalLayout_search.addWidget(self.SearchBox, 1)
         self.Clear = QtWidgets.QToolButton(self.testsGroupBox)
         self.Clear.setObjectName("Clear")
         self.Clear.setText("✕")
         self.horizontalLayout_search.addWidget(self.Clear)
-        self.verticalLayout_tests.addLayout(self.horizontalLayout_search)
+        tests_layout.addLayout(self.horizontalLayout_search)
 
         self.horizontalLayout_box = QtWidgets.QHBoxLayout()
         self.horizontalLayout_box.setObjectName("horizontalLayout_box")
+        self.horizontalLayout_box.setSpacing(10)
         self.test_selection = QtWidgets.QGroupBox(self.testsGroupBox)
         self.test_selection.setObjectName("test_selection")
-        self.test_selection.setTitle("Available Tests")
+        self.test_selection.setTitle("Available")
         self.verticalLayout_5 = QtWidgets.QVBoxLayout(self.test_selection)
+        self.verticalLayout_5.setContentsMargins(0, 22, 0, 0)
+        self.verticalLayout_5.setSpacing(4)
         self.verticalLayout_5.setObjectName("verticalLayout_5")
         self.TestList = QtWidgets.QListView(self.test_selection)
         self.TestList.setObjectName("TestList")
+        # the app's monospace (the main window's test list font): keeps the
+        # `num \t pmr \t name` columns aligned like the mockup
+        self.TestList.setFont(QtGui.QFont(getSetting().gen.font))
+        self.TestList.setMinimumHeight(150)
         self.verticalLayout_5.addWidget(self.TestList)
-        self.horizontalLayout_box.addWidget(self.test_selection)
+        self.horizontalLayout_box.addWidget(self.test_selection, 1)
 
         self.verticalLayout_pickbuttons = QtWidgets.QVBoxLayout()
+        self.verticalLayout_pickbuttons.setSpacing(6)
         self.verticalLayout_pickbuttons.setObjectName("verticalLayout_pickbuttons")
         self.Addbutton = QtWidgets.QPushButton(self.testsGroupBox)
         self.Addbutton.setObjectName("Addbutton")
         self.Addbutton.setText(" > ")
+        self.Addbutton.setToolTip("Add")
         self.verticalLayout_pickbuttons.addWidget(self.Addbutton)
         self.AddAllbutton = QtWidgets.QPushButton(self.testsGroupBox)
         self.AddAllbutton.setObjectName("AddAllbutton")
         self.AddAllbutton.setText(">>")
+        self.AddAllbutton.setToolTip("Add all")
         self.verticalLayout_pickbuttons.addWidget(self.AddAllbutton)
         self.Removebutton = QtWidgets.QPushButton(self.testsGroupBox)
         self.Removebutton.setObjectName("Removebutton")
         self.Removebutton.setText(" < ")
+        self.Removebutton.setToolTip("Remove")
         self.verticalLayout_pickbuttons.addWidget(self.Removebutton)
         self.RemoveAllbutton = QtWidgets.QPushButton(self.testsGroupBox)
         self.RemoveAllbutton.setObjectName("RemoveAllbutton")
         self.RemoveAllbutton.setText("<<")
+        self.RemoveAllbutton.setToolTip("Remove all")
         self.verticalLayout_pickbuttons.addWidget(self.RemoveAllbutton)
+        self.verticalLayout_pickbuttons.addStretch(1)
         self.horizontalLayout_box.addLayout(self.verticalLayout_pickbuttons)
 
         self.exportTest = QtWidgets.QGroupBox(self.testsGroupBox)
         self.exportTest.setObjectName("exportTest")
-        self.exportTest.setTitle("Export Tests")
+        self.exportTest.setTitle("Export list · 0 selected")
         self.verticalLayout_6 = QtWidgets.QVBoxLayout(self.exportTest)
+        self.verticalLayout_6.setContentsMargins(0, 22, 0, 0)
+        self.verticalLayout_6.setSpacing(4)
         self.verticalLayout_6.setObjectName("verticalLayout_6")
         self.ExportTestList = QtWidgets.QListView(self.exportTest)
         self.ExportTestList.setObjectName("ExportTestList")
+        self.ExportTestList.setFont(QtGui.QFont(getSetting().gen.font))
+        self.ExportTestList.setMinimumHeight(150)
         self.verticalLayout_6.addWidget(self.ExportTestList)
-        self.horizontalLayout_box.addWidget(self.exportTest)
+        self.horizontalLayout_box.addWidget(self.exportTest, 1)
+        tests_layout.addLayout(self.horizontalLayout_box)
 
-        self.verticalLayout_tests.addLayout(self.horizontalLayout_box)
-        self.verticalLayout_2.addWidget(self.testsGroupBox)
-
-
-        # ---- report content sheet grid (unchanged widgets)
-        self.content_selection = QtWidgets.QGroupBox(self.contentPage)
-        self.content_selection.setObjectName("content_selection")
-        self.content_selection.setTitle("REPORT CONTENT SELECTION")
-        self.gridLayout_2 = QtWidgets.QGridLayout(self.content_selection)
+        # ---- REPORT CONTENT: the sheet grid (4 columns)
+        content_container, self.content_selection, content_layout = _card(
+            self.contentPage, "REPORT CONTENT", "content_selection"
+        )
+        self.verticalLayout_2.addWidget(content_container)
+        self.gridLayout_2 = QtWidgets.QGridLayout()
+        self.gridLayout_2.setHorizontalSpacing(24)
+        self.gridLayout_2.setVerticalSpacing(10)
         self.gridLayout_2.setObjectName("gridLayout_2")
+        content_layout.addLayout(self.gridLayout_2)
+        grid = self.gridLayout_2
         self.FileInfo_cb = QtWidgets.QCheckBox(self.content_selection)
         self.FileInfo_cb.setObjectName("FileInfo_cb")
-        self.gridLayout_2.addWidget(self.FileInfo_cb, 0, 0, 1, 1)
+        grid.addWidget(self.FileInfo_cb, 0, 0, 1, 1)
         self.DUT_cb = QtWidgets.QCheckBox(self.content_selection)
         self.DUT_cb.setObjectName("DUT_cb")
-        self.gridLayout_2.addWidget(self.DUT_cb, 0, 1, 1, 1)
+        grid.addWidget(self.DUT_cb, 0, 1, 1, 1)
         self.Trend_cb = QtWidgets.QCheckBox(self.content_selection)
         self.Trend_cb.setObjectName("Trend_cb")
-        self.gridLayout_2.addWidget(self.Trend_cb, 0, 2, 1, 1)
+        grid.addWidget(self.Trend_cb, 0, 2, 1, 1)
         self.Histo_cb = QtWidgets.QCheckBox(self.content_selection)
         self.Histo_cb.setObjectName("Histo_cb")
-        self.gridLayout_2.addWidget(self.Histo_cb, 0, 3, 1, 1)
+        grid.addWidget(self.Histo_cb, 0, 3, 1, 1)
         self.Bin_cb = QtWidgets.QCheckBox(self.content_selection)
         self.Bin_cb.setObjectName("Bin_cb")
-        self.gridLayout_2.addWidget(self.Bin_cb, 1, 0, 1, 1)
+        grid.addWidget(self.Bin_cb, 1, 0, 1, 1)
         self.Wafer_cb = QtWidgets.QCheckBox(self.content_selection)
         self.Wafer_cb.setObjectName("Wafer_cb")
-        self.gridLayout_2.addWidget(self.Wafer_cb, 1, 1, 1, 1)
+        grid.addWidget(self.Wafer_cb, 1, 1, 1, 1)
         self.Stat_cb = QtWidgets.QCheckBox(self.content_selection)
         self.Stat_cb.setObjectName("Stat_cb")
-        self.gridLayout_2.addWidget(self.Stat_cb, 1, 2, 1, 1)
+        grid.addWidget(self.Stat_cb, 1, 2, 1, 1)
         self.GDR_DTR_cb = QtWidgets.QCheckBox(self.content_selection)
         self.GDR_DTR_cb.setObjectName("GDR_DTR_cb")
-        self.gridLayout_2.addWidget(self.GDR_DTR_cb, 1, 3, 1, 1)
-        self.WaferHeatMap_cb = QtWidgets.QCheckBox(self.content_selection)
-        self.WaferHeatMap_cb.setObjectName("WaferHeatMap_cb")
-        self.gridLayout_2.addWidget(self.WaferHeatMap_cb, 2, 0, 1, 1)
+        grid.addWidget(self.GDR_DTR_cb, 1, 3, 1, 1)
         self.TestCorrelation_cb = QtWidgets.QCheckBox(self.content_selection)
         self.TestCorrelation_cb.setObjectName("TestCorrelation_cb")
-        self.gridLayout_2.addWidget(self.TestCorrelation_cb, 2, 1, 1, 1)
+        grid.addWidget(self.TestCorrelation_cb, 2, 0, 1, 1)
         self.Overview_cb = QtWidgets.QCheckBox(self.content_selection)
         self.Overview_cb.setObjectName("Overview_cb")
-        self.gridLayout_2.addWidget(self.Overview_cb, 2, 2, 1, 1)
-        # not implemented — kept last so the hidden cells collapse (issue
-        # #102: the visible sheet grid stays compact, mockup order)
+        grid.addWidget(self.Overview_cb, 2, 1, 1, 1)
+        # not implemented — kept last so the hidden cells collapse
         self.PPQQ_cb = QtWidgets.QCheckBox(self.content_selection)
         self.PPQQ_cb.setObjectName("PPQQ_cb")
-        self.gridLayout_2.addWidget(self.PPQQ_cb, 3, 0, 1, 1)
+        grid.addWidget(self.PPQQ_cb, 3, 0, 1, 1)
         self.Correlation_cb = QtWidgets.QCheckBox(self.content_selection)
         self.Correlation_cb.setObjectName("Correlation_cb")
-        self.gridLayout_2.addWidget(self.Correlation_cb, 3, 1, 1, 1)
-        self.verticalLayout_2.addWidget(self.content_selection)
+        grid.addWidget(self.Correlation_cb, 3, 1, 1, 1)
 
-        # ---- wafer chips (dialog-local; the self-wrapping LIST is
-        # populated by stdfExporter.refreshUI/_rebuildWaferChips from
-        # waferListWithMerged, issue #102 — bounded width, never grows
-        # the dialog sideways)
-        self.wafersGroupBox = QtWidgets.QGroupBox(self.contentPage)
-        self.wafersGroupBox.setObjectName("wafersGroupBox")
-        self.wafersGroupBox.setTitle("WAFERS")
-        self.horizontalLayout_wafer = QtWidgets.QHBoxLayout(self.wafersGroupBox)
-        self.horizontalLayout_wafer.setContentsMargins(10, 5, 10, 5)
-        self.horizontalLayout_wafer.setSpacing(20)
+        # The Wafer Heat Map sheet is requested by the "Stacked Wafer Map"
+        # pill in the WAFERS card (user ruling 2026-12-31: ONE source of
+        # truth — this Report Content checkbox was the root cause of the
+        # sheet silently never exporting). The attribute survives as a
+        # HIDDEN alias the dialog keeps in sync with the pill, so the
+        # selection plumbing (`getSelectedContents`) stays untouched.
+        self.WaferHeatMap_cb = QtWidgets.QCheckBox(self.contentPage)
+        self.WaferHeatMap_cb.setObjectName("WaferHeatMap_cb")
+        self.WaferHeatMap_cb.setChecked(False)
+        self.WaferHeatMap_cb.hide()
+
+        # ---- WAFERS: the pill row + All / None (below Report Content)
+        wafers_container, self.wafersGroupBox, wafers_layout = _card(
+            self.contentPage, "WAFERS", "wafersGroupBox", "Per-export choice · defaults to all"
+        )
+        self.verticalLayout_2.addWidget(wafers_container)
+        self.waferFlowContainer = QtWidgets.QWidget(self.wafersGroupBox)
+        self.waferFlowContainer.setObjectName("waferFlowContainer")
+        self.waferFlow = FlowLayout(self.waferFlowContainer)
+        self.waferFlow.setContentsMargins(0, 0, 0, 0)
+        self.waferFlow.setSpacing(6)
+        wafers_layout.addWidget(self.waferFlowContainer)
+        self.horizontalLayout_wafer = QtWidgets.QHBoxLayout()
+        self.horizontalLayout_wafer.setSpacing(8)
         self.horizontalLayout_wafer.setObjectName("horizontalLayout_wafer")
-        self.waferList = QtWidgets.QListWidget(self.wafersGroupBox)
-        self.waferList.setObjectName("waferList")
-        self.waferList.setViewMode(QtWidgets.QListView.ViewMode.IconMode)
-        self.waferList.setFlow(QtWidgets.QListView.Flow.LeftToRight)
-        self.waferList.setWrapping(True)
-        self.waferList.setResizeMode(QtWidgets.QListView.ResizeMode.Adjust)
-        self.waferList.setSpacing(6)
-        self.waferList.setMinimumHeight(64)
-        self.waferList.setMaximumHeight(104)
-        self.horizontalLayout_wafer.addWidget(self.waferList)
+        self.horizontalLayout_wafer.addStretch(1)
         self.waferAll = QtWidgets.QPushButton(self.wafersGroupBox)
         self.waferAll.setObjectName("waferAll")
         self.waferAll.setText("All")
@@ -201,63 +265,38 @@ class Ui_exportUI:
         self.waferNone.setObjectName("waferNone")
         self.waferNone.setText("None")
         self.horizontalLayout_wafer.addWidget(self.waferNone)
-        self.verticalLayout_2.addWidget(self.wafersGroupBox)
+        wafers_layout.addLayout(self.horizontalLayout_wafer)
 
-        # ---- output path (unchanged widgets)
-        self.exportPath_selection = QtWidgets.QGroupBox(self.contentPage)
-        self.exportPath_selection.setObjectName("exportPath_selection")
-        self.exportPath_selection.setTitle("EXPORT PATH SELECTION")
-        self.horizontalLayout_3 = QtWidgets.QHBoxLayout(self.exportPath_selection)
+        # ---- OUTPUT FILE
+        path_container, self.exportPath_selection, path_layout = _card(
+            self.contentPage, "OUTPUT FILE", "exportPath_selection"
+        )
+        self.verticalLayout_2.addWidget(path_container)
+        self.horizontalLayout_3 = QtWidgets.QHBoxLayout()
+        self.horizontalLayout_3.setSpacing(8)
         self.horizontalLayout_3.setObjectName("horizontalLayout_3")
         self.plainTextEdit = QtWidgets.QPlainTextEdit(self.exportPath_selection)
-        self.plainTextEdit.setFixedHeight(32)
+        self.plainTextEdit.setFixedHeight(34)
         self.plainTextEdit.setObjectName("plainTextEdit")
-        self.horizontalLayout_3.addWidget(self.plainTextEdit)
+        self.horizontalLayout_3.addWidget(self.plainTextEdit, 1)
         self.toolButton = QtWidgets.QToolButton(self.exportPath_selection)
         self.toolButton.setObjectName("toolButton")
-        self.toolButton.setText("...")
+        self.toolButton.setText("Browse…")
         self.horizontalLayout_3.addWidget(self.toolButton)
-        self.verticalLayout_2.addWidget(self.exportPath_selection)
+        path_layout.addLayout(self.horizontalLayout_3)
 
-
-        # English defaults; MyWindow.changeLanguage re-translates via the
-        # dialog's translator as before
-        self.FileInfo_cb.setChecked(True)  # the old form's working default
-        self.DUT_cb.setChecked(True)
-        self.Addbutton.setToolTip("Add")
-        self.AddAllbutton.setToolTip("Add all")
-        self.Removebutton.setToolTip("Remove")
-        self.RemoveAllbutton.setToolTip("Remove all")
-        self.Search.setText("Search: ")
-        self.toolButton.setText("...")
-        self.FileInfo_cb.setText("File Info")
-        self.DUT_cb.setText("DUT Summary")
-        self.Trend_cb.setText("Trend Chart")
-        self.Histo_cb.setText("Histogram")
-        self.Bin_cb.setText("Bin Chart")
-        self.Wafer_cb.setText("Wafer Map")
-        self.Stat_cb.setText("Test Statistics")
-        self.GDR_DTR_cb.setText("GDR DTR Summary")
-        self.PPQQ_cb.setText("Normal Validation")
-        self.Correlation_cb.setText("Correlation")
-        self.WaferHeatMap_cb.setText("Wafer Heat Map")
-        self.TestCorrelation_cb.setText("Test Correlation")
-        self.Overview_cb.setText("Report Overview")
-
-        # issue #102 review fix: the single page scrolls when the wafer
-        # chip grid outgrows the screen (issue #202's guarantee kept) —
-        # the layout minimum must never exceed the dialog's screen cap
         self.contentScroll = QtWidgets.QScrollArea(exportUI)
         self.contentScroll.setWidgetResizable(True)
         self.contentScroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.contentScroll.setStyleSheet("background: transparent;")
         self.contentScroll.setObjectName("contentScroll")
         self.contentScroll.setWidget(self.contentPage)
-        # ---- footer: options inline with the actions, pinned below the
-        # scroll (issue #102 live-use: Confirm right of Cancel, enlarged)
+
+        # ---------- footer: options inline with the actions ----------
         self.footerWidget = QtWidgets.QWidget(exportUI)
         self.footerWidget.setObjectName("footerWidget")
         self.footerLayout = QtWidgets.QHBoxLayout(self.footerWidget)
-        self.footerLayout.setContentsMargins(0, 6, 0, 0)
+        self.footerLayout.setContentsMargins(0, 8, 0, 0)
         self.footerLayout.setSpacing(12)
         self.footerLayout.setObjectName("footerLayout")
         self.ModernReport_cb = QtWidgets.QCheckBox(self.footerWidget)
@@ -274,27 +313,46 @@ class Ui_exportUI:
         )
         self.SplitTemperature_cb.setAttribute(QtCore.Qt.WA_AlwaysShowToolTips, True)
         self.footerLayout.addWidget(self.SplitTemperature_cb)
-        spacer_footer = QtWidgets.QSpacerItem(
-            40, 10, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
-        )
-        self.footerLayout.addItem(spacer_footer)
+        self.footerLayout.addStretch(1)
         self.cancelBtn = QtWidgets.QPushButton(self.footerWidget)
         self.cancelBtn.setObjectName("cancelBtn")
         self.cancelBtn.setText("Cancel")
-        self.cancelBtn.setMinimumSize(132, 36)
+        self.cancelBtn.setMinimumSize(132, 38)
         self.footerLayout.addWidget(self.cancelBtn)
         self.confirmBtn = QtWidgets.QPushButton(self.footerWidget)
         self.confirmBtn.setObjectName("confirmBtn")
         self.confirmBtn.setText("Confirm")
         self.confirmBtn.setDefault(True)
-        self.confirmBtn.setMinimumSize(160, 36)
+        self.confirmBtn.setMinimumSize(160, 38)
         self.footerLayout.addWidget(self.confirmBtn)
 
         _layout = QtWidgets.QVBoxLayout(exportUI)
-        _layout.setContentsMargins(12, 12, 12, 12)
+        _layout.setContentsMargins(16, 16, 16, 14)
+        _layout.setSpacing(0)
         _layout.setObjectName("verticalLayout_main")
         _layout.addWidget(self.contentScroll)
         _layout.addWidget(self.footerWidget)
+
+        # English defaults; MyWindow.changeLanguage re-translates via the
+        # dialog's translator as before
+        self.Search.setText("Search: ")
+        self.FileInfo_cb.setText("File Info")
+        self.DUT_cb.setText("DUT Summary")
+        self.Trend_cb.setText("Trend Chart")
+        self.Histo_cb.setText("Histogram")
+        self.Bin_cb.setText("Bin Chart")
+        self.Wafer_cb.setText("Wafer Map")
+        self.Stat_cb.setText("Test Statistics")
+        self.GDR_DTR_cb.setText("GDR DTR Summary")
+        self.PPQQ_cb.setText("Normal Validation")
+        self.Correlation_cb.setText("Correlation")
+        self.TestCorrelation_cb.setText("Test Correlation")
+        self.Overview_cb.setText("Report Overview")
+        # the old form's working default
+        self.FileInfo_cb.setChecked(True)
+        self.DUT_cb.setChecked(True)
+        self.PPQQ_cb.setHidden(True)      # not implemented
+        self.Correlation_cb.setHidden(True)
 
         self.retranslateUi(exportUI)
         QtCore.QMetaObject.connectSlotsByName(exportUI)
