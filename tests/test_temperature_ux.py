@@ -286,7 +286,7 @@ def _create_db(path: str, populate) -> DataInterface:
     return di
 
 
-def _multi_temp_db(tmp_path):
+def _multi_temp_db(tmp_path, *, second_file_value=30.0):
     """Two files; file 0 interleaves SN_T25C / SN_T85C / SN_T-5C tags
     (mirroring the reference file, MIR TST_TEMP empty), file 1 has NO tags
     but a recorded Test Temperature of 25C. DUT values double per group so
@@ -337,9 +337,9 @@ def _multi_temp_db(tmp_path):
             temp_group = (dut_index - 1) % 3  # 25, 85, -5 order
             value = {0: 10.0, 1: 20.0, 2: 5.0}[temp_group]
             ptr.append((dut_index, 1, value, 0))
-        # file 1: value 30 for both DUTs
+        # file 1: the same reading for both DUTs (NULL for missing data)
         for dut_index in (1, 2):
-            ptr.append((dut_index, 2, 30.0, 0))
+            ptr.append((dut_index, 2, second_file_value, 0))
         conn.executemany("INSERT INTO PTR_Data VALUES (?, ?, ?, ?)", ptr)
 
     return _create_db(str(tmp_path / "multi_temp.db"), populate)
@@ -614,6 +614,7 @@ class TestTemperatureScopedLatestOnly:
 
 from PyQt5 import QtCore, QtGui, QtSql, QtWidgets
 
+from deps.ChartWidgets import HistoChart, TrendChart
 from deps.customizedQtClass import ColorSqlQueryModel, DutSortFilter, DutTableColIndex
 from deps.SharedSrc import DUT_SUMMARY_QUERY, getSetting
 
@@ -823,6 +824,21 @@ class TestSettingsDialogRegexRow:
         dlg.deleteLater()
 
 
+@pytest.mark.parametrize("chart_type", [TrendChart, HistoChart])
+def test_unsplit_chart_skips_file_with_only_nan_readings(qapp, tmp_path, chart_type):
+    di = _multi_temp_db(tmp_path, second_file_value=None)
+    chart = chart_type()
+    try:
+        chart.setFileNames(di.getFileNames())
+        payload = di.getTrendChartData((100, 0, "VDD"), 1, [-1], [0, 1])
+        chart.setData(payload)
+        assert chart.validData
+        assert [view.fileID for view in chart.view_list] == [0]
+    finally:
+        chart.close()
+        di.close()
+
+
 class TestSplitChartRendering:
     """Offscreen rendering of (fid, temp) tuple-keyed data through the REAL
     TrendChart/HistoChart setData/draw paths (issue #30)."""
@@ -854,7 +870,6 @@ class TestSplitChartRendering:
 
     def test_trend_and_histo_render_one_panel_per_temp(self, qapp):
         del qapp
-        from deps.ChartWidgets import HistoChart, TrendChart
 
         payload = self._split_payload()
         tchart = TrendChart()

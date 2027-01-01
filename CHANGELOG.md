@@ -94,6 +94,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Trend and histogram charts now skip files with no usable readings for the
+  selected test so that other files still plot correctly (#31).
 - Closing a trend chart or histogram no longer raises an error if a final
   resize arrives after its layout has been removed.
 - Hovering a point on the Trend tab shows its tooltip again in split mode:

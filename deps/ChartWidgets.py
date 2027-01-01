@@ -1194,9 +1194,13 @@ class TrendChart(GraphicViewWithMenu):
         Store info and data, calculate y axis limits for plotting
         """
         self.testInfo: dict = dataDict["TestInfo"]
-        # testData  key: fid,
-        #           value: a dict with site number as key and value: testDataDict of this site
-        self.testData: dict = dataDict["Data"]
+        # A site can remain after all its NaN readings have been filtered out.
+        # Only include panels with points in the axis limits and either chart.
+        self.testData = {
+            key: sites
+            for key, sites in dataDict["Data"].items()
+            if any(len(site["dataList"]) and len(site["dutList"]) for site in sites.values())
+        }
         # get display limit of y axis, should be
         # the max|min of (lim, spec, data)
         y_min_list = []
