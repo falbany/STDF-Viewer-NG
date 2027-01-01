@@ -20,7 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   output path. The duplicated File/Head/Site grids and DUT Selection/Result
   groups are gone, and with them the config keys they wrote (`Hide Remeasured`,
   `Keep All Runs`, `Match Wafer XY`, `DUT Result Filter`, `Exclude Aborted`,
-  `Export Manual Exclusions`) — old config files load unchanged.
+  `Export Manual Exclusions`) — old config files load unchanged. The test
+  lists stretch with the dialog so the page fits without an outer scrollbar
+  (the canvas scrolls only when the wafer rows or a small window need it),
+  and the dialog re-applies its themed surfaces when shown so its cards and
+  wells render correctly in both Light and Dark.
 
 ### Added
 

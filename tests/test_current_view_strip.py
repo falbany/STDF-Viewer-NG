@@ -9,7 +9,7 @@ tests) so future dialogs (#90 STDF, #24 Device States) reuse it unchanged.
 
 from types import SimpleNamespace
 
-from PyQt5 import QtWidgets
+from PyQt5 import QtCore, QtWidgets
 
 from deps.dut_supersede import ResultMode, SupersedeMode
 from deps.ui.current_view_strip import CurrentViewStrip, summarize_window_state
@@ -106,6 +106,19 @@ class TestCurrentViewStrip:
         # population chips gray, mode chips accent — marked via dynamic property
         assert chips[0].property("class") == "population"
         assert chips[2].property("class") == "mode"
+
+    def test_chips_are_pill_sized_and_host_styled(self, qapp):
+        """issue #102 (mockup): chips must be tall enough for the rounded
+        pill radius (a label shorter than 2x the radius renders square
+        corners in Qt 5), and mode chips are themed by the host dialog's
+        stylesheet through their dynamic `class` property rather than an
+        inline literal that ignores live theme switches."""
+        strip = CurrentViewStrip()
+        strip.set_summary({"population": ["3 files"], "modes": ["Fail only"]})
+        for chip in strip.findChildren(QtWidgets.QLabel, "stripChip"):
+            assert chip.minimumHeight() >= 24
+            assert chip.alignment() & QtCore.Qt.AlignCenter
+            assert chip.styleSheet() == ""
 
     def test_set_summary_clears_previous_chips(self, qapp):
         strip = CurrentViewStrip()

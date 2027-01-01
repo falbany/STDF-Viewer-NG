@@ -384,13 +384,12 @@ def _refresh_stylesheet_widgets(app) -> None:
     for widget in app.allWidgets():
         if widget.objectName() == "exportUI":
             # the Export dialog carries per-mode surface tokens: re-resolve
-            # them for the new mode instead of re-setting the old literals
-            # (dialog stylesheet + the pills' own styles + the accents)
-            restyle = getattr(widget, "reapplyTheme", None)
+            # the dialog stylesheet, then its children's own mode styles
+            # (wafer pills, accent buttons)
+            style_export_dialog(widget)
+            restyle = getattr(widget, "refreshThemeSurfaces", None)
             if restyle is not None:
                 restyle()
-            else:
-                style_export_dialog(widget)
             continue
         qss = widget.styleSheet()
         if qss:
@@ -561,26 +560,26 @@ EXPORT_SURFACES = {
         "canvas": DARK_WINDOW,       # dialog background
         "card": "#1A2029",           # section cards
         "well": "#11151B",           # lists / inputs inside a card
-        "border": "#3E4856",
-        "text": "#E7ECF3",
-        "muted": "#A9B5C3",          # captions: >= 4.5:1 on card
+        "border": DARK_MID,
+        "text": DARK_TEXT,
+        "muted": DARK_DISABLED,          # captions: >= 4.5:1 on card
         "pill": "#232B36",
-        "pill_border": "#4A5563",
+        "pill_border": DARK_MID,
         "accent": ACCENT,
-        "accent_text": "#FFFFFF",
+        "accent_text": DARK_TEXT,
         "mode": "#1478D4",           # the strip's active-mode chips
     },
     "Light": {
         "canvas": LIGHT_WINDOW,
         "card": "#FFFFFF",
         "well": "#F3F5F9",
-        "border": LIGHT_MID,
+        "border": LIGHT_SHADOW,
         "text": LIGHT_TEXT,
-        "muted": "#5B6B7E",          # captions: >= 4.5:1 on white
+        "muted": LIGHT_DISABLED,          # captions: >= 4.5:1 on white
         "pill": "#F3F5F9",
         "pill_border": LIGHT_MID,
         "accent": ACCENT,
-        "accent_text": "#FFFFFF",
+        "accent_text": LIGHT_TEXT,
         "mode": "#1478D4",
     },
 }
@@ -604,6 +603,17 @@ def export_dialog_qss(mode: str) -> str:
 QDialog#exportUI {{
     background: {s["canvas"]};
 }}
+/* the scroll chrome stays transparent WITHOUT a whole-subtree widget
+   stylesheet: setting `background: transparent` on contentPage/contentScroll
+   cascaded to every descendant and wiped the card/list/pill backgrounds
+   (the lists lost their wells, the chips their fill/radius) */
+QScrollArea#contentScroll {{
+    background: transparent;
+    border: none;
+}}
+QScrollArea#contentScroll > QWidget > QWidget#contentPage {{
+    background: transparent;
+}}
 /* ---- section cards: flat, 1px border ---- */
 QFrame#exportCard {{
     background: {s["card"]};
@@ -620,7 +630,7 @@ QLabel#exportCardHint {{
     color: {s["muted"]};
     font-size: 11px;
 }}
-/* ---- inner wells: frameless rounded insets on the card ---- */
+/* ---- input / list wells: subtle inset on the card, 1px hairline ---- */
 QLineEdit, QPlainTextEdit {{
     background: {s["well"]};
     border: 1px solid {s["border"]};
@@ -631,13 +641,16 @@ QLineEdit, QPlainTextEdit {{
 }}
 QListView#TestList, QListView#ExportTestList {{
     background: {s["well"]};
-    border: none;
+    border: 1px solid {s["border"]};
     border-radius: 8px;
     padding: 4px;
     color: {s["text"]};
     selection-background-color: {s["mode"]};
     selection-color: #FFFFFF;
     outline: none;
+}}
+QListView#TestList::item, QListView#ExportTestList::item {{
+    padding: 2px 6px;
 }}
 /* ---- current-view strip (built by CurrentViewStrip, same tokens) ---- */
 QWidget#currentViewStrip {{
@@ -655,35 +668,21 @@ QWidget#currentViewStrip QLabel#stripCaption {{
     color: {s["muted"]};
     font-size: 11px;
 }}
+/* pills: height comes from CurrentViewStrip (>= 24px) so radius 12px
+   always stays below half the height — a larger radius makes Qt 5 fall
+   back to square corners */
 QLabel#stripChip {{
     background: {s["pill"]};
     color: {s["text"]};
     border: 1px solid {s["pill_border"]};
-    border-radius: 11px;
-    padding: 3px 10px;
+    border-radius: 12px;
+    padding: 0px 12px;
     font-size: 11px;
 }}
 QLabel#stripChip[class="mode"] {{
     background: {s["mode"]};
     color: #FFFFFF;
     border: 1px solid {s["mode"]};
-}}
-/* ---- wafer pills: checkable, accent-filled when checked (mockup) ---- */
-QToolButton[waferPill="true"] {{
-    background: {s["pill"]};
-    color: {s["text"]};
-    border: 1px solid {s["pill_border"]};
-    border-radius: 13px;
-    padding: 4px 12px;
-    font-size: 11px;
-}}
-QToolButton[waferPill="true"]:hover {{
-    border: 1px solid {s["mode"]};
-}}
-QToolButton[waferPill="true"]:checked {{
-    background: {s["accent"]};
-    color: {s["accent_text"]};
-    border: 1px solid {s["accent"]};
 }}
 /* ---- compact buttons: pick, clear, browse, All/None ---- */
 QPushButton#Addbutton, QPushButton#AddAllbutton, QPushButton#Removebutton,
@@ -692,7 +691,7 @@ QToolButton#Clear, QToolButton#toolButton {{
     background: {s["pill"]};
     color: {s["text"]};
     border: 1px solid {s["pill_border"]};
-    border-radius: 7px;
+    border-radius: 8px;
     padding: 4px 12px;
 }}
 QPushButton#Addbutton:hover, QPushButton#AddAllbutton:hover,

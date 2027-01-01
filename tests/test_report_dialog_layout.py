@@ -14,7 +14,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt5 import QtCore, QtGui, QtWidgets
 
 from deps.dut_supersede import ResultMode, SupersedeMode
 from deps.exporter.selection import ReportSelection
@@ -512,6 +512,158 @@ class TestWaferGroupGating:
         content_container = exporter.exportUI.content_selection.parentWidget()
         wafers_container = exporter.exportUI.wafersGroupBox.parentWidget()
         assert lo.indexOf(content_container) < lo.indexOf(wafers_container)
+
+
+class TestMockupPolish:
+    """issue #102 visual pass: list wells are visible, section titles and
+    hints share one header row, and the wafer All/None toggles sit inline
+    with the WAFERS title on the right."""
+
+    def test_lists_have_well_fill_and_border_in_both_themes(self):
+        from deps.theme import export_dialog_qss
+
+        for mode in ("Dark", "Light"):
+            qss = export_dialog_qss(mode)
+            start = qss.index("QListView#TestList")
+            rule = qss[start : qss.index("}", start)]
+            assert "background:" in rule
+            assert "border: 1px solid" in rule
+
+    def test_scroll_chrome_does_not_cascade_transparent_stylesheets(self, exporter):
+        # a widget-level `background: transparent` on contentPage/contentScroll
+        # cascaded into every child and wiped list/pill backgrounds
+        assert exporter.exportUI.contentPage.styleSheet() == ""
+        assert exporter.exportUI.contentScroll.styleSheet() == ""
+
+    def test_path_field_has_no_stray_vertical_scrollbar(self, exporter):
+        assert (
+            exporter.exportUI.plainTextEdit.verticalScrollBarPolicy()
+            == QtCore.Qt.ScrollBarAlwaysOff
+        )
+
+    def test_section_headers_are_inline_and_wafer_toggles_right_aligned(
+        self, qapp, exporter
+    ):
+        exporter.show()
+        qapp.processEvents()
+        try:
+            ui = exporter.exportUI
+            for card in (ui.testsGroupBox, ui.wafersGroupBox):
+                section = card.parentWidget()
+                title = section.findChild(QtWidgets.QLabel, "exportCardTitle")
+                hint = section.findChild(QtWidgets.QLabel, "exportCardHint")
+                assert title is not None and hint is not None
+                # same row: vertical centres within 2 px, hint after title
+                assert abs(title.geometry().center().y() - hint.geometry().center().y()) <= 2
+                assert hint.geometry().left() > title.geometry().right()
+                assert hint.geometry().left() - title.geometry().right() < 30
+
+            wafers_section = ui.wafersGroupBox.parentWidget()
+            wafer_title = wafers_section.findChild(QtWidgets.QLabel, "exportCardTitle")
+            wafer_hint = wafers_section.findChild(QtWidgets.QLabel, "exportCardHint")
+            for button in (ui.waferAll, ui.waferNone):
+                assert button.parentWidget() is wafers_section
+                assert (
+                    abs(button.geometry().center().y() - wafer_title.geometry().center().y()) <= 3
+                )
+                assert button.geometry().left() > wafer_hint.geometry().right()
+            assert ui.waferAll.geometry().right() < ui.waferNone.geometry().left()
+            # right-aligned against the section edge
+            assert wafers_section.width() - ui.waferNone.geometry().right() <= 4
+        finally:
+            exporter.hide()
+
+    @pytest.mark.parametrize("mode", ["Light", "Dark"])
+    def test_dialog_surfaces_survive_the_parent_window_stylesheet(self, qapp, mode):
+        """The main window's generated root stylesheet contains
+        `QScrollArea > QWidget > QWidget { background: transparent; }`.
+        When the dialog is parented to that window, Qt 5 lets that ancestor
+        rule win on the first polish and wipes the card/well fills unless
+        the dialog stylesheet is re-applied after show (the user-visible
+        'screenshot looks unstyled' bug)."""
+        from deps.SharedSrc import getSetting
+        from deps.theme import EXPORT_SURFACES
+
+        old_theme = getSetting().gen.theme
+        parent = QtWidgets.QWidget()
+        parent.setStyleSheet("QScrollArea > QWidget > QWidget { background: transparent; }")
+        parent.data_interface = None
+        for name, value in (
+            ("getCheckedFiles", lambda: [0, 2]),
+            ("getCheckedSites", lambda: [-1]),
+            ("getCheckedHeads", lambda: [0]),
+            ("getCheckedTemperatures", lambda: None),
+            ("getSupersedeMode", lambda: SupersedeMode.DEFAULT),
+            ("getResultMode", lambda: ResultMode.ALL),
+            ("isExcludeAborted", lambda: False),
+            ("isMatchWaferXY", lambda: False),
+        ):
+            setattr(parent, name, value)
+        ex = None
+        try:
+            getSetting().gen.theme = mode
+            ex = stdfExporter(parent)
+            ex.applyScreenBounds = lambda: ex.setMaximumSize(3000, 3000)
+            ex.setMaximumSize(3000, 3000)
+            ex.refreshUI(TEST_ITEMS, WAVER_ITEMS)
+            ex.resize(874, 766)
+            ex.show()
+            qapp.processEvents()
+            qapp.processEvents()
+            image = ex.grab().toImage()
+
+            card = ex.exportUI.testsGroupBox
+            card_pt = card.mapTo(ex, QtCore.QPoint(4, card.height() // 2))
+            well = ex.exportUI.TestList
+            well_pt = well.mapTo(ex, QtCore.QPoint(well.width() // 2, well.height() - 8))
+            assert (
+                QtGui.QColor(image.pixel(card_pt)).name().upper()
+                == EXPORT_SURFACES[mode]["card"].upper()
+            )
+            assert (
+                QtGui.QColor(image.pixel(well_pt)).name().upper()
+                == EXPORT_SURFACES[mode]["well"].upper()
+            )
+        finally:
+            if ex is not None:
+                ex.hide()
+                ex.deleteLater()
+            getSetting().gen.theme = old_theme
+            parent.deleteLater()
+
+    def test_test_lists_stretch_with_dialog_height(self, qapp, exporter):
+        """The two list wells absorb spare height, and shrink to their
+        minimum before the page starts scrolling."""
+        exporter.applyScreenBounds = lambda: exporter.setMaximumSize(3000, 3000)
+        exporter.setMaximumSize(3000, 3000)
+        exporter.show()
+        qapp.processEvents()
+        try:
+            scroll = exporter.exportUI.contentScroll
+            available = exporter.exportUI.TestList
+            exported = exporter.exportUI.ExportTestList
+            exporter.resize(874, 766)
+            qapp.processEvents()
+            qapp.processEvents()
+            assert scroll.verticalScrollBar().maximum() == 0
+            assert available.height() == exported.height()
+            short_height = available.height()
+            assert short_height >= available.minimumHeight()
+
+            exporter.resize(874, 1100)
+            qapp.processEvents()
+            qapp.processEvents()
+            assert scroll.verticalScrollBar().maximum() == 0
+            assert available.height() == exported.height()
+            assert available.height() > short_height
+
+            exporter.resize(874, 620)
+            qapp.processEvents()
+            qapp.processEvents()
+            assert scroll.verticalScrollBar().maximum() > 0
+            assert available.height() >= available.minimumHeight()
+        finally:
+            exporter.hide()
 
 
 class TestOutPathPrefill:

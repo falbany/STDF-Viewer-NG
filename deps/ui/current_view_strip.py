@@ -48,25 +48,7 @@ from PyQt5 import QtCore, QtWidgets
 from deps.dut_supersede import ResultMode, SupersedeMode
 
 STRIP_CAPTION = "Follows the Filters panel — change filters in the main window"
-
-
-def strip_mode_chip_qss() -> str:
-    """The active-mode chip's accent fill, from the ACTIVE theme's export
-    surface tokens (re-resolved on every set_summary, so a live theme
-    switch restyles the strip with its host)."""
-    from deps.theme import EXPORT_SURFACES, resolve_theme_mode  # lazy: theme imports SharedSrc
-
-    s = EXPORT_SURFACES[resolve_theme_mode()]
-    return (
-        f"QLabel#stripChip {{ background: {s['mode']}; color: #FFFFFF; "
-        f"border: 1px solid {s['mode']}; border-radius: 11px; padding: 3px 10px; }}"
-    )
 STRIP_HEADER = "EXPORTING — CURRENT VIEW (DUTs)"
-
-# palette-driven: the card, the pill chips and the small header/caption
-# follow both themes (palette(mid) instead of placeholder-text — Qt 5.15
-# QSS silently drops roles it does not know, see the qt5-qss notes)
-
 
 
 def _format_index_selection(label: str, values: list[int], all_sentinel: int = -1) -> str:
@@ -135,13 +117,11 @@ class CurrentViewStrip(QtWidgets.QWidget):
         super().__init__(parent)
         self.setObjectName("currentViewStrip")
         # a plain-QWidget subclass ignores QSS background/border unless it
-        # paints the styled background itself (the card was invisible)
-        # a plain-QWidget subclass ignores QSS background/border unless it
         # paints the styled background itself — this IS the strip card
         self.setAttribute(QtCore.Qt.WA_StyledBackground, True)
         layout = QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(10, 7, 10, 7)
-        layout.setSpacing(4)
+        layout.setContentsMargins(12, 9, 12, 9)
+        layout.setSpacing(5)
 
         self.header = QtWidgets.QLabel(STRIP_HEADER, self)
         self.header.setObjectName("stripHeader")
@@ -151,7 +131,7 @@ class CurrentViewStrip(QtWidgets.QWidget):
         self.chipRow.setObjectName("stripChips")
         self.chipLayout = QtWidgets.QHBoxLayout(self.chipRow)
         self.chipLayout.setContentsMargins(0, 0, 0, 0)
-        self.chipLayout.setSpacing(5)
+        self.chipLayout.setSpacing(6)
         layout.addWidget(self.chipRow)
 
         self.caption = QtWidgets.QLabel(STRIP_CAPTION, self)
@@ -170,24 +150,26 @@ class CurrentViewStrip(QtWidgets.QWidget):
                 widget.setParent(None)
                 widget.deleteLater()
 
+        # population chips left, active modes pushed to the right
         for text in summary.get("population", []):
             self.chipLayout.addWidget(self._make_chip(text, "population"))
-        spacer = QtWidgets.QSpacerItem(
-            10, 10, QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum
-        )
-        self.chipLayout.addItem(spacer)
+        self.chipLayout.addStretch(1)
         for text in summary.get("modes", []):
             self.chipLayout.addWidget(self._make_chip(text, "mode"))
 
     def _make_chip(self, text: str, kind: str) -> QtWidgets.QLabel:
-        """One pill label. Mode chips carry their OWN stylesheet (the
-        accent fill): Qt evaluates `[class="mode"]` property selectors at
-        the construction polish — before `setProperty` runs — so a
-        property rule on the host never matched (mode chips rendered as
-        plain outlined pills in the first render)."""
+        """One pill label, styled by the host dialog's stylesheet through
+        its dynamic `class` property. The repolish is required because Qt
+        evaluates property selectors before `setProperty` runs — without
+        it a `[class="mode"]` rule never matches and mode chips render as
+        plain outlined pills."""
         chip = QtWidgets.QLabel(text, self.chipRow)
         chip.setObjectName("stripChip")
         chip.setProperty("class", kind)
-        if kind == "mode":
-            chip.setStyleSheet(strip_mode_chip_qss())
+        # fixed pill height: border-radius 12px needs at least 24px of
+        # height, otherwise Qt 5 draws square corners (live-use report)
+        chip.setMinimumHeight(24)
+        chip.setAlignment(QtCore.Qt.AlignCenter)
+        chip.style().unpolish(chip)
+        chip.style().polish(chip)
         return chip

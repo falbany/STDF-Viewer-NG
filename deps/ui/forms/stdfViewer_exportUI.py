@@ -46,24 +46,51 @@ _CARD_SPACING = 14
 _CARD_PADDING = 12
 
 
+class _StretchyListView(QtWidgets.QListView):
+    """List well that expands with spare height and shrinks to its minimum.
+
+    QAbstractScrollArea's default size hint is ~190 px tall. The wafer pill
+    row uses a height-for-width layout, which makes the page's layout
+    height-for-width too, and that calculation feeds every child's size
+    hint into the page's minimum height — pinning the test lists at their
+    full default height and forcing the whole page to scroll even when the
+    dialog has room to shrink the lists instead. Reporting the configured
+    minimum height as the vertical size hint lets the layout's stretch
+    factors hand the lists all available height, down to the minimum,
+    before the outer scroll area starts scrolling.
+    """
+
+    def sizeHint(self):  # noqa: N802 (Qt API)
+        hint = super().sizeHint()
+        return QtCore.QSize(
+            hint.width(), max(self.minimumHeight(), self.minimumSizeHint().height())
+        )
+
+
 def _card(parent, title: str, object_name: str, hint: str = ""):
-    """One section: a title label (and optional hint) above a bordered
-    `QFrame#exportCard`. Returns `(container, card_frame, card_layout)`.
+    """One section: an inline header row (title + optional hint, with room
+    for trailing controls on the right) above a bordered `QFrame#exportCard`.
+    Returns `(container, card_frame, card_layout, header_layout)`.
     The card frame carries `object_name` so callers keep addressing the
     section by its historical name (enable/disable, geometry queries)."""
     container = QtWidgets.QWidget(parent)
     container.setObjectName(f"{object_name}_section")
     outer = QtWidgets.QVBoxLayout(container)
     outer.setContentsMargins(0, 0, 0, 0)
-    outer.setSpacing(6)
+    outer.setSpacing(8)
 
+    header = QtWidgets.QHBoxLayout()
+    header.setContentsMargins(0, 0, 0, 0)
+    header.setSpacing(12)
     title_label = QtWidgets.QLabel(title, container)
     title_label.setObjectName("exportCardTitle")
-    outer.addWidget(title_label)
+    header.addWidget(title_label, 0, QtCore.Qt.AlignVCenter)
     if hint:
         hint_label = QtWidgets.QLabel(hint, container)
         hint_label.setObjectName("exportCardHint")
-        outer.addWidget(hint_label)
+        header.addWidget(hint_label, 0, QtCore.Qt.AlignVCenter)
+    header.addStretch(1)
+    outer.addLayout(header)
 
     card = QtWidgets.QFrame(container)
     card.setObjectName("exportCard")
@@ -71,8 +98,10 @@ def _card(parent, title: str, object_name: str, hint: str = ""):
     layout = QtWidgets.QVBoxLayout(card)
     layout.setContentsMargins(_CARD_PADDING, _CARD_PADDING, _CARD_PADDING, _CARD_PADDING)
     layout.setSpacing(8)
-    outer.addWidget(card)
-    return container, card, layout
+    # stretch 1 lets a container that is given extra height (the TESTS
+    # section) hand it all to the card instead of leaving a gap
+    outer.addWidget(card, 1)
+    return container, card, layout, header
 
 
 class Ui_exportUI:
@@ -83,7 +112,6 @@ class Ui_exportUI:
         # ---------- the scrolling canvas ----------
         self.contentPage = QtWidgets.QWidget(exportUI)
         self.contentPage.setObjectName("contentPage")
-        self.contentPage.setStyleSheet("background: transparent;")
         self.verticalLayout_2 = QtWidgets.QVBoxLayout(self.contentPage)
         self.verticalLayout_2.setContentsMargins(0, 0, 6, 0)
         self.verticalLayout_2.setSpacing(_CARD_SPACING)
@@ -99,10 +127,13 @@ class Ui_exportUI:
         self.verticalLayout_2.addWidget(self.stripHost)
 
         # ---- TESTS: search + the dual-list picker in one card
-        tests_container, self.testsGroupBox, tests_layout = _card(
+        tests_container, self.testsGroupBox, tests_layout, _tests_header = _card(
             self.contentPage, "TESTS", "testsGroupBox", "Per-export choice · defaults to all"
         )
-        self.verticalLayout_2.addWidget(tests_container)
+        # the test lists are the flexible part of the page: they absorb
+        # spare height when the dialog grows (and shrink to their minimum
+        # before the outer scroll area kicks in)
+        self.verticalLayout_2.addWidget(tests_container, 1)
         self.verticalLayout_tests = tests_layout
 
         self.horizontalLayout_search = QtWidgets.QHBoxLayout()
@@ -128,17 +159,23 @@ class Ui_exportUI:
         self.test_selection = QtWidgets.QGroupBox(self.testsGroupBox)
         self.test_selection.setObjectName("test_selection")
         self.test_selection.setTitle("Available")
+        self.test_selection.setSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Expanding
+        )
         self.verticalLayout_5 = QtWidgets.QVBoxLayout(self.test_selection)
         self.verticalLayout_5.setContentsMargins(0, 22, 0, 0)
         self.verticalLayout_5.setSpacing(4)
         self.verticalLayout_5.setObjectName("verticalLayout_5")
-        self.TestList = QtWidgets.QListView(self.test_selection)
+        self.TestList = _StretchyListView(self.test_selection)
         self.TestList.setObjectName("TestList")
         # the app's monospace (the main window's test list font): keeps the
         # `num \t pmr \t name` columns aligned like the mockup
         self.TestList.setFont(QtGui.QFont(getSetting().gen.font))
-        self.TestList.setMinimumHeight(150)
-        self.verticalLayout_5.addWidget(self.TestList)
+        self.TestList.setMinimumHeight(96)
+        self.TestList.setSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding
+        )
+        self.verticalLayout_5.addWidget(self.TestList, 1)
         self.horizontalLayout_box.addWidget(self.test_selection, 1)
 
         self.verticalLayout_pickbuttons = QtWidgets.QVBoxLayout()
@@ -170,20 +207,26 @@ class Ui_exportUI:
         self.exportTest = QtWidgets.QGroupBox(self.testsGroupBox)
         self.exportTest.setObjectName("exportTest")
         self.exportTest.setTitle("Export list · 0 selected")
+        self.exportTest.setSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Expanding
+        )
         self.verticalLayout_6 = QtWidgets.QVBoxLayout(self.exportTest)
         self.verticalLayout_6.setContentsMargins(0, 22, 0, 0)
         self.verticalLayout_6.setSpacing(4)
         self.verticalLayout_6.setObjectName("verticalLayout_6")
-        self.ExportTestList = QtWidgets.QListView(self.exportTest)
+        self.ExportTestList = _StretchyListView(self.exportTest)
         self.ExportTestList.setObjectName("ExportTestList")
         self.ExportTestList.setFont(QtGui.QFont(getSetting().gen.font))
-        self.ExportTestList.setMinimumHeight(150)
-        self.verticalLayout_6.addWidget(self.ExportTestList)
+        self.ExportTestList.setMinimumHeight(96)
+        self.ExportTestList.setSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding
+        )
+        self.verticalLayout_6.addWidget(self.ExportTestList, 1)
         self.horizontalLayout_box.addWidget(self.exportTest, 1)
-        tests_layout.addLayout(self.horizontalLayout_box)
+        tests_layout.addLayout(self.horizontalLayout_box, 1)
 
         # ---- REPORT CONTENT: the sheet grid (4 columns)
-        content_container, self.content_selection, content_layout = _card(
+        content_container, self.content_selection, content_layout, _content_header = _card(
             self.contentPage, "REPORT CONTENT", "content_selection"
         )
         self.verticalLayout_2.addWidget(content_container)
@@ -242,8 +285,9 @@ class Ui_exportUI:
         self.WaferHeatMap_cb.setChecked(False)
         self.WaferHeatMap_cb.hide()
 
-        # ---- WAFERS: the pill row + All / None (below Report Content)
-        wafers_container, self.wafersGroupBox, wafers_layout = _card(
+        # ---- WAFERS: the pill row (below Report Content), All / None
+        # inline with the section title on the right (mockup)
+        wafers_container, self.wafersGroupBox, wafers_layout, wafers_header = _card(
             self.contentPage, "WAFERS", "wafersGroupBox", "Per-export choice · defaults to all"
         )
         self.verticalLayout_2.addWidget(wafers_container)
@@ -253,22 +297,17 @@ class Ui_exportUI:
         self.waferFlow.setContentsMargins(0, 0, 0, 0)
         self.waferFlow.setSpacing(6)
         wafers_layout.addWidget(self.waferFlowContainer)
-        self.horizontalLayout_wafer = QtWidgets.QHBoxLayout()
-        self.horizontalLayout_wafer.setSpacing(8)
-        self.horizontalLayout_wafer.setObjectName("horizontalLayout_wafer")
-        self.horizontalLayout_wafer.addStretch(1)
-        self.waferAll = QtWidgets.QPushButton(self.wafersGroupBox)
+        self.waferAll = QtWidgets.QPushButton(wafers_container)
         self.waferAll.setObjectName("waferAll")
         self.waferAll.setText("All")
-        self.horizontalLayout_wafer.addWidget(self.waferAll)
-        self.waferNone = QtWidgets.QPushButton(self.wafersGroupBox)
+        wafers_header.addWidget(self.waferAll, 0, QtCore.Qt.AlignVCenter)
+        self.waferNone = QtWidgets.QPushButton(wafers_container)
         self.waferNone.setObjectName("waferNone")
         self.waferNone.setText("None")
-        self.horizontalLayout_wafer.addWidget(self.waferNone)
-        wafers_layout.addLayout(self.horizontalLayout_wafer)
+        wafers_header.addWidget(self.waferNone, 0, QtCore.Qt.AlignVCenter)
 
         # ---- OUTPUT FILE
-        path_container, self.exportPath_selection, path_layout = _card(
+        path_container, self.exportPath_selection, path_layout, _path_header = _card(
             self.contentPage, "OUTPUT FILE", "exportPath_selection"
         )
         self.verticalLayout_2.addWidget(path_container)
@@ -277,6 +316,9 @@ class Ui_exportUI:
         self.horizontalLayout_3.setObjectName("horizontalLayout_3")
         self.plainTextEdit = QtWidgets.QPlainTextEdit(self.exportPath_selection)
         self.plainTextEdit.setFixedHeight(34)
+        # single-line path field: no vertical scrollbar (it otherwise shows
+        # a stray handle because the document margin exceeds the viewport)
+        self.plainTextEdit.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         self.plainTextEdit.setObjectName("plainTextEdit")
         self.horizontalLayout_3.addWidget(self.plainTextEdit, 1)
         self.toolButton = QtWidgets.QToolButton(self.exportPath_selection)
@@ -288,7 +330,6 @@ class Ui_exportUI:
         self.contentScroll = QtWidgets.QScrollArea(exportUI)
         self.contentScroll.setWidgetResizable(True)
         self.contentScroll.setFrameShape(QtWidgets.QFrame.NoFrame)
-        self.contentScroll.setStyleSheet("background: transparent;")
         self.contentScroll.setObjectName("contentScroll")
         self.contentScroll.setWidget(self.contentPage)
 

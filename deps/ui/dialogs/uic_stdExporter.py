@@ -1131,11 +1131,15 @@ class stdfExporter(QtWidgets.QDialog):
         style_export_dialog(self)
 
     def reapplyTheme(self) -> None:
-        """Re-resolve every theme-token surface for the ACTIVE mode — the
-        live theme switch (theme._refresh_stylesheet_widgets) calls this
-        instead of re-setting stale literals: the dialog stylesheet, the
-        wafer pills' own stylesheets, and the confirm/cancel accents."""
+        """Re-resolve every theme-token surface for the ACTIVE mode: the
+        dialog stylesheet plus the children's own per-mode stylesheets."""
         style_export_dialog(self)
+        self.refreshThemeSurfaces()
+
+    def refreshThemeSurfaces(self) -> None:
+        """Re-apply the per-mode styles the dialog's children carry in their
+        own stylesheets (wafer pills and the confirm/cancel accents) — called
+        on a live theme switch after the dialog stylesheet is re-resolved."""
         surfaces = EXPORT_SURFACES[resolve_theme_mode()]
         for pill in self.wafer_cb_dict.values():
             pill.applyPillStyle(surfaces)
@@ -1197,6 +1201,13 @@ class stdfExporter(QtWidgets.QDialog):
         # screen than the one it was created on
         self.applyScreenBounds()
         super().showEvent(event)
+        # Qt 5 quirk: the dialog is parented to the main window, whose
+        # root stylesheet contains `QScrollArea > QWidget > QWidget {
+        # background: transparent; }`. A dialog stylesheet set at
+        # construction can lose to that ancestor rule on the first polish,
+        # wiping card/list/pill backgrounds until the stylesheet is set
+        # again. Re-resolve once the dialog is actually being shown.
+        self.reapplyTheme()
 
     def showUI(self):
         # used to determine the source of close event

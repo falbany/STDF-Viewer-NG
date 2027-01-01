@@ -754,6 +754,46 @@ class TestExporterButtonsDarkCleanup:
             exporter.deleteLater()
             parent.deleteLater()
 
+    def test_live_theme_switch_restyles_dialog_and_wafer_pills(self, qapp):
+        """The dialog stylesheet and the pills' own stylesheets both carry
+        theme-token literals, so a live switch must re-resolve both."""
+        from deps.SharedSrc import getSetting
+        from deps.dut_supersede import ResultMode, SupersedeMode
+        from deps.theme import EXPORT_SURFACES
+        from deps.ui.dialogs.uic_stdExporter import stdfExporter
+
+        parent = QtWidgets.QWidget()
+        parent.data_interface = None
+        for name, value in (
+            ("getCheckedFiles", lambda: [0]),
+            ("getCheckedSites", lambda: [-1]),
+            ("getCheckedHeads", lambda: [0]),
+            ("getCheckedTemperatures", lambda: None),
+            ("getSupersedeMode", lambda: SupersedeMode.DEFAULT),
+            ("getResultMode", lambda: ResultMode.ALL),
+            ("isExcludeAborted", lambda: False),
+            ("isMatchWaferXY", lambda: False),
+        ):
+            setattr(parent, name, value)
+        old_theme = getSetting().gen.theme
+        try:
+            getSetting().gen.theme = "Dark"
+            apply_theme(qapp, "Dark")
+            exporter = stdfExporter(parent)
+            exporter.refreshUI(["1000\t0\tX"], ["-\tSTACK"])
+            pill = next(iter(exporter.waferChipDict().values()))
+            assert EXPORT_SURFACES["Dark"]["card"] in exporter.styleSheet()
+            assert EXPORT_SURFACES["Dark"]["pill"] in pill.styleSheet()
+
+            getSetting().gen.theme = "Light"
+            apply_theme(qapp, "Light")
+            assert EXPORT_SURFACES["Light"]["card"] in exporter.styleSheet()
+            assert EXPORT_SURFACES["Light"]["pill"] in pill.styleSheet()
+            exporter.deleteLater()
+        finally:
+            getSetting().gen.theme = old_theme
+            parent.deleteLater()
+
 
 class TestDialogButtonsModernStyles:
     def test_converter_buttons_use_modern_styles(self, qapp):
