@@ -868,24 +868,33 @@ class TestMockupPolish:
             scroll = exporter.exportUI.contentScroll
             available = exporter.exportUI.TestList
             exported = exporter.exportUI.ExportTestList
-            exporter.resize(874, 766)
-            qapp.processEvents()
-            qapp.processEvents()
+
+            def settle(height):
+                exporter.resize(874, height)
+                qapp.processEvents()
+                qapp.processEvents()
+
+            # Derive the fit threshold from the live layout: font metrics
+            # differ across platforms and system font sizes (Linux offscreen
+            # is ~15 px taller than macOS here), so a hard-coded height
+            # would flake on the other platform.
+            settle(766)
+            chrome = exporter.height() - scroll.viewport().height()
+            page_min = scroll.widget().minimumSizeHint().height()
+            fit_height = chrome + page_min + 16
+
+            settle(fit_height)
             assert scroll.verticalScrollBar().maximum() == 0
             assert available.height() == exported.height()
             short_height = available.height()
             assert short_height >= available.minimumHeight()
 
-            exporter.resize(874, 1100)
-            qapp.processEvents()
-            qapp.processEvents()
+            settle(fit_height + 334)
             assert scroll.verticalScrollBar().maximum() == 0
             assert available.height() == exported.height()
             assert available.height() > short_height
 
-            exporter.resize(874, 620)
-            qapp.processEvents()
-            qapp.processEvents()
+            settle(fit_height - 120)
             assert scroll.verticalScrollBar().maximum() > 0
             assert available.height() >= available.minimumHeight()
         finally:
