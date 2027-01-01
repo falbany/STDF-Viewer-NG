@@ -382,6 +382,15 @@ def _refresh_stylesheet_widgets(app) -> None:
     window and its already-created dialogs.
     """
     for widget in app.allWidgets():
+        if widget.objectName() == "exportUI":
+            # the Export dialog carries per-mode surface tokens: re-resolve
+            # the dialog stylesheet, then its children's own mode styles
+            # (wafer pills, accent buttons)
+            style_export_dialog(widget)
+            restyle = getattr(widget, "refreshThemeSurfaces", None)
+            if restyle is not None:
+                restyle()
+            continue
         qss = widget.styleSheet()
         if qss:
             widget.setStyleSheet(qss)
@@ -541,3 +550,236 @@ def apply_saved_theme(app) -> None:
     if mode == "Auto":
         mode = resolve_system_mode()
     apply_theme(app, mode)
+
+
+# Export dialog surface tokens (issue #102, mockup-faithful): per-theme
+# literal tones — palette() roles alone cannot express the mockup's
+# card-on-canvas layering (window < card < well) in both themes.
+EXPORT_SURFACES = {
+    "Dark": {
+        "canvas": DARK_WINDOW,       # dialog background
+        "card": "#1A2029",           # section cards
+        "well": "#11151B",           # lists / inputs inside a card
+        "border": DARK_MID,
+        "text": DARK_TEXT,
+        "muted": DARK_DISABLED,          # captions: >= 4.5:1 on card
+        "pill": "#232B36",
+        "pill_border": DARK_MID,
+        "accent": ACCENT,
+        "accent_text": DARK_TEXT,
+        "mode": "#1478D4",           # the strip's active-mode chips
+    },
+    "Light": {
+        "canvas": LIGHT_WINDOW,
+        "card": "#FFFFFF",
+        "well": "#F3F5F9",
+        "border": LIGHT_SHADOW,
+        "text": LIGHT_TEXT,
+        "muted": LIGHT_DISABLED,          # captions: >= 4.5:1 on white
+        "pill": "#F3F5F9",
+        "pill_border": LIGHT_MID,
+        "accent": ACCENT,
+        "accent_text": LIGHT_TEXT,
+        "mode": "#1478D4",
+    },
+}
+
+
+def resolve_theme_mode() -> str:
+    """The ACTIVE theme mode ("Light" | "Dark") — `Auto` resolves the OS
+    like `apply_saved_theme`; a corrupt value falls back to Light."""
+    mode = getSetting().gen.theme
+    if mode not in ("Light", "Dark"):
+        mode = resolve_system_mode()
+    return mode
+
+
+def export_dialog_qss(mode: str) -> str:
+    """The Export dialog's stylesheet for `mode` (issue #102 mockup):
+    flat section cards with their titles OUTSIDE the frame (no underline
+    through the label), frameless inner wells, pill chips, 4.5:1+ text."""
+    s = EXPORT_SURFACES["Dark" if mode == "Dark" else "Light"]
+    return f"""
+QDialog#exportUI {{
+    background: {s["canvas"]};
+}}
+/* the scroll chrome stays transparent WITHOUT a whole-subtree widget
+   stylesheet: setting `background: transparent` on contentPage/contentScroll
+   cascaded to every descendant and wiped the card/list/pill backgrounds
+   (the lists lost their wells, the chips their fill/radius) */
+QScrollArea#contentScroll {{
+    background: transparent;
+    border: none;
+}}
+QScrollArea#contentScroll > QWidget > QWidget#contentPage {{
+    background: transparent;
+}}
+/* ---- section cards: flat, 1px border ---- */
+QFrame#exportCard {{
+    background: {s["card"]};
+    border: 1px solid {s["border"]};
+    border-radius: 10px;
+}}
+/* a disabled section (e.g. WAFERS with no wafer data / Wafer Map off)
+   visibly recedes from the active cards */
+QFrame#exportCard:disabled {{
+    background: {s["well"]};
+    border: 1px solid {s["border"]};
+    border-radius: 10px;
+}}
+QLabel#exportCardTitle {{
+    color: {s["muted"]};
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}}
+QLabel#exportCardHint {{
+    color: {s["muted"]};
+    font-size: 11px;
+}}
+/* ---- input / list wells: subtle inset on the card, 1px hairline ---- */
+QLineEdit, QPlainTextEdit {{
+    background: {s["well"]};
+    border: 1px solid {s["border"]};
+    border-radius: 8px;
+    color: {s["text"]};
+    selection-background-color: {s["mode"]};
+    selection-color: #FFFFFF;
+}}
+QListView#TestList, QListView#ExportTestList {{
+    background: {s["well"]};
+    border: 1px solid {s["border"]};
+    border-radius: 8px;
+    padding: 4px;
+    color: {s["text"]};
+    selection-background-color: {s["mode"]};
+    selection-color: #FFFFFF;
+    outline: none;
+}}
+QListView#TestList::item, QListView#ExportTestList::item {{
+    padding: 2px 6px;
+}}
+/* ---- current-view strip (built by CurrentViewStrip, same tokens) ---- */
+QWidget#currentViewStrip {{
+    background: {s["card"]};
+    border: 1px solid {s["border"]};
+    border-radius: 10px;
+}}
+QWidget#currentViewStrip QLabel#stripHeader {{
+    color: {s["muted"]};
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}}
+QWidget#currentViewStrip QLabel#stripCaption {{
+    color: {s["muted"]};
+    font-size: 11px;
+}}
+/* pills: height comes from CurrentViewStrip (>= 24px) so radius 12px
+   always stays below half the height — a larger radius makes Qt 5 fall
+   back to square corners */
+QLabel#stripChip {{
+    background: {s["pill"]};
+    color: {s["text"]};
+    border: 1px solid {s["pill_border"]};
+    border-radius: 12px;
+    padding: 0px 12px;
+    font-size: 11px;
+}}
+QLabel#stripChip[class="mode"] {{
+    background: {s["mode"]};
+    color: #FFFFFF;
+    border: 1px solid {s["mode"]};
+}}
+/* ---- compact buttons: pick, clear, browse, All/None ---- */
+QPushButton#Addbutton, QPushButton#AddAllbutton, QPushButton#Removebutton,
+QPushButton#RemoveAllbutton, QPushButton#waferAll, QPushButton#waferNone,
+QPushButton#contentAll, QPushButton#contentNone,
+QToolButton#Clear, QToolButton#toolButton {{
+    background: {s["pill"]};
+    color: {s["text"]};
+    border: 1px solid {s["pill_border"]};
+    border-radius: 8px;
+    padding: 4px 12px;
+}}
+QPushButton#Addbutton:hover, QPushButton#AddAllbutton:hover,
+QPushButton#Removebutton:hover, QPushButton#RemoveAllbutton:hover,
+QPushButton#waferAll:hover, QPushButton#waferNone:hover,
+QPushButton#contentAll:hover, QPushButton#contentNone:hover,
+QToolButton#Clear:hover, QToolButton#toolButton:hover {{
+    border: 1px solid {s["mode"]};
+}}
+/* unavailable controls (Modern-only options with Modern format off, or
+   the wafer controls with the section inactive): visibly muted, not only
+   blocked — no hover accent either */
+QPushButton#Addbutton:disabled, QPushButton#AddAllbutton:disabled,
+QPushButton#Removebutton:disabled, QPushButton#RemoveAllbutton:disabled,
+QPushButton#waferAll:disabled, QPushButton#waferNone:disabled,
+QPushButton#contentAll:disabled, QPushButton#contentNone:disabled,
+QToolButton#Clear:disabled, QToolButton#toolButton:disabled {{
+    background: transparent;
+    color: {s["muted"]};
+    border: 1px solid {s["border"]};
+}}
+/* checkboxes: Qt's NATIVE indicator (a drawn check mark that follows the
+   palette). A custom ::indicator rule without an :checked image renders a
+   blank square — that hid every sheet label in the first render. */
+QCheckBox {{
+    color: {s["text"]};
+    spacing: 8px;
+}}
+QCheckBox:disabled {{
+    color: {s["muted"]};
+}}
+QCheckBox::indicator {{
+    width: 16px;
+    height: 16px;
+}}
+/* the two list sub-groups ("Available" / "Export list · N selected"):
+   their titles sit ABOVE the well, never over the rows */
+QGroupBox {{
+    border: none;
+    background: transparent;
+    margin-top: 0px;
+    padding-top: 4px;
+    font-weight: bold;
+    color: {s["text"]};
+}}
+QGroupBox:disabled {{
+    color: {s["muted"]};
+}}
+QGroupBox::title {{
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 0px;
+    padding: 2px 0px 4px 0px;
+}}
+QScrollBar:vertical {{
+    background: transparent;
+    width: 10px;
+    margin: 2px;
+}}
+QScrollBar::handle:vertical {{
+    background: {s["pill_border"]};
+    border-radius: 5px;
+    min-height: 24px;
+}}
+QScrollBar::add-line, QScrollBar::sub-line {{
+    height: 0;
+}}
+QScrollBar::add-page, QScrollBar::sub-page {{
+    background: none;
+}}
+QToolTip {{
+    color: {s["text"]};
+    background: {s["pill"]};
+    border: 1px solid {s["border"]};
+}}
+"""
+
+
+def style_export_dialog(dialog) -> None:
+    """Theme-aware styling for the single-page Export dialog (issue #102,
+    mockup-faithful): flat cards, wells, pills. Re-running after a theme
+    switch re-resolves the tokens for the new mode."""
+    dialog.setStyleSheet(export_dialog_qss(resolve_theme_mode()))

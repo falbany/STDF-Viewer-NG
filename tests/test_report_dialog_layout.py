@@ -1,31 +1,35 @@
-"""Offscreen Qt tests for issue #202: the Report Generator dialog must stay
-screen-bounded no matter how many STDF files are loaded.
+"""Offscreen tests for #102: the Export dialog is the approved single page —
+current-view strip, inlined test picker, wafer chips, sheet grid, output
+path — with the wizard (stacked pages, Previous/Next) and the duplicated
+File/Head/Site + DUT-selection surface deleted.
 
-The File/Head/Site page previously added one file checkbox per row, so the
-page's minimum height (and thus the dialog's) grew linearly with the file
-count until the Previous/Next buttons were pushed off-screen. The fix:
-- the whole File/Head/Site selection row lives in a page-level QScrollArea
-  that scrolls the grids instead of squeezing them
-- file checkboxes use the same N-per-row grid as the main window's File
-  Selection
-- the dialog is capped to the available screen geometry, and showUI() opens
-  it fitted to its grids inside that cap
+Selection contract (ruled 2026-12-30): DUT-level filters are window-fed
+(see tests/test_export_filters_wysiwyg.py); TESTS and WAFERS are
+dialog-local per export, defaulting to all.
 """
 
 import os
-import re
-from pathlib import Path
 
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5 import QtGui, QtWidgets
+from PyQt5 import QtCore, QtGui, QtWidgets
 
-from deps.ui.forms.stdfViewer_exportUI import Ui_exportUI
+from deps.dut_supersede import ResultMode, SupersedeMode
+from deps.exporter.selection import ReportSelection
 from deps.ui.dialogs.uic_stdExporter import stdfExporter
 
-MAIN_SCRIPT = Path(__file__).resolve().parent.parent / "STDF-Viewer.py"
+# completeWaferList-style items (parseTestString's wafer grammar):
+# stacked entry + W08 on fids 0 and 2 (spans the checked set) + W09 on
+# the unchecked fid 1
+TEST_ITEMS = ["10000\t0\tVCCC_ASIC", "10002\t0\tFunc/scanchain", "10005\t0\tIO_PIN"]
+WAVER_ITEMS = [
+    "-\tSTACK",
+    "File0-#0\tW08",
+    "File1-#0\tW09",
+    "File2-#1\tW08",
+]
 
 
 @pytest.fixture(scope="module")
@@ -40,321 +44,1027 @@ def qapp():
 def exporter(qapp):
     parent = QtWidgets.QWidget()
     parent.data_interface = None
+    # the window getters the strip reads (DUT-level, live)
+    parent.getCheckedFiles = lambda: [0, 2]
+    parent.getCheckedSites = lambda: [-1]
+    parent.getCheckedHeads = lambda: [0]
+    parent.getCheckedTemperatures = lambda: ["-40C", "25C"]
+    parent.getSupersedeMode = lambda: SupersedeMode.DEFAULT
+    parent.getResultMode = lambda: ResultMode.ALL
+    parent.isExcludeAborted = lambda: False
+    parent.isMatchWaferXY = lambda: False
     ex = stdfExporter(parent)
+    ex.refreshUI(TEST_ITEMS, WAVER_ITEMS)
+    # the wafer tests exercise the chip selection: the Wafer Map sheet is
+    # what gates the section (live-use ruling)
+    ex.exportUI.Wafer_cb.setChecked(True)
     yield ex
     ex.deleteLater()
     parent.deleteLater()
 
 
-def _refresh(ex, num_files, sites=32):
-    ex.refreshUI(
-        completeTestList=[f"test_{i}" for i in range(5)],
-        completeWaferList=[],
-        heads=[0, 1],
-        sites=list(range(sites)),
-        num_files=num_files,
-    )
+@pytest.fixture()
+def export_config_guard(monkeypatch):
+    """Keep toggles that persist settings from touching disk or leaking
+    into later tests."""
+    import deps.ui.dialogs.uic_stdExporter as exporter_module
+    from deps.SharedSrc import getSetting
+
+    monkeypatch.setattr(exporter_module, "dumpConfigFile", lambda: None)
+    gen = getSetting().gen
+    fields = ("modern_export", "split_temperature", "test_correlation", "report_overview")
+    saved = {name: getattr(gen, name) for name in fields}
+    yield
+    for name, value in saved.items():
+        setattr(gen, name, value)
 
 
-class TestSitePageScrollArea:
-    def test_selection_row_wrapped_in_scroll_area(self, exporter):
+class TestWizardIsGone:
+    def test_removed_widgets_do_not_exist(self, exporter):
         ui = exporter.exportUI
-        assert isinstance(ui.siteScrollArea, QtWidgets.QScrollArea)
-        # not widget-resizable: the scroll area must never resize (and
-        # squeeze) the contents, it scrolls instead
-        assert ui.siteScrollArea.widgetResizable() is False
-        # the three group boxes now live inside the scroll contents
-        for group in (ui.file_selection, ui.head_selection, ui.site_selection):
-            assert group.parent() is ui.siteScrollContents
-        # and the scroll area replaces the raw layout in the page
-        assert ui.verticalLayout_3.indexOf(ui.siteScrollArea) >= 0
+        for name in (
+            "stackedWidget",
+            "testPage",
+            "sitePage",
+            "nextBtn",
+            "previousBtn",
+            "siteScrollArea",
+            "siteScrollContents",
+            "file_selection",
+            "head_selection",
+            "site_selection",
+            "gridLayout_file",
+            "gridLayout_head",
+            "gridLayout_site",
+            "dut_selection_group",
+            "dut_result_group",
+            "temperature_selection",
+            "SupersedeLatest_rb",
+            "ResultPass_rb",
+            "ExcludeAborted_cb",
+            "ManualExclusions_cb",
+            "MatchWaferXY_cb",
+        ):
+            assert not hasattr(ui, name), f"removed widget survived: {name}"
 
-    def test_dialog_minimum_height_does_not_scale_with_file_count(self, exporter):
-        _refresh(exporter, num_files=25)
-        small = exporter.minimumSizeHint().height()
-        _refresh(exporter, num_files=200)
-        large = exporter.minimumSizeHint().height()
-        # 200 files must not force the dialog to grow with the file count
-        assert large == small
-        assert large < 1000
+    def test_confirm_and_cancel_buttons_exist(self, exporter):
+        assert isinstance(exporter.exportUI.confirmBtn, QtWidgets.QPushButton)
+        assert isinstance(exporter.exportUI.cancelBtn, QtWidgets.QPushButton)
 
+    def test_footer_inline_options_with_enlarged_actions(self, exporter):
+        """Live-use pass: options inline with the actions, Confirm RIGHT of
+        Cancel, both enlarged."""
+        ui = exporter.exportUI
+        # footer band hosts options + actions together
+        for w in (
+            ui.ModernReport_cb,
+            ui.SplitTemperature_cb,
+            ui.cancelBtn,
+            ui.confirmBtn,
+        ):
+            assert w.parentWidget() is ui.footerWidget
+        # Confirm sits to the RIGHT of Cancel (layout order — geometry
+        # is not laid out on an unshown dialog)
+        lo = ui.footerLayout
+        assert lo.indexOf(ui.cancelBtn) < lo.indexOf(ui.confirmBtn)
+        # enlarged
+        assert ui.confirmBtn.minimumSize().width() >= 150
+        assert ui.confirmBtn.minimumSize().height() >= 34
+        assert ui.cancelBtn.minimumSize().width() >= 120
+        # both pinned below the scroll, not inside it
+        assert ui.footerWidget.parent() is not ui.contentScroll
 
-class TestFileCheckboxGrid:
-    def test_files_per_row_match_the_main_window_file_selection(self, exporter):
-        # same grid as the main window's File Selection
-        # (MyWindow.refreshFileCheckbox, MyWindow.CHECKBOX_PER_ROW); read
-        # from the source so the two cannot drift apart unnoticed
-        source = MAIN_SCRIPT.read_text(encoding="utf-8")
-        per_row = int(re.search(r"^\s*CHECKBOX_PER_ROW\s*=\s*(\d+)",
-                                source, re.MULTILINE).group(1))
-        assert stdfExporter.FILE_CB_PER_ROW == per_row
-        assert per_row > 1
-        _refresh(exporter, num_files=200)
-        grid = exporter.exportUI.gridLayout_file
-        assert grid.count() == 200
-        for idx in range(200):
-            row, col, _, _ = grid.getItemPosition(idx)
-            assert (row, col) == (idx // per_row, idx % per_row)
-
-    def test_selection_survives_grid_relayout(self, exporter):
-        _refresh(exporter, num_files=17)
-        # files are checked by default, heads/sites are not
-        checkedFiles, checkedHeads, checkedSites = exporter.getSelected_FileHeadSite()
-        assert checkedFiles == list(range(17))
-        assert checkedHeads == []
-        assert checkedSites == []
-        exporter.toggleSite(True)
-        _, _, checkedSites = exporter.getSelected_FileHeadSite()
-        assert checkedSites == [-1] + list(range(32))
-
-
-class TestScreenBoundedDialog:
-    def test_maximum_size_capped_to_available_geometry(self, qapp, exporter):
+    def test_dialog_stays_within_screen_bounds(self, qapp, exporter):
         avail = qapp.primaryScreen().availableGeometry()
-        # height stays inside the screen: the page scrolls vertically
         assert exporter.maximumSize().height() <= avail.height()
-        # but never capped to something unusable
         assert exporter.maximumSize().height() >= 300
         assert exporter.maximumSize().width() >= 400
-        # fork(falbany): issue #22 — the width cap is raised to the File/Head/
-        # Site page's natural width so the content always fits horizontally
-        # (the dialog may extend past a narrow screen), never below the
-        # screen cap
-        assert exporter.maximumSize().width() >= max(avail.width() - 40, 400)
 
-    def test_shown_dialog_keeps_navigation_buttons_visible(self, qapp, exporter):
-        # 200 files: the site page content (~25 rows) cannot fit, it must
-        # scroll inside the page while the buttons stay inside the dialog
-        _refresh(exporter, num_files=200)
-        exporter.exportUI.stackedWidget.setCurrentIndex(2)
-        exporter.resize(exporter.sizeHint().boundedTo(exporter.maximumSize()))
+
+def _chip_names(ex):
+    return [pill.text() for pill in ex.waferChipDict().values()]
+
+
+def _checked(pill) -> bool:
+    return pill.isChecked()
+
+
+class TestWaferChips:
+    def test_refresh_builds_one_chip_per_merged_list_entry(self, exporter):
+        # W08 spans fids 0 and 2 (both checked) -> gets a (Merged) entry;
+        # W09 belongs to fid 1 (unchecked) -> absent entirely
+        names = _chip_names(exporter)
+        assert "W08" in names
+        assert "W08 (Merged)" in names
+        assert not any("W09" in n for n in names)
+        # the stacked entry is always kept (waferListWithMerged)
+        assert "STACK" in names
+
+    def test_all_chips_checked_by_default(self, exporter):
+        assert all(_checked(i) for i in exporter.waferChipDict().values())
+
+    def test_none_then_all_buttons_toggle_every_chip(self, exporter):
+        exporter.exportUI.waferNone.click()
+        assert not any(_checked(i) for i in exporter.waferChipDict().values())
+        assert exporter.getWaferSelection()["checked_tuples"] == []
+        exporter.exportUI.waferAll.click()
+        assert all(_checked(i) for i in exporter.waferChipDict().values())
+
+    def test_merged_only_chip_fetches_without_explicit_sheets(self, exporter):
+        """Live-use ruling: checking ONLY a (Merged) chip fetches the ID's
+        per-file payloads (the merged sheet synthesizes from them) but
+        marks NO tuple as explicitly exported — so the writer writes only
+        the merged sheet."""
+        exporter.exportUI.waferNone.click()
+        for pill in exporter.waferChipDict().values():
+            if pill.text() == "W08 (Merged)":
+                pill.setChecked(True)
+        sel = exporter.getWaferSelection()
+        assert sel["merged_requested"] is True
+        # the real tuples ride along ONLY as merged-payload fetch sources
+        assert [n for _i, _f, n in sel["fetch_tuples"]].count("W08") == 2
+        assert sel["checked_tuples"] == []
+        assert sel["stacked"] is False
+
+    def test_stacked_chip_feeds_the_stacked_request(self, exporter):
+        exporter.exportUI.waferNone.click()
+        # check only the stacked entry
+        for pill in exporter.waferChipDict().values():
+            if pill.text() == "STACK":
+                pill.setChecked(True)
+        sel = exporter.getWaferSelection()
+        assert sel["stacked"] is True
+        assert sel["checked_tuples"] == []
+        assert sel["fetch_tuples"] == []
+        # stacked-only is a legitimate export (no single-stacked collapse):
+        # the stacked tuple rides to the engine for the heat-map fetch
+        waferTuples = list(sel["fetch_tuples"])
+        if sel["stacked"]:
+            waferTuples.append((-1, -1, "STACK"))
+        assert waferTuples == [(-1, -1, "STACK")]
+
+    def test_split_temperature_checkbox_lives_in_the_footer(self, exporter):
+        cb = exporter.exportUI.SplitTemperature_cb
+        assert cb.parentWidget() is exporter.exportUI.footerWidget
+        assert cb.isVisibleTo(exporter)
+
+
+class TestStripOnShow:
+    def test_showui_refreshes_strip_from_window_getters(self, qapp, monkeypatch, exporter):
+        loops = []
+        monkeypatch.setattr(exporter, "exec_", lambda: loops.append(True))
+        exporter.showUI()
+        assert loops == [True]  # exec_ reached: nothing raised on the way
+        chips = [
+            c.text() for c in exporter.strip.findChildren(QtWidgets.QLabel, "stripChip")
+        ]
+        assert chips[:2] == ["2 files", "All sites"]
+        assert "Temps: -40C, 25C" in chips
+        # default modes: no accent chips
+        assert not [
+            c
+            for c in exporter.strip.findChildren(QtWidgets.QLabel, "stripChip")
+            if c.property("class") == "mode"
+        ]
+
+
+class TestTestPickerDefaultsToAll:
+    def test_refresh_seeds_export_list_with_every_test(self, exporter):
+        # default ALL exported -> the Available list starts EMPTY (a test
+        # lives in exactly one list: the partition the mockup shows)
+        assert exporter.exportTestItems == TEST_ITEMS
+        assert exporter.remainTestItems == []
+        assert len(exporter.getExportTestTuples()) == 3
+
+    def test_export_list_title_carries_the_count(self, exporter):
+        assert "3 selected" in exporter.exportUI.exportTest.title()
+        exporter.onRMAll()
+        assert "0 selected" in exporter.exportUI.exportTest.title()
+
+    def test_available_list_title_carries_the_count(self, exporter):
+        assert "Available · 0" in exporter.exportUI.test_selection.title()
+        exporter.onRMAll()
+        assert "Available · 3" in exporter.exportUI.test_selection.title()
+        exporter.onAddAll()
+        assert "Available · 0" in exporter.exportUI.test_selection.title()
+
+    def test_remove_moves_tests_back_to_available(self, exporter):
+        """Partition (user ruling): a removed test is AVAILABLE again."""
+        exporter.onRMAll()
+        assert sorted(exporter.remainTestItems) == sorted(TEST_ITEMS)
+        assert exporter.slm_remain.rowCount() == 3
+        # add one back: it leaves the available list
+        exporter.exportUI.TestList.selectAll()
+        exporter.onAdd()
+        assert len(exporter.exportTestItems) == 3
+        assert exporter.remainTestItems == []
+        assert exporter.slm_remain.rowCount() == 0
+
+    def test_search_filters_the_available_list(self, exporter):
+        """With default-all the Available list is empty; after Remove all,
+        Search filters the available tests and clearing restores them."""
+        exporter.onRMAll()
+        exporter.exportUI.SearchBox.setText("10000")
+        exporter.searchInBox()
+        shown = [
+            exporter.slm_remain.index(r, 0).data()
+            for r in range(exporter.slm_remain.rowCount())
+        ]
+        assert shown == [TEST_ITEMS[0]]
+        exporter.exportUI.SearchBox.clear()
+        shown_again = [
+            exporter.slm_remain.index(r, 0).data()
+            for r in range(exporter.slm_remain.rowCount())
+        ]
+        assert shown_again == TEST_ITEMS
+
+    def test_search_filters_both_lists(self, exporter):
+        """The search box filters the Export list as well as Available;
+        list titles keep their partition totals, not the filtered row count."""
+        exporter.exportUI.SearchBox.setText("VCCC")
+        assert exporter.slm_export.rowCount() == 1
+        assert exporter.slm_export.index(0, 0).data() == TEST_ITEMS[0]
+        assert exporter.slm_remain.rowCount() == 0
+        assert "Export list · 3 selected" in exporter.exportUI.exportTest.title()
+        assert "Available · 0" in exporter.exportUI.test_selection.title()
+
+        exporter.onRMAll()
+        assert exporter.slm_remain.rowCount() == 1
+        assert exporter.slm_remain.index(0, 0).data() == TEST_ITEMS[0]
+        assert exporter.slm_export.rowCount() == 0
+        assert "Available · 3" in exporter.exportUI.test_selection.title()
+        assert "Export list · 0 selected" in exporter.exportUI.exportTest.title()
+
+    def test_moves_reapply_a_nonempty_search_to_both_lists(self, exporter):
+        """After moving rows while a search is active, the filter is
+        re-applied to both refreshed lists (the non-matching rows stay out
+        of the view but remain in the partition)."""
+        exporter.onRMAll()
+        exporter.exportUI.SearchBox.setText("10000")
+        assert exporter.slm_remain.rowCount() == 1
+
+        exporter.exportUI.TestList.selectAll()
+        exporter.onAdd()
+        assert TEST_ITEMS[0] in exporter.exportTestItems
+        assert exporter.slm_export.rowCount() == 1
+        assert exporter.slm_export.index(0, 0).data() == TEST_ITEMS[0]
+        assert exporter.slm_remain.rowCount() == 0
+        assert "Available · 2" in exporter.exportUI.test_selection.title()
+        assert "Export list · 1 selected" in exporter.exportUI.exportTest.title()
+
+        exporter.exportUI.ExportTestList.selectAll()
+        exporter.onRM()
+        assert TEST_ITEMS[0] in exporter.remainTestItems
+        assert exporter.slm_remain.rowCount() == 1
+        assert exporter.slm_remain.index(0, 0).data() == TEST_ITEMS[0]
+        assert exporter.slm_export.rowCount() == 0
+
+        # Add all / Remove all also refresh the filtered views
+        exporter.onAddAll()
+        assert exporter.slm_remain.rowCount() == 0
+        assert exporter.slm_export.rowCount() == 1
+        exporter.onRMAll()
+        assert exporter.slm_remain.rowCount() == 1
+        assert exporter.slm_export.rowCount() == 0
+
+    def test_invalid_search_regex_shows_all_items(self, exporter):
+        exporter.onRMAll()
+        exporter.exportUI.SearchBox.setText("[")
+        assert exporter.slm_remain.rowCount() == len(TEST_ITEMS)
+
+    def test_add_from_a_filtered_list_keeps_the_partition(self, exporter):
+        exporter.onRMAll()
+        exporter.exportUI.SearchBox.setText("10000")
+        exporter.searchInBox()
+        exporter.exportUI.TestList.selectAll()
+        exporter.onAdd()
+        # the added test is no longer available (anywhere)
+        assert TEST_ITEMS[0] not in exporter.remainTestItems
+        assert TEST_ITEMS[0] in exporter.exportTestItems
+
+    def test_wafer_chips_rebuild_on_show_after_refilter(self, qapp, monkeypatch, exporter):
+        """Regression (review Important #2): the chips must mirror the
+        window's CURRENT file selection at every open — unchecking a file
+        in the Filters panel drops its wafers (and its now-single-file
+        Merged entry) from the picker."""
+        ex = exporter
+        ex.mainUI.getCheckedFiles = lambda: [0]
+        loops = []
+        monkeypatch.setattr(ex, "exec_", lambda: loops.append(True))
+        ex.showUI()
+        names = _chip_names(ex)
+        assert "W09" not in names
+        # W08 no longer spans 2+ checked files: no (Merged) entry
+        assert "W08 (Merged)" not in names
+        assert "W08" in names
+
+    def test_split_temperature_option_survives_in_the_options_row(self, exporter):
+        cb = exporter.exportUI.SplitTemperature_cb
+        assert cb.parentWidget() is exporter.exportUI.footerWidget
+        assert cb.isVisibleTo(exporter)
+
+
+class TestStartReadsTheWindow:
+    """Task 5 gate (#102): start() builds rinfo from the WINDOW's live
+    getters — files/heads/sites — plus the dialog-local tests/wafers, and
+    snapshots the DUT flags. An empty window view exports an empty report
+    (no guard): the Review Focus case."""
+
+    @pytest.fixture()
+    def started_rinfo(self, exporter, monkeypatch):
+        captured = {}
+        from deps.ui.dialogs.uic_stdExporter import progressDisplayer
+
+        monkeypatch.setattr(
+            progressDisplayer,
+            "setReportInfo",
+            lambda self, rinfo, generator_class: captured.update(rinfo=rinfo),
+        )
+        # an unstubbed pd.start() spawns the real worker thread + modal
+        # loop and deadlocks on the unstubbed waitFor* handshake
+        monkeypatch.setattr(progressDisplayer, "start", lambda self: None)
+        monkeypatch.setattr(
+            "deps.ui.dialogs.uic_stdExporter.showCompleteMessage", lambda *a, **k: None
+        )
+        ex = exporter
+        ex.getSelectedContents = lambda: [ReportSelection.FileInfo, ReportSelection.GDR_DTR]
+        ex.getOutPath = lambda: "/tmp/report.xlsx"
+        ex.start()
+        return captured["rinfo"]
+
+    def test_rinfo_files_heads_sites_come_from_the_window(self, started_rinfo):
+        _contents, _tests, files, heads, sites, _path, _wafers, _cnt, _flags = started_rinfo
+        assert files == [0, 2]
+        assert heads == [0]
+        assert sites == [-1]
+
+    def test_rinfo_flags_snapshot_the_window_modes(self, exporter, monkeypatch):
+        ex = exporter
+        # flip the window state: the flags must follow at Confirm time
+        ex.mainUI.getSupersedeMode = lambda: SupersedeMode.LATEST_ONLY
+        ex.mainUI.getResultMode = lambda: ResultMode.FAIL_ONLY
+        ex.mainUI.isExcludeAborted = lambda: True
+        ex.mainUI.isMatchWaferXY = lambda: True
+        captured = {}
+        from deps.ui.dialogs.uic_stdExporter import progressDisplayer
+
+        monkeypatch.setattr(
+            progressDisplayer,
+            "setReportInfo",
+            lambda self, rinfo, generator_class: captured.update(rinfo=rinfo),
+        )
+        monkeypatch.setattr(progressDisplayer, "start", lambda self: None)
+        monkeypatch.setattr(
+            "deps.ui.dialogs.uic_stdExporter.showCompleteMessage", lambda *a, **k: None
+        )
+        ex.getSelectedContents = lambda: [ReportSelection.FileInfo, ReportSelection.GDR_DTR]
+        ex.getOutPath = lambda: "/tmp/report.xlsx"
+        ex.start()
+        _contents, _tests, _f, _h, _s, _path, _w, _cnt, flags = captured["rinfo"]
+        assert flags == {
+            "hide_remeasured": True,
+            "keep_all_runs": False,
+            "match_wafer_xy": True,
+            "result_filter": "fail_only",
+            "exclude_aborted": True,
+            "manual_exclusions": True,
+            # the fixture's default has every chip checked — incl. a (Merged)
+            "merged_wafers_requested": True,
+            "explicit_wafer_tuples": ((0, 0, "W08"), (1, 2, "W08")),
+        }
+        ex.deleteLater()
+
+    def test_empty_window_view_exports_without_a_guard(self, exporter, monkeypatch):
+        ex = exporter
+        ex.mainUI.getCheckedFiles = lambda: []
+        ex.mainUI.getCheckedHeads = lambda: []
+        ex.mainUI.getCheckedSites = lambda: []
+        warnings = []
+        monkeypatch.setattr(
+            "deps.ui.dialogs.uic_stdExporter.QMessageBox.warning",
+            lambda *args, **kwargs: warnings.append(args),
+        )
+        captured = {}
+        from deps.ui.dialogs.uic_stdExporter import progressDisplayer
+
+        monkeypatch.setattr(
+            progressDisplayer,
+            "setReportInfo",
+            lambda self, rinfo, generator_class: captured.update(rinfo=rinfo),
+        )
+        monkeypatch.setattr(progressDisplayer, "start", lambda self: None)
+        monkeypatch.setattr(
+            "deps.ui.dialogs.uic_stdExporter.showCompleteMessage", lambda *a, **k: None
+        )
+        ex.getSelectedContents = lambda: [ReportSelection.FileInfo, ReportSelection.GDR_DTR]
+        ex.getOutPath = lambda: "/tmp/report.xlsx"
+        ex.start()
+        assert warnings == []  # no guard: the empty view exports
+        _contents, _tests, files, heads, sites, _path, _w, _cnt, _flags = captured["rinfo"]
+        assert (files, heads, sites) == ([], [], [])
+        ex.deleteLater()
+
+
+class TestScreenOverflow:
+    """issue #202's guarantee, single-page form (review Important #3): a
+    wafer grid taller than the screen must scroll inside the dialog — the
+    Confirm button stays reachable and the layout minimum never exceeds
+    the dialog's screen cap."""
+
+    def test_many_wafer_chips_scroll_instead_of_overflowing(self, qapp, exporter):
+        avail = qapp.primaryScreen().availableGeometry()
+        # 60 chips ≈ one merged session's worth; the old site page overflowed
+        # a 768-900px laptop around this count
+        exporter.mainUI.getCheckedFiles = lambda: list(range(59))
+        items = ["-\tSTACK"] + [f"File{f}-#0\tW{f:02d}" for f in range(59)]
+        exporter.refreshUI(TEST_ITEMS, items)
+        exporter.resize(
+            exporter.sizeHint().boundedTo(exporter.maximumSize())
+        )
         exporter.show()
         qapp.processEvents()
 
-        assert exporter.height() <= exporter.maximumSize().height()
-        for btn in (exporter.exportUI.nextBtn, exporter.exportUI.previousBtn):
-            assert btn.isVisibleTo(exporter)
-            assert btn.geometry().bottom() <= exporter.height()
-
-        contents = exporter.exportUI.siteScrollContents
-        scroll = exporter.exportUI.siteScrollArea
-        assert contents.height() > scroll.viewport().height()
-        assert scroll.verticalScrollBar().isVisible()
-
-
-def _open_dialog(monkeypatch, qapp, exporter, num_files=None, sites=2):
-    """Go through the real showUI() — the dialog's actual entry point — with
-    only its blocking exec_() event loop stubbed out, then land on the
-    File/Head/Site page. num_files=None leaves the current file/head/site
-    checkboxes untouched."""
-    if num_files is not None:
-        _refresh(exporter, num_files=num_files, sites=sites)
-    loops = []
-    monkeypatch.setattr(exporter, "exec_", lambda: loops.append(True))
-    exporter.showUI()
-    # exec_() was reached: nothing raised on the way
-    assert loops == [True]
-    exporter.show()
-    qapp.processEvents()
-    exporter.exportUI.stackedWidget.setCurrentIndex(2)
-    qapp.processEvents()
-
-
-class TestShowUI:
-    """showUI() sizes the dialog when the Report Generator is opened. The
-    first fix waves resized it there without any test ever running it
-    (exec_() blocks), and shipped an AttributeError to the first live run."""
-
-    def test_opens_before_any_file_is_loaded(self, qapp, monkeypatch, exporter):
-        _open_dialog(monkeypatch, qapp, exporter)
-
-    def test_opens_large_enough_to_show_every_grid_without_scrolling(
-            self, qapp, monkeypatch, exporter):
-        # a file count whose grids fit the screen: the dialog must open big
-        # enough that nothing needs a scrollbar and no label is clipped
-        _open_dialog(monkeypatch, qapp, exporter, num_files=2)
-        scroll = exporter.exportUI.siteScrollArea
-        contents = exporter.exportUI.siteScrollContents
-        assert scroll.viewport().width() >= contents.width()
-        assert scroll.viewport().height() >= contents.height()
-        assert not scroll.horizontalScrollBar().isVisible()
-        assert not scroll.verticalScrollBar().isVisible()
-        grid = exporter.exportUI.gridLayout_file
-        for idx in range(grid.count()):
-            cb = grid.itemAt(idx).widget()
-            assert cb.width() >= cb.sizeHint().width()
-
-    def test_height_capped_page_scrolls_and_buttons_stay_reachable(self, qapp, monkeypatch, exporter):
-        # 200 files cannot fit any screen: the dialog stops at the height
-        # cap, the page scrolls vertically and the buttons stay reachable
-        _open_dialog(monkeypatch, qapp, exporter, num_files=200)
-        # fork(falbany): issue #22 — the width cap is raised to the page's
-        # natural width, so the content always fits horizontally: no
-        # horizontal scrollbar even on the 800x600 offscreen screen
-        assert not exporter.exportUI.siteScrollArea.horizontalScrollBar().isVisible()
-        cap, floor = exporter.maximumSize(), exporter.minimumSize()
-        # Qt still honours the dialog's own layout minimum where that exceeds
-        # the height cap
-        assert exporter.height() == max(cap.height(), floor.height())
-        assert exporter.exportUI.siteScrollArea.verticalScrollBar().isVisible()
-        for btn in (exporter.exportUI.nextBtn, exporter.exportUI.previousBtn):
-            assert btn.isVisibleTo(exporter)
-            assert btn.geometry().bottom() <= exporter.height()
-            assert btn.geometry().right() <= exporter.width()
-        # and the capped page scrolls, it never squeezes the labels
-        grid = exporter.exportUI.gridLayout_file
-        for idx in range(grid.count()):
-            cb = grid.itemAt(idx).widget()
-            assert cb.width() >= cb.sizeHint().width()
-
-    def test_head_and_site_selection_stay_visible_when_the_file_grid_scrolls(
-            self, qapp, monkeypatch, exporter):
-        # the row used to centre its three groups vertically: with a file
-        # grid taller than the page, Head/Site Selection landed below the
-        # visible area and had to be scrolled to
-        _open_dialog(monkeypatch, qapp, exporter, num_files=200)
-        ui = exporter.exportUI
-        groups = (ui.file_selection, ui.head_selection, ui.site_selection)
-        tops = [group.geometry().top() for group in groups]
-        assert max(tops) - min(tops) <= 1
-        viewport_h = ui.siteScrollArea.viewport().height()
-        assert groups[0].geometry().bottom() > viewport_h      # the file grid does scroll
-        for group in groups[1:]:
-            assert group.geometry().bottom() <= viewport_h
-
-    def test_reopens_fitted_to_the_current_file_count(self, qapp, monkeypatch, exporter):
-        # opened again after more files were loaded: the dialog must fit the
-        # new grids (bounded by the screen), not keep its previous size.
-        # A cap above the offscreen screen: its 800px are narrower than the
-        # dialog's content page, which would mask the fit.
-        monkeypatch.setattr(exporter, "applyScreenBounds",
-                            lambda: exporter.setMaximumSize(1200, 560))
-        _open_dialog(monkeypatch, qapp, exporter, num_files=2)
-        small = exporter.width()
+        assert exporter.height() <= max(
+            exporter.maximumSize().height(), exporter.minimumSize().height()
+        )
+        scroll = exporter.exportUI.contentScroll
+        assert isinstance(scroll, QtWidgets.QScrollArea)
+        assert scroll.widget() is exporter.exportUI.contentPage
+        # the pills WRAP in the flow layout — the dialog stays within the
+        # screen cap (never overflows, never grows sideways); the canvas
+        # scrolls for the overflow
+        assert len(exporter.waferChipDict()) == 60
+        assert exporter.height() <= max(
+            exporter.maximumSize().height(), exporter.minimumSize().height()
+        )
+        assert exporter.exportUI.contentScroll.verticalScrollBar().maximum() > 0
+        assert exporter.exportUI.confirmBtn.isVisibleTo(exporter)
         exporter.hide()
-        exporter.removeSiteCBs()
-        _open_dialog(monkeypatch, qapp, exporter, num_files=40)
-        assert small < exporter.width() <= exporter.maximumSize().width()
 
-    @pytest.mark.parametrize("flow", ["first open",
-                                      "reopened with more files",
-                                      "reopened after a font change"])
-    def test_no_group_box_extends_beyond_the_page(self, qapp, monkeypatch, exporter, flow):
-        # a page that is not on screen keeps stale layout caches at every
-        # nesting level: whatever happened before the open, the page's scroll
-        # contents must end up large enough for the three group boxes laid
-        # out on it (a font change is what MyWindow.changeLanguage does to
-        # every widget while files are loaded)
-        if flow != "first open":
-            _open_dialog(monkeypatch, qapp, exporter, num_files=2)
+
+class TestWaferGroupGating:
+    """Live-use ruling: the wafer section is active only with wafers in the
+    data AND the Wafer Map sheet selected; an inactive section exports no
+    wafer tuples."""
+
+    def test_wafer_map_unchecked_deactivates_the_whole_section(self, exporter):
+        """User ruling 2027-01-01: with Wafer Map unchecked the Wafers
+        section is deactivated — even the stacked pill no longer contributes
+        (its heat-map sheet is gated by the section too)."""
+        assert exporter.exportUI.wafersSection.isEnabled()
+        assert exporter._stackedPillChecked() is True  # default stacked chip
+        exporter.exportUI.Wafer_cb.setChecked(False)
+        assert not exporter.exportUI.wafersSection.isEnabled()
+        assert not exporter.exportUI.wafersGroupBox.isEnabled()
+        assert not exporter.exportUI.waferAll.isEnabled()
+        assert not exporter.exportUI.waferNone.isEnabled()
+        sel = exporter.getWaferSelection()
+        assert sel == {
+            "stacked": False,
+            "checked_tuples": [],
+            "fetch_tuples": [],
+            "merged_requested": False,
+        }
+        contents = exporter.getSelectedContents()
+        assert ReportSelection.Wafer not in contents
+        assert ReportSelection.WaferHeatMap not in contents
+
+        exporter.exportUI.Wafer_cb.setChecked(True)
+        assert exporter.exportUI.wafersSection.isEnabled()
+        assert exporter.exportUI.wafersGroupBox.isEnabled()
+        sel = exporter.getWaferSelection()
+        assert sel["stacked"] is True
+        assert sel["checked_tuples"] != []
+
+    def test_enabled_with_wafer_map_and_wafers(self, exporter):
+        exporter.exportUI.Wafer_cb.setChecked(True)
+        assert exporter.exportUI.wafersSection.isEnabled()
+        assert exporter.exportUI.wafersGroupBox.isEnabled()
+        assert exporter.getWaferSelection()["checked_tuples"] != []
+
+    def test_stacked_pill_is_the_heat_map_request(self, exporter):
+        """Single source of truth (user ruling): the Stacked Wafer Map pill
+        IS the Wafer Heat Map sheet request — the Report Content checkbox
+        is gone (hidden alias), and the selection follows the pill."""
+        from deps.exporter.selection import ReportSelection
+
+        alias = exporter.exportUI.WaferHeatMap_cb
+        assert not alias.isVisibleTo(exporter)  # retired from the grid
+        # default: the stacked pill is checked -> the heat map is requested
+        assert ReportSelection.WaferHeatMap in exporter.getSelectedContents()
+        exporter.exportUI.waferNone.click()
+        assert ReportSelection.WaferHeatMap not in exporter.getSelectedContents()
+        for pill in exporter.waferChipDict().values():
+            if pill.text() == "STACK":
+                pill.setChecked(True)
+        assert ReportSelection.WaferHeatMap in exporter.getSelectedContents()
+        # and the stacked tuple rides exactly then
+        assert exporter.getWaferSelection()["stacked"] is True
+
+    def test_stacked_pill_does_not_need_per_file_chips(self, exporter):
+        """With Wafer Map active, the Stacked chip alone still requests the
+        heat map even when every per-file / merged chip is unchecked."""
+        exporter.exportUI.waferNone.click()
+        for pill in exporter.waferChipDict().values():
+            if pill.text() == "STACK":
+                pill.setChecked(True)
+        assert ReportSelection.WaferHeatMap in exporter.getSelectedContents()
+        sel = exporter.getWaferSelection()
+        assert sel["stacked"] is True
+        assert sel["checked_tuples"] == []
+
+    def test_hidden_when_data_has_no_wafers(self, qapp):
+        from deps.ui.dialogs.uic_stdExporter import stdfExporter
+
+        parent = QtWidgets.QWidget()
+        parent.data_interface = None
+        for name, value in (
+            ("getCheckedFiles", lambda: [0]),
+            ("getCheckedSites", lambda: [-1]),
+            ("getCheckedHeads", lambda: [0]),
+            ("getCheckedTemperatures", lambda: None),
+            ("getSupersedeMode", lambda: SupersedeMode.DEFAULT),
+            ("getResultMode", lambda: ResultMode.ALL),
+            ("isExcludeAborted", lambda: False),
+            ("isMatchWaferXY", lambda: False),
+        ):
+            setattr(parent, name, value)
+        ex = stdfExporter(parent)
+        ex.exportUI.Wafer_cb.setChecked(True)
+        ex.refreshUI(TEST_ITEMS, [])  # no wafers in the data
+        assert ex.exportUI.wafersSection.isHidden()
+        assert not ex.exportUI.wafersGroupBox.isVisibleTo(ex)
+        assert not ex.exportUI.wafersGroupBox.isEnabled()
+        assert ex.getWaferSelection()["checked_tuples"] == []
+
+        # a stacked-only list is not wafer data either
+        ex.refreshUI(TEST_ITEMS, ["-\tSTACK"])
+        assert ex.exportUI.wafersSection.isHidden()
+        assert not ex.exportUI.wafersGroupBox.isVisibleTo(ex)
+
+        ex.refreshUI(TEST_ITEMS, WAVER_ITEMS)
+        assert not ex.exportUI.wafersSection.isHidden()
+        assert ex.exportUI.wafersSection.isEnabled()
+        ex.deleteLater()
+        parent.deleteLater()
+
+    def test_wafers_group_sits_above_the_sheet_grid(self, exporter):
+        ui = exporter.exportUI
+        lo = ui.verticalLayout_2
+        content_container = ui.content_selection.parentWidget()
+        wafers_container = ui.wafersGroupBox.parentWidget()
+        assert lo.indexOf(wafers_container) < lo.indexOf(content_container)
+        tests_container = ui.testsGroupBox.parentWidget()
+        output_container = ui.exportPath_selection.parentWidget()
+        order = [
+            lo.indexOf(widget)
+            for widget in (
+                ui.stripHost,
+                tests_container,
+                wafers_container,
+                content_container,
+                output_container,
+            )
+        ]
+        assert order == sorted(order)
+        assert order == [0, 1, 2, 3, 4]
+
+
+class TestMockupPolish:
+    """issue #102 visual pass: list wells are visible, section titles and
+    hints share one header row, and the wafer All/None toggles sit inline
+    with the WAFERS title on the right."""
+
+    def test_lists_have_well_fill_and_border_in_both_themes(self):
+        from deps.theme import export_dialog_qss
+
+        for mode in ("Dark", "Light"):
+            qss = export_dialog_qss(mode)
+            start = qss.index("QListView#TestList")
+            rule = qss[start : qss.index("}", start)]
+            assert "background:" in rule
+            assert "border: 1px solid" in rule
+
+    def test_scroll_chrome_does_not_cascade_transparent_stylesheets(self, exporter):
+        # a widget-level `background: transparent` on contentPage/contentScroll
+        # cascaded into every child and wiped list/pill backgrounds
+        assert exporter.exportUI.contentPage.styleSheet() == ""
+        assert exporter.exportUI.contentScroll.styleSheet() == ""
+
+    def test_path_field_has_no_stray_vertical_scrollbar(self, exporter):
+        assert (
+            exporter.exportUI.plainTextEdit.verticalScrollBarPolicy()
+            == QtCore.Qt.ScrollBarAlwaysOff
+        )
+
+    def test_section_headers_are_inline_and_wafer_toggles_right_aligned(
+        self, qapp, exporter
+    ):
+        exporter.show()
+        qapp.processEvents()
+        try:
+            ui = exporter.exportUI
+            for card in (ui.testsGroupBox, ui.wafersGroupBox):
+                section = card.parentWidget()
+                title = section.findChild(QtWidgets.QLabel, "exportCardTitle")
+                hint = section.findChild(QtWidgets.QLabel, "exportCardHint")
+                assert title is not None and hint is not None
+                # same row: vertical centres within 2 px, hint after title
+                assert abs(title.geometry().center().y() - hint.geometry().center().y()) <= 2
+                assert hint.geometry().left() > title.geometry().right()
+                assert hint.geometry().left() - title.geometry().right() < 30
+
+            wafers_section = ui.wafersGroupBox.parentWidget()
+            wafer_title = wafers_section.findChild(QtWidgets.QLabel, "exportCardTitle")
+            wafer_hint = wafers_section.findChild(QtWidgets.QLabel, "exportCardHint")
+            for button in (ui.waferAll, ui.waferNone):
+                assert button.parentWidget() is wafers_section
+                assert (
+                    abs(button.geometry().center().y() - wafer_title.geometry().center().y()) <= 3
+                )
+                assert button.geometry().left() > wafer_hint.geometry().right()
+            assert ui.waferAll.geometry().right() < ui.waferNone.geometry().left()
+            # right-aligned against the section edge
+            assert wafers_section.width() - ui.waferNone.geometry().right() <= 4
+
+            content_section = ui.contentSection
+            content_title = content_section.findChild(QtWidgets.QLabel, "exportCardTitle")
+            assert content_title is not None
+            for button in (ui.contentAll, ui.contentNone):
+                assert button.parentWidget() is content_section
+                assert (
+                    abs(button.geometry().center().y() - content_title.geometry().center().y())
+                    <= 3
+                )
+                assert button.geometry().left() > content_title.geometry().right()
+            assert ui.contentAll.geometry().right() < ui.contentNone.geometry().left()
+            assert content_section.width() - ui.contentNone.geometry().right() <= 4
+        finally:
             exporter.hide()
-            qapp.processEvents()
-            exporter.removeSiteCBs()
-        if flow == "reopened after a font change":
-            _refresh(exporter, num_files=17)
-            bigger = QtGui.QFont(exporter.exportUI.file_selection.font())
-            bigger.setPointSize(bigger.pointSize() + 6)
-            for widget in exporter.findChildren(QtWidgets.QWidget):
-                widget.setFont(bigger)
-            # the user reopens later: pending layout events are processed
-            qapp.processEvents()
-            _open_dialog(monkeypatch, qapp, exporter)
-        else:
-            _open_dialog(monkeypatch, qapp, exporter, num_files=17)
+
+    def test_move_button_group_is_vertically_centred_on_the_lists(self, qapp, exporter):
+        exporter.applyScreenBounds = lambda: exporter.setMaximumSize(3000, 3000)
+        exporter.setMaximumSize(3000, 3000)
+        exporter.show()
+        exporter.resize(874, 900)
+        qapp.processEvents()
+        qapp.processEvents()
+        try:
+            ui = exporter.exportUI
+            available_center = ui.TestList.mapTo(
+                exporter, ui.TestList.rect().center()
+            ).y()
+            exported_center = ui.ExportTestList.mapTo(
+                exporter, ui.ExportTestList.rect().center()
+            ).y()
+            assert abs(available_center - exported_center) <= 1
+            buttons = [
+                ui.Addbutton,
+                ui.AddAllbutton,
+                ui.Removebutton,
+                ui.RemoveAllbutton,
+            ]
+            top = buttons[0].mapTo(exporter, QtCore.QPoint(0, 0)).y()
+            bottom = buttons[-1].mapTo(exporter, QtCore.QPoint(0, 0)).y() + buttons[-1].height()
+            assert abs((top + bottom) / 2 - available_center) <= 2
+        finally:
+            exporter.hide()
+
+    def test_content_all_none_toggle_every_report_content(self, exporter, export_config_guard):
+        ui = exporter.exportUI
+        content_boxes = (
+            ui.FileInfo_cb,
+            ui.DUT_cb,
+            ui.Trend_cb,
+            ui.Histo_cb,
+            ui.Bin_cb,
+            ui.Wafer_cb,
+            ui.Stat_cb,
+            ui.GDR_DTR_cb,
+            ui.TestCorrelation_cb,
+            ui.Overview_cb,
+        )
+        ui.contentNone.click()
+        assert all(not cb.isChecked() for cb in content_boxes)
+        ui.contentAll.click()
+        assert all(cb.isChecked() for cb in content_boxes)
+        # the hidden, not-implemented sheet toggles stay out of the quick actions
+        assert ui.PPQQ_cb.isHidden() and ui.Correlation_cb.isHidden()
+        assert not ui.PPQQ_cb.isChecked()
+        assert not ui.Correlation_cb.isChecked()
+
+    def test_modern_only_options_deactivate_and_dim_when_modern_is_off(
+        self, exporter, export_config_guard
+    ):
+        from deps.exporter.selection import ReportSelection
+        from deps.theme import EXPORT_SURFACES, export_dialog_qss
 
         ui = exporter.exportUI
-        contents = ui.siteScrollContents
-        assert contents.width() > 600 and contents.height() > 200   # 17 files were loaded
-        for group in (ui.file_selection, ui.head_selection, ui.site_selection):
-            assert group.geometry().right() < contents.width(), flow
-            assert group.geometry().bottom() < contents.height(), flow
+        ui.ModernReport_cb.setChecked(True)
+        ui.TestCorrelation_cb.setChecked(True)
+        ui.Overview_cb.setChecked(True)
+        assert ui.SplitTemperature_cb.isEnabled()
 
+        ui.ModernReport_cb.setChecked(False)
+        assert not ui.SplitTemperature_cb.isEnabled()
+        assert not ui.TestCorrelation_cb.isEnabled()
+        assert not ui.Overview_cb.isEnabled()
+        stacked = next(
+            pill for pill in exporter.waferChipDict().values() if pill.text() == "STACK"
+        )
+        assert not stacked.isEnabled()
+        assert all(
+            pill.isEnabled()
+            for pill in exporter.waferChipDict().values()
+            if pill is not stacked
+        )
+        contents = exporter.getSelectedContents()
+        assert ReportSelection.WaferHeatMap not in contents
+        assert ReportSelection.TestCorrelation not in contents
+        assert ReportSelection.Overview not in contents
+        assert exporter.getWaferSelection()["stacked"] is False
 
-class TestLabelsNeverCompressed:
-    """Regression for the squeeze reported after the first fix wave: the
-    group boxes were laid out below their natural size (checkbox labels
-    clipped to zero width) instead of getting a horizontal scrollbar."""
+        for mode in ("Dark", "Light"):
+            qss = export_dialog_qss(mode)
+            for selector in (
+                "QCheckBox:disabled",
+                "QFrame#exportCard:disabled",
+                "QPushButton#contentAll:disabled",
+                "QPushButton#waferAll:disabled",
+            ):
+                assert selector in qss
+            assert EXPORT_SURFACES[mode]["muted"] in qss
+        assert "QToolButton:disabled" in stacked.styleSheet()
+        assert EXPORT_SURFACES["Light"]["muted"] in stacked.styleSheet() or (
+            EXPORT_SURFACES["Dark"]["muted"] in stacked.styleSheet()
+        )
 
-    def _show_site_page(self, qapp, exporter):
-        # a dialog narrower than the grids (shrunk by the user, or a small
-        # screen): the page must scroll, never squeeze
-        _refresh(exporter, num_files=17)
-        exporter.exportUI.stackedWidget.setCurrentIndex(2)
-        exporter.resize(exporter.sizeHint().boundedTo(exporter.maximumSize()))
+    @pytest.mark.parametrize("mode", ["Light", "Dark"])
+    def test_dialog_surfaces_survive_the_parent_window_stylesheet(self, qapp, mode):
+        """The main window's generated root stylesheet contains
+        `QScrollArea > QWidget > QWidget { background: transparent; }`.
+        When the dialog is parented to that window, Qt 5 lets that ancestor
+        rule win on the first polish and wipes the card/well fills unless
+        the dialog stylesheet is re-applied after show (the user-visible
+        'screenshot looks unstyled' bug)."""
+        from deps.SharedSrc import getSetting
+        from deps.theme import EXPORT_SURFACES
+
+        old_theme = getSetting().gen.theme
+        parent = QtWidgets.QWidget()
+        parent.setStyleSheet("QScrollArea > QWidget > QWidget { background: transparent; }")
+        parent.data_interface = None
+        for name, value in (
+            ("getCheckedFiles", lambda: [0, 2]),
+            ("getCheckedSites", lambda: [-1]),
+            ("getCheckedHeads", lambda: [0]),
+            ("getCheckedTemperatures", lambda: None),
+            ("getSupersedeMode", lambda: SupersedeMode.DEFAULT),
+            ("getResultMode", lambda: ResultMode.ALL),
+            ("isExcludeAborted", lambda: False),
+            ("isMatchWaferXY", lambda: False),
+        ):
+            setattr(parent, name, value)
+        ex = None
+        try:
+            getSetting().gen.theme = mode
+            ex = stdfExporter(parent)
+            ex.applyScreenBounds = lambda: ex.setMaximumSize(3000, 3000)
+            ex.setMaximumSize(3000, 3000)
+            ex.refreshUI(TEST_ITEMS, WAVER_ITEMS)
+            ex.resize(874, 766)
+            ex.show()
+            qapp.processEvents()
+            qapp.processEvents()
+            image = ex.grab().toImage()
+
+            card = ex.exportUI.testsGroupBox
+            card_pt = card.mapTo(ex, QtCore.QPoint(4, card.height() // 2))
+            well = ex.exportUI.TestList
+            well_pt = well.mapTo(ex, QtCore.QPoint(well.width() // 2, well.height() - 8))
+            assert (
+                QtGui.QColor(image.pixel(card_pt)).name().upper()
+                == EXPORT_SURFACES[mode]["card"].upper()
+            )
+            assert (
+                QtGui.QColor(image.pixel(well_pt)).name().upper()
+                == EXPORT_SURFACES[mode]["well"].upper()
+            )
+        finally:
+            if ex is not None:
+                ex.hide()
+                ex.deleteLater()
+            getSetting().gen.theme = old_theme
+            parent.deleteLater()
+
+    def test_test_lists_stretch_with_dialog_height(self, qapp, exporter):
+        """The two list wells absorb spare height, and shrink to their
+        minimum before the page starts scrolling."""
+        exporter.applyScreenBounds = lambda: exporter.setMaximumSize(3000, 3000)
+        exporter.setMaximumSize(3000, 3000)
         exporter.show()
         qapp.processEvents()
+        try:
+            scroll = exporter.exportUI.contentScroll
+            available = exporter.exportUI.TestList
+            exported = exporter.exportUI.ExportTestList
 
-    def test_narrow_page_scrolls_instead_of_clipping_labels(self, qapp, exporter):
-        self._show_site_page(qapp, exporter)
-        scroll = exporter.exportUI.siteScrollArea
-        contents = exporter.exportUI.siteScrollContents
-        grid = exporter.exportUI.gridLayout_file
-        # every checkbox keeps at least its natural (labelled) width
-        for idx in range(grid.count()):
-            cb = grid.itemAt(idx).widget()
-            assert cb.width() >= cb.sizeHint().width() - 2
-        # any content bigger than the page must surface as a scrollbar
-        if contents.width() > scroll.viewport().width():
-            assert scroll.horizontalScrollBar().isVisible()
-        if contents.height() > scroll.viewport().height():
-            assert scroll.verticalScrollBar().isVisible()
+            def settle(height):
+                exporter.resize(874, height)
+                qapp.processEvents()
+                qapp.processEvents()
 
-    def test_contents_sized_to_natural_grid_size(self, exporter):
-        _refresh(exporter, num_files=17)
-        contents = exporter.exportUI.siteScrollContents
-        # issue #30: the natural size comes from the vertical stack
-        # (File/Head/Site row + the Temperature Selection group below it)
-        hint = exporter.exportUI.verticalLayout_siteScroll.sizeHint()
-        assert contents.width() == hint.width()
-        assert contents.height() == hint.height()
-        # activate the (hidden) layout so the group boxes get their geometry
-        exporter.exportUI.horizontalLayout_HSselection.activate()
-        # the file group is at its full natural width (8 columns)
-        assert exporter.exportUI.file_selection.width() == \
-            exporter.exportUI.file_selection.sizeHint().width()
+            # Derive the fit threshold from the live layout: font metrics
+            # differ across platforms and system font sizes (Linux offscreen
+            # is ~15 px taller than macOS here), so a hard-coded height
+            # would flake on the other platform.
+            settle(766)
+            chrome = exporter.height() - scroll.viewport().height()
+            page_min = scroll.widget().minimumSizeHint().height()
+            fit_height = chrome + page_min + 16
 
-    def test_contents_follow_the_grids_when_files_change_after_a_first_show(
-            self, qapp, exporter):
-        # regression: once the dialog had been shown, the row layout kept a
-        # cached size — reloading with more files left the scroll contents at
-        # the old size, and the grids overflowed (were clipped by) the page
-        _refresh(exporter, num_files=2)
-        exporter.show()
-        qapp.processEvents()
-        exporter.hide()
-        exporter.removeSiteCBs()
-        _refresh(exporter, num_files=40)
+            settle(fit_height)
+            assert scroll.verticalScrollBar().maximum() == 0
+            assert available.height() == exported.height()
+            short_height = available.height()
+            assert short_height >= available.minimumHeight()
 
+            settle(fit_height + 334)
+            assert scroll.verticalScrollBar().maximum() == 0
+            assert available.height() == exported.height()
+            assert available.height() > short_height
+
+            settle(fit_height - 120)
+            assert scroll.verticalScrollBar().maximum() > 0
+            assert available.height() >= available.minimumHeight()
+        finally:
+            exporter.hide()
+
+
+class TestOutPathPrefill:
+    def test_prefills_lot_named_path_in_recent_dir_once(self, qapp, exporter, monkeypatch):
+        from unittest.mock import MagicMock
+
+        exporter.mainUI.data_interface = MagicMock()
+        exporter.mainUI.data_interface.DatabaseFetcher.getFileInfo.return_value = {
+            "LOT_ID": ("LOT-77",)
+        }
+        loops = []
+        monkeypatch.setattr(exporter, "exec_", lambda: loops.append(True))
+        exporter.showUI()
+        text = exporter.exportUI.plainTextEdit.toPlainText()
+        assert text.endswith("LOT-77_report.xlsx")
+        # a typed path is never clobbered by the next open
+        exporter.exportUI.plainTextEdit.setPlainText("/tmp/custom.xlsx")
+        exporter.showUI()
+        assert exporter.exportUI.plainTextEdit.toPlainText() == "/tmp/custom.xlsx"
+
+
+class TestHeatMapSingleSource:
+    """User ruling 2026-12-31: the Stacked Wafer Map pill IS the Wafer Heat
+    Map sheet request — the Report Content checkbox is retired (hidden
+    alias), and it was the root cause of the sheet never exporting (two
+    independent gates had to agree). These tests capture what reaches the
+    ENGINE at the dialog boundary."""
+
+    def _capture(self, exporter, monkeypatch):
+        captured = {}
+        from deps.ui.dialogs.uic_stdExporter import progressDisplayer
+
+        monkeypatch.setattr(
+            progressDisplayer,
+            "setReportInfo",
+            lambda self, rinfo, generator_class: captured.update(rinfo=rinfo),
+        )
+        monkeypatch.setattr(progressDisplayer, "start", lambda self: None)
+        monkeypatch.setattr(
+            "deps.ui.dialogs.uic_stdExporter.showCompleteMessage", lambda *a, **k: None
+        )
+        exporter.getSelectedContents = lambda: (
+            exporter._origGetSelectedContents()
+            if hasattr(exporter, "_origGetSelectedContents")
+            else exporter.__class__.getSelectedContents(exporter)
+        )
+        exporter.getOutPath = lambda: "/tmp/report.xlsx"
+        exporter.start()
+        return captured["rinfo"]
+
+    def test_default_pills_export_the_heat_map(self, exporter, monkeypatch):
+        """Fresh dialog, every pill checked (the default): the selection
+        carries WaferHeatMap AND the stacked tuple rides — without the
+        user touching anything in Report Content."""
+        from deps.exporter.selection import ReportSelection
+
+        rinfo = self._capture(exporter, monkeypatch)
+        contents = rinfo[0]
+        wafer_tuples = rinfo[6]
+        assert ReportSelection.WaferHeatMap in contents
+        assert (-1, -1, "STACK") in wafer_tuples
+
+    def test_unchecking_stacked_drops_the_heat_map(self, exporter, monkeypatch):
+        from deps.exporter.selection import ReportSelection
+
+        for pill in exporter.waferChipDict().values():
+            if pill.text() == "STACK":
+                pill.setChecked(False)
+        rinfo = self._capture(exporter, monkeypatch)
+        assert ReportSelection.WaferHeatMap not in rinfo[0]
+        assert (-1, -1, "STACK") not in rinfo[6]
+        # the per-file wafers are untouched by the stacked toggle
+        assert any(w[0] >= 0 for w in rinfo[6])
+
+    def test_heat_map_needs_the_wafer_map_sheet(self, qapp, monkeypatch):
+        """User ruling 2027-01-01: unchecking Wafer Map deactivates the
+        whole Wafers section, so even a checked stacked pill no longer
+        exports the heat-map sheet or its stacked tuple."""
+        parent = QtWidgets.QWidget()
+        parent.data_interface = None
+        for name, value in (
+            ("getCheckedFiles", lambda: [0, 2]),
+            ("getCheckedSites", lambda: [-1]),
+            ("getCheckedHeads", lambda: [0]),
+            ("getCheckedTemperatures", lambda: None),
+            ("getSupersedeMode", lambda: SupersedeMode.DEFAULT),
+            ("getResultMode", lambda: ResultMode.ALL),
+            ("isExcludeAborted", lambda: False),
+            ("isMatchWaferXY", lambda: False),
+        ):
+            setattr(parent, name, value)
+        ex = stdfExporter(parent)
+        ex.refreshUI(TEST_ITEMS, WAVER_ITEMS)
+        # only the stacked pill is checked; Wafer Map unchecked
+        ex.exportUI.Wafer_cb.setChecked(False)
+        for pill in ex.waferChipDict().values():
+            pill.setChecked(pill.text() == "STACK")
+        assert not ex.exportUI.wafersSection.isEnabled()
+        rinfo = self._capture(ex, monkeypatch)
+        assert ReportSelection.WaferHeatMap not in rinfo[0]
+        assert ReportSelection.Wafer not in rinfo[0]
+        assert rinfo[6] == []
+        ex.deleteLater()
+        parent.deleteLater()
+
+
+class TestDialogTooltips:
+    """Guidance tooltips: every visible control explains its job, and the
+    tips call out the interactions (dual-list picker, Wafers gating) and the
+    Modern-only controls so a disabled option is never a mystery."""
+
+    def test_every_visible_control_has_a_tooltip(self, exporter):
         ui = exporter.exportUI
-        groups = (ui.file_selection, ui.head_selection, ui.site_selection)
-        contents = ui.siteScrollContents
-        assert contents.height() >= max(group.sizeHint().height() for group in groups)
-        assert contents.width() >= sum(group.sizeHint().width() for group in groups)
+        controls = (
+            ui.SearchBox,
+            ui.Clear,
+            ui.TestList,
+            ui.ExportTestList,
+            ui.Addbutton,
+            ui.AddAllbutton,
+            ui.Removebutton,
+            ui.RemoveAllbutton,
+            ui.waferAll,
+            ui.waferNone,
+            ui.contentAll,
+            ui.contentNone,
+            ui.FileInfo_cb,
+            ui.DUT_cb,
+            ui.Trend_cb,
+            ui.Histo_cb,
+            ui.Bin_cb,
+            ui.Wafer_cb,
+            ui.Stat_cb,
+            ui.GDR_DTR_cb,
+            ui.TestCorrelation_cb,
+            ui.Overview_cb,
+            ui.plainTextEdit,
+            ui.toolButton,
+            ui.ModernReport_cb,
+            ui.SplitTemperature_cb,
+            ui.cancelBtn,
+            ui.confirmBtn,
+        )
+        missing = [w.objectName() for w in controls if not w.toolTip().strip()]
+        assert missing == []
+        assert exporter.strip.toolTip().strip()
+        assert ui.wafersSection.toolTip().strip()
+        assert all(pill.toolTip().strip() for pill in exporter.waferChipDict().values())
 
+    def test_tooltips_explain_interactions_and_modern_gating(self, exporter):
+        ui = exporter.exportUI
+        assert "both" in ui.SearchBox.toolTip().lower()
+        assert "Available" in ui.TestList.toolTip()
+        assert "Export" in ui.ExportTestList.toolTip()
+        assert "modern" in ui.ModernReport_cb.toolTip().lower()
+        assert "classic" in ui.ModernReport_cb.toolTip().lower()
+        assert "Wafers" in ui.Wafer_cb.toolTip()
+        for checkbox in (ui.SplitTemperature_cb, ui.TestCorrelation_cb, ui.Overview_cb):
+            assert "Modern report format" in checkbox.toolTip()
 
-class TestCleanupStillWorks:
-    def test_remove_site_cbs_clears_grids_and_dicts(self, exporter):
-        _refresh(exporter, num_files=50)
-        exporter.removeSiteCBs()
-        assert exporter.exportUI.gridLayout_file.count() == 0
-        assert exporter.exportUI.gridLayout_head.count() == 0
-        # the site grid keeps the default All/checkAll/cancelAll widgets
-        assert exporter.exportUI.gridLayout_site.count() == 3
-        assert exporter.file_cb_dict == {}
-        assert exporter.head_cb_dict == {}
-        assert exporter.site_cb_dict == {}
-
-
-class TestUiSetupDirectly:
-    """The raw Ui_exportUI (e.g. as instantiated by other tests/tools) must
-    expose the same scroll-wrapped structure without stdfExporter."""
-
-    @pytest.mark.usefixtures("qapp")
-    def test_ui_setup_uses_scroll_area_for_site_page(self):
-        holder = QtWidgets.QDialog()
-        ui = Ui_exportUI()
-        ui.setupUi(holder)
-        assert isinstance(ui.siteScrollArea, QtWidgets.QScrollArea)
-        assert ui.siteScrollArea.widget() is ui.siteScrollContents
-        assert ui.verticalLayout_3.indexOf(ui.siteScrollArea) >= 0
-        holder.deleteLater()
+        pills = list(exporter.waferChipDict().values())
+        stacked = next(pill for pill in pills if pill.text() == "STACK")
+        assert "heat map" in stacked.toolTip().lower()
+        assert "Modern report format" in stacked.toolTip()
+        merged = next(pill for pill in pills if pill.text() == "W08 (Merged)")
+        assert "Merged" in merged.toolTip()
+        assert any(
+            pill.text() == "W08" and "File 0" in pill.toolTip() for pill in pills
+        )

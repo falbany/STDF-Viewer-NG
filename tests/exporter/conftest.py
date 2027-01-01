@@ -48,3 +48,17 @@ def read_xml(book_bytes: bytes, inner_path: str) -> str:
     'xl/worksheets/sheet1.xml', 'xl/charts/chart1.xml', 'xl/styles.xml')."""
     with zipfile.ZipFile(io.BytesIO(book_bytes)) as zf:
         return zf.read(inner_path).decode("utf-8")
+
+
+# issue #102: the trailing reportInfo field — DUT-level flags snapshot the
+# window's live state at Confirm time (the engine never reads settings for
+# these again). Keys mirror what report_core's Overview row renders.
+DUT_FLAGS = {
+    "hide_remeasured": False,
+    "keep_all_runs": False,
+    "match_wafer_xy": False,
+    "result_filter": "all",
+    "exclude_aborted": False,
+    "manual_exclusions": True,
+    "merged_wafers_requested": False,
+}

@@ -721,6 +721,9 @@ class TestMergeDialogDarkCleanup:
 
 
 class TestExporterButtonsDarkCleanup:
+    """issue #102: the wizard's Previous/Next are gone — the single page
+    keeps the #22 contract with a primary Confirm and a neutral Cancel."""
+
     def _exporter(self, qapp):
         from deps.ui.dialogs.uic_stdExporter import stdfExporter
 
@@ -728,35 +731,67 @@ class TestExporterButtonsDarkCleanup:
         parent.data_interface = None
         return parent, stdfExporter(parent)
 
-    def test_navigation_buttons_use_palette_roles(self, qapp):
+    def test_confirm_uses_the_green_accent(self, qapp):
         parent, exporter = self._exporter(qapp)
         try:
-            for btn in (exporter.exportUI.previousBtn, exporter.exportUI.nextBtn):
-                qss = btn.styleSheet()
-                assert "rgb(120, 120, 120)" not in qss
-                assert "palette(button)" in qss
-                assert "palette(button-text)" in qss
-                assert "palette(midlight)" in qss  # hover
-                assert "border-radius: 6px" in qss
+            qss = exporter.exportUI.confirmBtn.styleSheet()
+            assert "#1F883D" in qss
+            assert "border-radius: 6px" in qss
         finally:
             exporter.deleteLater()
             parent.deleteLater()
 
-    def test_next_button_returns_to_palette_aware_style(self, qapp):
-        from deps.exporter.selection import ReportSelection
-
+    def test_cancel_uses_palette_roles(self, qapp):
         parent, exporter = self._exporter(qapp)
         try:
-            exporter.getSelectedContents = lambda: [ReportSelection.Trend]
-            exporter.exportUI.stackedWidget.setCurrentIndex(0)
-            exporter.changeBtnStyle()
-            assert "palette(button)" in exporter.exportUI.nextBtn.styleSheet()
-            # the green Confirm action is an intentional accent and stays
-            exporter.getSelectedContents = lambda: [ReportSelection.FileInfo]
-            exporter.changeBtnStyle()
-            assert "#1F883D" in exporter.exportUI.nextBtn.styleSheet()
+            qss = exporter.exportUI.cancelBtn.styleSheet()
+            assert "rgb(120, 120, 120)" not in qss
+            assert "palette(button)" in qss
+            assert "palette(button-text)" in qss
+            assert "palette(midlight)" in qss  # hover
+            assert "border-radius: 6px" in qss
         finally:
             exporter.deleteLater()
+            parent.deleteLater()
+
+    def test_live_theme_switch_restyles_dialog_and_wafer_pills(self, qapp):
+        """The dialog stylesheet and the pills' own stylesheets both carry
+        theme-token literals, so a live switch must re-resolve both."""
+        from deps.SharedSrc import getSetting
+        from deps.dut_supersede import ResultMode, SupersedeMode
+        from deps.theme import EXPORT_SURFACES
+        from deps.ui.dialogs.uic_stdExporter import stdfExporter
+
+        parent = QtWidgets.QWidget()
+        parent.data_interface = None
+        for name, value in (
+            ("getCheckedFiles", lambda: [0]),
+            ("getCheckedSites", lambda: [-1]),
+            ("getCheckedHeads", lambda: [0]),
+            ("getCheckedTemperatures", lambda: None),
+            ("getSupersedeMode", lambda: SupersedeMode.DEFAULT),
+            ("getResultMode", lambda: ResultMode.ALL),
+            ("isExcludeAborted", lambda: False),
+            ("isMatchWaferXY", lambda: False),
+        ):
+            setattr(parent, name, value)
+        old_theme = getSetting().gen.theme
+        try:
+            getSetting().gen.theme = "Dark"
+            apply_theme(qapp, "Dark")
+            exporter = stdfExporter(parent)
+            exporter.refreshUI(["1000\t0\tX"], ["-\tSTACK"])
+            pill = next(iter(exporter.waferChipDict().values()))
+            assert EXPORT_SURFACES["Dark"]["card"] in exporter.styleSheet()
+            assert EXPORT_SURFACES["Dark"]["pill"] in pill.styleSheet()
+
+            getSetting().gen.theme = "Light"
+            apply_theme(qapp, "Light")
+            assert EXPORT_SURFACES["Light"]["card"] in exporter.styleSheet()
+            assert EXPORT_SURFACES["Light"]["pill"] in pill.styleSheet()
+            exporter.deleteLater()
+        finally:
+            getSetting().gen.theme = old_theme
             parent.deleteLater()
 
 

@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Exports mirror what you see** (issue #102): the Excel report now reads its
+  DUT-level filters — files, sites, heads, temperatures, Latest Only, Pass/Fail
+  result mode, manual DUT exclusions — live from the Filters panel, exactly
+  what the charts render. The Report Generator dialog collapsed from a
+  3-page wizard to one page: a read-only "Exporting — current view" strip
+  (the same widget the upcoming STDF-File and Device-States exports reuse),
+  the test picker (defaulting to **all** tests), a new wafer chip grid with
+  "(Merged)" entries (defaulting to all wafers), the sheet grid and the
+  output path. The duplicated File/Head/Site grids and DUT Selection/Result
+  groups are gone, and with them the config keys they wrote (`Hide Remeasured`,
+  `Keep All Runs`, `Match Wafer XY`, `DUT Result Filter`, `Exclude Aborted`,
+  `Export Manual Exclusions`) — old config files load unchanged. The test
+  lists stretch with the dialog so the page fits without an outer scrollbar
+  (the canvas scrolls only when the wafer rows or a small window need it),
+  and the dialog re-applies its themed surfaces when shown so its cards and
+  wells render correctly in both Light and Dark. The test picker shows the
+  Available/Export counts, the Search box filters both lists at once (re-applied
+  after every move), and the move buttons sit centred between the lists. The
+  Wafers section moved above Report Content, hides when the loaded data has no
+  wafers, and deactivates (visibly dimmed) when Wafer Map is unchecked — as do
+  the Modern-only options when the Modern report format is off. Report Content
+  gained All/None buttons beside its title, and every control carries a guidance
+  tooltip explaining its job and interactions.
+
 ### Added
 
 - **States & feedback** (issue #71): the app now tells you where it stands. An

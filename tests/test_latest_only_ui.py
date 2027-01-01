@@ -746,63 +746,30 @@ class TestQtDutSelectionUiAndFilter:
             assert widget.toolTip()
         win.deleteLater()
 
-    def test_export_dialog_has_matching_tristate_selector_wafer_xy_and_tooltips(self, qapp):
+    def test_export_dialog_no_longer_duplicates_the_dut_selector(self, qapp):
+        """issue #102: the export dialog's DUT Selection/Result groups are
+        GONE — the supersede tri-state, wafer (X, Y) match and result
+        filter are read live from the window at Confirm time. Pin the
+        absence so the duplicated surface cannot grow back."""
         del qapp
         dlg = QtWidgets.QDialog()
         ui = Ui_exportUI()
         ui.setupUi(dlg)
 
-        # issue #30: both DUT blocks live on the File/Head/Site page
-        assert ui.SupersedeDefault_rb.parentWidget() is ui.dut_selection_group
-        assert ui.ResultAll_rb.parentWidget() is ui.dut_result_group
-        assert ui.dut_selection_group.title() == "DUT Selection"
-        assert ui.dut_result_group.title() == "DUT Result"
-        assert ui.SupersedeDefault_rb.text() == "Default"
-        assert ui.SupersedeDefault_rb.isChecked() is True
-        assert ui.SupersedeLatest_rb.text() == "Latest Only"
-        assert ui.SupersedeLatest_rb.isChecked() is False
-        assert ui.SupersedeKeepAll_rb.text() == "Keep All (R&R)"
-        assert ui.SupersedeKeepAll_rb.isChecked() is False
-        assert ui.MatchWaferXY_cb.text() == "Match wafer dies by (X, Y)"
-        assert ui.MatchWaferXY_cb.isChecked() is False
-        assert ui.MatchWaferXY_cb.isEnabled() is False
-        assert ui.MatchWaferXY_cb.testAttribute(QtCore.Qt.WA_AlwaysShowToolTips) is True
-        for widget in (
-            ui.dut_selection_group,
-            ui.SupersedeDefault_rb,
-            ui.SupersedeLatest_rb,
-            ui.SupersedeKeepAll_rb,
-            ui.MatchWaferXY_cb,
+        for name in (
+            "dut_selection_group",
+            "dut_result_group",
+            "SupersedeDefault_rb",
+            "SupersedeLatest_rb",
+            "SupersedeKeepAll_rb",
+            "MatchWaferXY_cb",
+            "ResultAll_rb",
+            "ResultPass_rb",
+            "ResultFail_rb",
+            "ExcludeAborted_cb",
+            "ManualExclusions_cb",
         ):
-            assert widget.toolTip()
-
-        # fork(falbany): issue #210 result filter row + manual exclusions
-        assert ui.ResultAll_rb.text() == "All"
-        assert ui.ResultAll_rb.isChecked() is True
-        assert ui.ResultPass_rb.text() == "Pass Only"
-        assert ui.ResultFail_rb.text() == "Fail Only"
-        assert ui.ExcludeAborted_cb.text() == "Exclude Aborted"
-        assert ui.ExcludeAborted_cb.isChecked() is False
-        assert ui.ExcludeAborted_cb.testAttribute(QtCore.Qt.WA_AlwaysShowToolTips) is True
-        # own QButtonGroup: Pass Only unchecks All but leaves the supersede trio alone
-        ui.ResultPass_rb.setChecked(True)
-        assert ui.ResultAll_rb.isChecked() is False
-        assert ui.ResultFail_rb.isChecked() is False
-        assert ui.SupersedeDefault_rb.isChecked() is True
-        ui.SupersedeKeepAll_rb.setChecked(True)
-        assert ui.ResultPass_rb.isChecked() is True
-        # manual exclusions default ON with a count placeholder + tooltips
-        assert ui.ManualExclusions_cb.isChecked() is True
-        assert "(%d)" not in ui.ManualExclusions_cb.text() or ui.ManualExclusions_cb.text().startswith("Apply manual DUT exclusions")
-        for widget in (
-            ui.dut_result_group,
-            ui.ResultAll_rb,
-            ui.ResultPass_rb,
-            ui.ResultFail_rb,
-            ui.ExcludeAborted_cb,
-            ui.ManualExclusions_cb,
-        ):
-            assert widget.toolTip()
+            assert not hasattr(ui, name), f"duplicated DUT filter survived: {name}"
         dlg.deleteLater()
 
     def test_color_sql_query_model_decodes_superseded_rows_in_keep_all_mode(self, qapp, tmp_path):

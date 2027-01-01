@@ -9,6 +9,7 @@ import io
 import pytest
 import xlsxwriter
 from PyQt5 import QtCore
+from tests.exporter.conftest import DUT_FLAGS
 
 from deps.exporter.overview import (
     build_overview_spec,
@@ -816,6 +817,7 @@ class TestOverviewIntegration:
             report_path,
             [],
             0,
+            DUT_FLAGS,
         )
         gen = ModernReportGenerator(
             sig, QtCore.QMutex(), QtCore.QWaitCondition(), report_info, dataChannel()

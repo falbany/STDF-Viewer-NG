@@ -14,6 +14,7 @@ import io
 import re
 import zipfile
 from pathlib import Path
+from tests.exporter.conftest import DUT_FLAGS
 
 import numpy as np
 import pytest
@@ -294,6 +295,9 @@ def build_generated(
     part_ids=None,
     split_temperature=False,
     hide_remeasured=False,
+    result_filter="all",
+    exclude_aborted=False,
+    extra_flags=None,
     with_test_summary=True,
     with_per_dut=True,
     wafer_tuples=None,
@@ -380,6 +384,16 @@ def build_generated(
         reportPath,
         waferTuples,
         totalLoopCnt,
+        # issue #102: flags snapshot replaces the settings monkeypatch —
+        # hide_remeasured / result_filter / exclude_aborted feed the dict,
+        # nothing is patched
+        dict(
+            DUT_FLAGS,
+            hide_remeasured=hide_remeasured,
+            result_filter=result_filter,
+            exclude_aborted=exclude_aborted,
+            **(extra_flags or {}),
+        ),
     )
 
     sig = signals()
@@ -422,9 +436,6 @@ def build_generated(
     gen.waitForDutInfo = lambda *args: (_ for _ in ()).throw(
         AssertionError("waitForDutInfo must not be called when the DUT sheet ran")
     )
-    if hide_remeasured:
-        assert monkeypatch is not None, "hide_remeasured=True requires monkeypatch"
-        monkeypatch.setattr(getSetting().gen, "hide_remeasured", True)
     if split_temperature:
         assert monkeypatch is not None, "split_temperature=True requires monkeypatch"
         monkeypatch.setattr(getSetting().gen, "split_temperature", True)
@@ -1965,9 +1976,8 @@ class TestResultFilterAndManualPrune:
         # the overview's supersede fact stays untouched
         assert gen._remeasure_drops == set()
 
-    def test_pass_only_drops_the_failed_dut(self, tmp_path, qapp, monkeypatch):
-        monkeypatch.setattr(getSetting().gen, "result_filter", "pass_only")
-        gen, wb, _, _, _ = build_generated(tmp_path, qapp)
+    def test_pass_only_drops_the_failed_dut(self, tmp_path, qapp):
+        gen, wb, _, _, _ = build_generated(tmp_path, qapp, result_filter="pass_only")
         ws = wb["Test Statistics"]
         # make_summary: DUT 0 (SN541) passes, DUT 1 (SN542) fails, DUT 2 (SN543) passes
         assert ws["M16"].value == "SN541"
@@ -1976,30 +1986,91 @@ class TestResultFilterAndManualPrune:
         assert gen._dut210_drop_count == 1
         assert gen._dut210_manual_count == 0
 
-    def test_fail_only_keeps_only_the_failed_dut(self, tmp_path, qapp, monkeypatch):
-        monkeypatch.setattr(getSetting().gen, "result_filter", "fail_only")
-        gen, wb, _, _, _ = build_generated(tmp_path, qapp)
+    def test_fail_only_keeps_only_the_failed_dut(self, tmp_path, qapp):
+        gen, wb, _, _, _ = build_generated(tmp_path, qapp, result_filter="fail_only")
         ws = wb["Test Statistics"]
         assert ws["M16"].value == "SN542"
         assert ws["N16"].value in (None, "")
         assert gen._dut210_drop_count == 2
 
     def test_exclude_aborted_alone_keeps_everything_when_no_abort_bits(
-        self, tmp_path, qapp, monkeypatch
+        self, tmp_path, qapp
     ):
-        monkeypatch.setattr(getSetting().gen, "exclude_aborted", True)
-        gen, _wb, _, _, _ = build_generated(tmp_path, qapp)
+        gen, _wb, _, _, _ = build_generated(tmp_path, qapp, exclude_aborted=True)
         # the fixture flags carry no PART_FLG bit 2 and no Unknown status
         assert gen._dut210_drop_count == 0
         assert len(gen._dut_ctx_order) == 3
 
-    def test_composability_manual_plus_result_filter(self, tmp_path, qapp, monkeypatch):
-        monkeypatch.setattr(getSetting().gen, "result_filter", "pass_only")
-        gen, _wb, _, _, _ = build_generated(tmp_path, qapp, manual_exclusions={1: {2}})
+    def test_composability_manual_plus_result_filter(self, tmp_path, qapp):
+        gen, _wb, _, _, _ = build_generated(
+            tmp_path, qapp, result_filter="pass_only", manual_exclusions={1: {2}}
+        )
         # Pass Only drops DUT 1; the manual set drops DUT 2 (a pass)
         assert len(gen._dut_ctx_order) == 1
         assert gen._dut_ctx_order == [(1, 0)]
         assert gen._dut210_drop_count == 2
+
+    def test_merged_only_selection_writes_only_the_merged_sheet(self, tmp_path, qapp):
+        """WYSIWYG (issue #102 live-use): a (Merged) chip checked WITHOUT its
+        per-file chips fetches the per-file payloads (the merge needs them)
+        but writes ONLY the merged sheet."""
+        gen, wb, _path, _closed, _errors = build_generated(
+            tmp_path, qapp, wafer_tuples=[(0, 0, "W08"), (1, 1, "W08")],
+            extra_flags={
+                "merged_wafers_requested": True,
+                "explicit_wafer_tuples": (),  # key present = WYSIWYG, nothing checked
+            },
+        )
+        assert "Wafer W08 (Merged)" in wb.sheetnames
+        assert "Wafer W08" not in wb.sheetnames
+        assert "Wafer W08_2" not in wb.sheetnames
+        # the Report Overview accommodates: the merged sheet's DUT total
+        # lands in the facts even without per-file sheets (Σ over the group)
+        duts = dict(gen._ov_facts["wafer_sheet_duts"])
+        assert duts["Wafer W08 (Merged)"] > 0
+
+    def test_merged_plus_per_file_selection_writes_both(self, tmp_path, qapp):
+        """WYSIWYG: (Merged) + per-file chips both checked -> both sheets."""
+        _gen, wb, _path, _closed, _errors = build_generated(
+            tmp_path, qapp, wafer_tuples=[(0, 0, "W08"), (1, 1, "W08")],
+            extra_flags={
+                "merged_wafers_requested": True,
+                "explicit_wafer_tuples": ((0, 0, "W08"), (1, 1, "W08")),
+            },
+        )
+        assert "Wafer W08 (Merged)" in wb.sheetnames
+        assert "Wafer W08" in wb.sheetnames
+        assert "Wafer W08_2" in wb.sheetnames
+
+    def test_unchecked_per_file_chip_writes_no_sheet_even_when_fetched(
+        self, tmp_path, qapp
+    ):
+        """WYSIWYG: a per-file tuple fetched only as a (Merged) payload
+        source, with a sibling per-file chip checked, writes no own sheet."""
+        _gen, wb, _path, _closed, _errors = build_generated(
+            tmp_path, qapp, wafer_tuples=[(0, 0, "W08"), (1, 1, "W08")],
+            extra_flags={
+                "merged_wafers_requested": True,
+                "explicit_wafer_tuples": ((0, 0, "W08"),),  # only file 0 checked
+            },
+        )
+        assert "Wafer W08" in wb.sheetnames
+        assert "Wafer W08_2" not in wb.sheetnames
+        assert "Wafer W08 (Merged)" in wb.sheetnames
+
+    def test_merged_wafers_requested_synthesizes_the_merged_sheet(
+        self, tmp_path, qapp
+    ):
+        """Live-use fix (issue #102): a checked (Merged) chip requests the
+        merged sheet in ANY supersede mode — previously the synthesis was
+        gated on hide_remeasured and the sheet came out empty."""
+        gen, wb, _path, _closed, _errors = build_generated(
+            tmp_path, qapp, wafer_tuples=[(0, 0, "W08"), (1, 1, "W08")],
+            extra_flags={"merged_wafers_requested": True},
+        )
+        assert "Wafer W08 (Merged)" in wb.sheetnames
+        assert gen._remeasure_drops == set()  # Default mode: nothing dropped
+
 
     def test_filters_off_keeps_all_columns(self, tmp_path, qapp):
         gen, wb, _, _, _ = build_generated(tmp_path, qapp)

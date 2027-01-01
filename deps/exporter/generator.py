@@ -415,15 +415,16 @@ class ModernReportGenerator(  # pylint: disable=too-many-ancestors,too-many-inst
                             if self._remeasure_drops is not None
                             else None
                         ),
-                        hide_remeasured=getSetting().gen.hide_remeasured,
-                        keep_all_runs=getSetting().gen.keep_all_runs,
-                        match_wafer_xy=getSetting().gen.match_wafer_xy,
-                        # fork(falbany): issue #210 filters for the Filters row
-                        result_filter=getSetting().gen.result_filter,
-                        exclude_aborted=getSetting().gen.exclude_aborted,
+                        # issue #102: the six DUT-filter values ride the
+                        # reportInfo flags dict (window state at Confirm
+                        # time) — the engine never reads settings for them
+                        hide_remeasured=self.dutFlags.get("hide_remeasured", False),
+                        keep_all_runs=self.dutFlags.get("keep_all_runs", False),
+                        match_wafer_xy=self.dutFlags.get("match_wafer_xy", False),
+                        result_filter=self.dutFlags.get("result_filter", "all"),
+                        exclude_aborted=self.dutFlags.get("exclude_aborted", False),
                         manual_exclusions=(
-                            getSetting().gen.modern_export
-                            and getSetting().gen.export_manual_exclusions
+                            self.dutFlags.get("manual_exclusions", False)
                             and self._dut210_manual_count > 0
                         ),
                         excluded_count=self._dut210_drop_count or None,

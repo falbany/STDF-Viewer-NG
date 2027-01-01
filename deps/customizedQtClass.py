@@ -1454,6 +1454,84 @@ class MergeTableModel(QtCore.QAbstractTableModel):
         return header
 
 
+class FlowLayout(QtWidgets.QLayout):
+    """A layout that lays its children out left-to-right and WRAPS them at
+    the available width (the classic Qt example, PyQt5 form). The Export
+    dialog's wafer pills use it (issue #102): many pills grow the card
+    DOWNWARD, never the dialog sideways — the bug the fixed-width chip
+    grid had."""
+
+    def __init__(self, parent=None, margin=-1, h_spacing=6, v_spacing=6):
+        super().__init__(parent)
+        if parent is not None:
+            self.setContentsMargins(margin, margin, margin, margin)
+        self._h_spacing = h_spacing
+        self._v_spacing = v_spacing
+        self._items = []
+
+    def __del__(self):
+        while self._items:
+            self.takeAt(0)
+
+    def addItem(self, item):  # noqa: N802 (Qt API)
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, index):  # noqa: N802 (Qt API)
+        if 0 <= index < len(self._items):
+            return self._items[index]
+        return None
+
+    def takeAt(self, index):  # noqa: N802 (Qt API)
+        if 0 <= index < len(self._items):
+            return self._items.pop(index)
+        return None
+
+    def expandingDirections(self):  # noqa: N802 (Qt API)
+        return QtCore.Qt.Orientations(0)
+
+    def hasHeightForWidth(self):  # noqa: N802 (Qt API)
+        return True
+
+    def heightForWidth(self, width):  # noqa: N802 (Qt API)
+        return self._do_layout(QtCore.QRect(0, 0, width, 0), test_only=True)
+
+    def setGeometry(self, rect):  # noqa: N802 (Qt API)
+        super().setGeometry(rect)
+        self._do_layout(rect, test_only=False)
+
+    def sizeHint(self):  # noqa: N802 (Qt API)
+        return self.minimumSize()
+
+    def minimumSize(self):  # noqa: N802 (Qt API)
+        size = QtCore.QSize()
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        margins = self.contentsMargins()
+        size += QtCore.QSize(margins.left() + margins.right(), margins.top() + margins.bottom())
+        return size
+
+    def _do_layout(self, rect, test_only):
+        margins = self.contentsMargins()
+        effective = rect.adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom())
+        x, y, line_height = effective.x(), effective.y(), 0
+        for item in self._items:
+            hint = item.sizeHint()
+            next_x = x + hint.width() + self._h_spacing
+            if next_x - self._h_spacing > effective.right() + 1 and line_height > 0:
+                x = effective.x()
+                y = y + line_height + self._v_spacing
+                next_x = x + hint.width() + self._h_spacing
+                line_height = 0
+            if not test_only:
+                item.setGeometry(QtCore.QRect(QtCore.QPoint(x, y), hint))
+            x = next_x
+            line_height = max(line_height, hint.height())
+        return y + line_height - rect.y() + margins.bottom()
+
+
 class AnchoredComboBox(QtWidgets.QComboBox):
     """QComboBox whose popup opens with its TOP-LEFT corner pinned to the
     field's top-left corner and is clamped to stay inside the top-level

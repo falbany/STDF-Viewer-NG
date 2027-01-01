@@ -60,7 +60,7 @@ from deps.exporter.selection import ReportSelection
 from deps.exporter.theme import TAB_COLOR_HEXES
 from deps.exporter.wafer_merge import merge_wafer_payloads, merged_wafer_groups
 from deps.exporter.writer import FOOTER_TEXT
-from deps.SharedSrc import getSetting, tab
+from deps.SharedSrc import tab
 
 
 class WaferMapMixin(ReportHost):
@@ -121,11 +121,23 @@ class WaferMapMixin(ReportHost):
         row = self._row.get(key, 0)
         # merged groups only exist when the filter is ON (2026-11-13
         # wafer merge): real IDs spanning 2+ tuples; NULL/empty excluded
+        # (issue #102: filter state rides dutFlags, not settings) — or when
+        # a (Merged) chip was checked in the new picker (live-use fix)
         merge_ids = (
             set(merged_wafer_groups(self.waferTuples))
-            if getSetting().gen.hide_remeasured
+            if self.dutFlags.get("hide_remeasured", False)
+            or self.dutFlags.get("merged_wafers_requested", False)
             else set()
         )
+        # issue #102 live-use (WYSIWYG): only EXPLICITLY checked per-file
+        # tuples write per-file sheets; (Merged)-chip payloads still fetch
+        # (the merged sheet synthesizes from them). An empty/absent set
+        # keeps the legacy behavior (every fetched tuple writes a sheet).
+        # the dialog opts in by carrying the key at all — an EMPTY set
+        # then legitimately means "no per-file chip checked"
+        explicit_mode = "explicit_wafer_tuples" in self.dutFlags
+        explicit = {tuple(w) for w in self.dutFlags.get("explicit_wafer_tuples") or ()}
+        self._wafer_explicit = explicit if explicit_mode else None
         fetched = []  # (tuple index, wafer tuple, payload) in tuple order
         # pass 1 — fetch payloads in tuple order (no ticks here); the
         # stacked tuple is skipped — the WaferHeatMapMixin owns its fetch
@@ -157,29 +169,33 @@ class WaferMapMixin(ReportHost):
             for index, wafer, _ in fetched  # later tuples overwrite: last wins
         }
         for index, wafer, payload in fetched:
-            name = wafer_sheet_name(index, wafer[2], taken)
-            taken.add(name)
-            WaferSheet = wb.add_worksheet(name)
-            start_row = 1  # block rows are 1-based; the sheet starts A1
-            write_wafer_map_block(
-                WaferSheet,
-                theme,
-                payload["rows"],
-                payload["map"],
-                start_row,
-                wafer_table_name(index, wafer[2]),
-                freeze_panes=True,  # every sheet freezes its own grid
-                wb=wb,  # issue #7: the SW table gets its palette donut
-            )
-            self._style_wafer_sheet(WaferSheet)
-            # fork(falbany): Report Overview DUTs column — the wafer's own
-            # DUT total (the same KPI this sheet displays)
-            self._ov_facts.setdefault("wafer_sheet_duts", []).append(
-                (name, aggregate_kpi(payload["rows"])["total"])
-            )
-            row = start_row  # kept for _row bookkeeping symmetry
-            self.loopCount += 1
-            self.sendProgress()
+            # issue #102 live-use: a checked (Merged) chip suppresses its
+            # ID's per-file sheet — the payload still feeds the merged
+            # sheet synthesized at the group's last entry below
+            if self._wafer_explicit is None or tuple(wafer) in self._wafer_explicit:
+                name = wafer_sheet_name(index, wafer[2], taken)
+                taken.add(name)
+                WaferSheet = wb.add_worksheet(name)
+                start_row = 1  # block rows are 1-based; the sheet starts A1
+                write_wafer_map_block(
+                    WaferSheet,
+                    theme,
+                    payload["rows"],
+                    payload["map"],
+                    start_row,
+                    wafer_table_name(index, wafer[2]),
+                    freeze_panes=True,  # every sheet freezes its own grid
+                    wb=wb,  # issue #7: the SW table gets its palette donut
+                )
+                self._style_wafer_sheet(WaferSheet)
+                # fork(falbany): Report Overview DUTs column — the wafer's
+                # own DUT total (the same KPI this sheet displays)
+                self._ov_facts.setdefault("wafer_sheet_duts", []).append(
+                    (name, aggregate_kpi(payload["rows"])["total"])
+                )
+                row = start_row  # kept for _row bookkeeping symmetry
+                self.loopCount += 1
+                self.sendProgress()
             if wafer[2] in merge_ids and group_last[wafer[2]] == index:
                 self._write_merged_wafer_sheet(
                     wafer[2],
@@ -187,7 +203,6 @@ class WaferMapMixin(ReportHost):
                     taken,
                     [(w, p) for _i, w, p in fetched if w[2] == wafer[2]],
                 )
-                row = start_row
                 self.loopCount += 1
                 self.sendProgress()
         self._row[key] = row

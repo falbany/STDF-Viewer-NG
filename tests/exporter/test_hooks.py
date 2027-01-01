@@ -7,7 +7,7 @@ the re-measure feature adds `hide_remeasured` / `split_temperature` and
 the pure `apply_dut_exclusion` numpy mask used by
 DataInterface.getTestStatistics. The dialog hooks stay widget-free: the
 layout test reads the generated UI file's grid calls, and the routing
-tests drive `stdfExporter.gotoNextPage` through a stub surface.
+tests drive `stdfExporter._confirmClicked` through a stub surface.
 """
 
 import ast
@@ -38,56 +38,6 @@ def test_modern_export_false_round_trips():
     dumped = params.model_dump(by_alias=True)
     assert dumped["General"]["Modern Export"] is False
     assert params.gen.modern_export is False
-
-
-def test_hide_remeasured_default_false():
-    assert SettingParams().gen.hide_remeasured is False
-
-
-def test_hide_remeasured_alias_in_dump():
-    dumped = SettingParams().model_dump(by_alias=True)
-    assert dumped["General"]["Hide Remeasured"] is False
-
-
-def test_hide_remeasured_round_trips():
-    params = SettingParams()
-    params.gen.hide_remeasured = True
-    dumped = params.model_dump(by_alias=True)
-    assert dumped["General"]["Hide Remeasured"] is True
-    assert params.gen.hide_remeasured is True
-
-
-def test_keep_all_runs_and_match_wafer_xy_settings():
-    params = SettingParams()
-    assert params.gen.keep_all_runs is False
-    assert params.gen.match_wafer_xy is False
-    dumped = params.model_dump(by_alias=True)
-    assert dumped["General"]["Keep All Runs"] is False
-    assert dumped["General"]["Match Wafer XY"] is False
-    params.gen.keep_all_runs = True
-    params.gen.match_wafer_xy = True
-    dumped2 = params.model_dump(by_alias=True)
-    assert dumped2["General"]["Keep All Runs"] is True
-    assert dumped2["General"]["Match Wafer XY"] is True
-
-
-def test_result_filter_and_manual_exclusion_settings():
-    # fork(falbany): issue #210 exporter parity
-    params = SettingParams()
-    assert params.gen.result_filter == "all"
-    assert params.gen.exclude_aborted is False
-    assert params.gen.export_manual_exclusions is True
-    dumped = params.model_dump(by_alias=True)
-    assert dumped["General"]["DUT Result Filter"] == "all"
-    assert dumped["General"]["Exclude Aborted"] is False
-    assert dumped["General"]["Export Manual Exclusions"] is True
-    params.gen.result_filter = "pass_only"
-    params.gen.exclude_aborted = True
-    params.gen.export_manual_exclusions = False
-    dumped2 = params.model_dump(by_alias=True)
-    assert dumped2["General"]["DUT Result Filter"] == "pass_only"
-    assert dumped2["General"]["Exclude Aborted"] is True
-    assert dumped2["General"]["Export Manual Exclusions"] is False
 
 
 def test_split_temperature_default_false():
@@ -153,25 +103,21 @@ def test_classic_stat_tick_count_guarded_in_modern_mode():
 
 
 class TestStatRouting:
-    """2026-11-23 takeover: Stat_cb serves both modes — a Stat-only
-    selection enters the test-page flow (the classic stat table and the
-    Modern matrix both need test items)."""
+    """2026-11-23 takeover, issue #102 form: Stat_cb serves both modes —
+    a Stat-only selection still demands test items at Confirm."""
 
-    def test_stat_only_routes_through_test_page(self):
-        dialog = _DialogStub([ReportSelection.Stat])
-        stdfExporter.gotoNextPage(dialog)
-        assert dialog.exportUI.stackedWidget.currentIndex() == 1
-        assert dialog.started is False
+    def test_stat_with_a_test_starts(self):
+        dialog = _DialogStub([ReportSelection.Stat], tests=[(10, 0, "0_TXCC")])
+        stdfExporter._confirmClicked(dialog)
+        assert dialog.started is True
 
     def test_stat_requires_a_test_selection(self, monkeypatch):
         dialog = _DialogStub([ReportSelection.Stat])
-        dialog.exportUI.stackedWidget.setCurrentIndex(1)
         monkeypatch.setattr(
             QMessageBox, "warning", lambda *args, **kwargs: dialog.warnings.append(args)
         )
-        stdfExporter.gotoNextPage(dialog)
+        stdfExporter._confirmClicked(dialog)
         assert dialog.warnings
-        assert dialog.exportUI.stackedWidget.currentIndex() == 1
         assert dialog.started is False
 
 
@@ -362,7 +308,13 @@ def _grid_slots() -> dict[str, list[tuple[int, ...]]]:
         func = node.func
         if not (isinstance(func, ast.Attribute) and func.attr == "addWidget"):
             continue
-        if not (isinstance(func.value, ast.Attribute) and func.value.attr == "gridLayout_2"):
+        # the mockup-grid form binds `grid = self.gridLayout_2` before the
+        # sheet checkboxes (issue #102) — accept either receiver form
+        receiver = func.value
+        is_grid = (isinstance(receiver, ast.Attribute) and receiver.attr == "gridLayout_2") or (
+            isinstance(receiver, ast.Name) and receiver.id == "grid"
+        )
+        if not is_grid:
             continue
         widget = node.args[0]
         if isinstance(widget, ast.Attribute):
@@ -374,10 +326,12 @@ def _grid_slots() -> dict[str, list[tuple[int, ...]]]:
 
 def test_test_correlation_checkbox_takes_freed_slot():
     # 2026-11-23: TestSummary_cb removed (Stat_cb drives the matrix now)
-    # — the Test Correlation Map moves into its freed (2,2) slot
+    # — the Test Correlation Map took its slot; issue #102's mockup grid
+    # puts it at (2,0) with Report Overview beside it (the Wafer Heat Map
+    # checkbox is retired — the stacked pill requests that sheet)
     slots = _grid_slots()
     assert "TestSummary_cb" not in slots
-    assert slots["TestCorrelation_cb"] == [(2, 2, 1, 1)]
+    assert slots["TestCorrelation_cb"] == [(2, 0, 1, 1)]
 
 
 class _FakeStackedWidget:
@@ -400,14 +354,10 @@ class _FakeButton:
 
 
 class _DialogStub:
-    """The gotoNextPage surface, without constructing a real QDialog."""
+    """The _confirmClicked surface (issue #102: no wizard pages), without
+    constructing a real QDialog."""
 
     def __init__(self, contents, tests=()):
-        self.exportUI = SimpleNamespace(
-            stackedWidget=_FakeStackedWidget(),
-            previousBtn=_FakeButton(),
-        )
-        self.previousPageIndex = 0
         self._contents = list(contents)
         self._tests = list(tests)
         self.started = False
@@ -422,9 +372,6 @@ class _DialogStub:
     def getExportTestTuples(self):
         return list(self._tests)
 
-    def changeBtnStyle(self):
-        pass
-
     def start(self):
         self.started = True
 
@@ -433,32 +380,21 @@ class _DialogStub:
 
 
 class TestCorrelationExportRouting:
-    """2026-11-19: a correlation-only selection must enter the normal
-    test/site page flow — never fall through to the immediate `start()`
-    branch reserved for FileInfo/GDR_DTR-only exports."""
-
-    def test_correlation_only_routes_through_test_page(self):
-        dialog = _DialogStub([ReportSelection.TestCorrelation])
-        stdfExporter.gotoNextPage(dialog)
-        assert dialog.exportUI.stackedWidget.currentIndex() == 1
-        assert dialog.started is False
+    """2026-11-19 rule, issue #102 form: a correlation-only selection still
+    demands test items at Confirm — it never silently starts."""
 
     def test_correlation_requires_a_test_selection(self, monkeypatch):
         dialog = _DialogStub([ReportSelection.TestCorrelation])
-        dialog.exportUI.stackedWidget.setCurrentIndex(1)
         monkeypatch.setattr(
             QMessageBox, "warning", lambda *args, **kwargs: dialog.warnings.append(args)
         )
-        stdfExporter.gotoNextPage(dialog)
+        stdfExporter._confirmClicked(dialog)
         assert dialog.warnings
-        assert dialog.exportUI.stackedWidget.currentIndex() == 1
         assert dialog.started is False
 
-    def test_correlation_with_a_test_routes_to_site_page(self):
+    def test_correlation_with_a_test_starts(self):
         dialog = _DialogStub(
             [ReportSelection.TestCorrelation], tests=[(10, 0, "0_TXCC/VCCC_ASIC")]
         )
-        dialog.exportUI.stackedWidget.setCurrentIndex(1)
-        stdfExporter.gotoNextPage(dialog)
-        assert dialog.exportUI.stackedWidget.currentIndex() == 2
-        assert dialog.started is False
+        stdfExporter._confirmClicked(dialog)
+        assert dialog.started is True
