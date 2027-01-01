@@ -24,7 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists stretch with the dialog so the page fits without an outer scrollbar
   (the canvas scrolls only when the wafer rows or a small window need it),
   and the dialog re-applies its themed surfaces when shown so its cards and
-  wells render correctly in both Light and Dark.
+  wells render correctly in both Light and Dark. The test picker shows the
+  Available/Export counts, the Search box filters both lists at once (re-applied
+  after every move), and the move buttons sit centred between the lists. The
+  Wafers section moved above Report Content, hides when the loaded data has no
+  wafers, and deactivates (visibly dimmed) when Wafer Map is unchecked — as do
+  the Modern-only options when the Modern report format is off. Report Content
+  gained All/None buttons beside its title.
 
 ### Added
 

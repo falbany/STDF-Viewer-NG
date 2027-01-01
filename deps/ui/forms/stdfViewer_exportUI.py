@@ -30,8 +30,8 @@ card: frameless rounded wells for the lists and inputs. The wafer
 selection is a wrapping row of checkable PILL buttons (accent-filled when
 checked), the current-view strip is the reusable `CurrentViewStrip`.
 
-Section order (user ruling): current view · tests · report content ·
-wafers · export path, with the options + Cancel/Confirm pinned in a
+Section order (user ruling): current view · tests · wafers · report
+content · export path, with the options + Cancel/Confirm pinned in a
 footer. Every object name the dialog and the tests rely on is kept.
 This "generated" form is hand-edited in this repo (no .ui sources).
 """
@@ -158,7 +158,7 @@ class Ui_exportUI:
         self.horizontalLayout_box.setSpacing(10)
         self.test_selection = QtWidgets.QGroupBox(self.testsGroupBox)
         self.test_selection.setObjectName("test_selection")
-        self.test_selection.setTitle("Available")
+        self.test_selection.setTitle("Available · 0")
         self.test_selection.setSizePolicy(
             QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Expanding
         )
@@ -179,8 +179,13 @@ class Ui_exportUI:
         self.horizontalLayout_box.addWidget(self.test_selection, 1)
 
         self.verticalLayout_pickbuttons = QtWidgets.QVBoxLayout()
+        # the list wells start 26 px below their group-box top (22 px layout
+        # top margin + 4 px styled group-box padding); offset the centred
+        # button stack by the same amount so it centres on the wells
+        self.verticalLayout_pickbuttons.setContentsMargins(0, 26, 0, 0)
         self.verticalLayout_pickbuttons.setSpacing(6)
         self.verticalLayout_pickbuttons.setObjectName("verticalLayout_pickbuttons")
+        self.verticalLayout_pickbuttons.addStretch(1)
         self.Addbutton = QtWidgets.QPushButton(self.testsGroupBox)
         self.Addbutton.setObjectName("Addbutton")
         self.Addbutton.setText(" > ")
@@ -225,11 +230,45 @@ class Ui_exportUI:
         self.horizontalLayout_box.addWidget(self.exportTest, 1)
         tests_layout.addLayout(self.horizontalLayout_box, 1)
 
-        # ---- REPORT CONTENT: the sheet grid (4 columns)
-        content_container, self.content_selection, content_layout, _content_header = _card(
+        # ---- WAFERS: the pill row (above Report Content), All / None
+        # inline with the section title on the right (mockup)
+        wafers_container, self.wafersGroupBox, wafers_layout, wafers_header = _card(
+            self.contentPage, "WAFERS", "wafersGroupBox", "Per-export choice · defaults to all"
+        )
+        self.wafersSection = wafers_container
+        self.verticalLayout_2.addWidget(wafers_container)
+        self.waferFlowContainer = QtWidgets.QWidget(self.wafersGroupBox)
+        self.waferFlowContainer.setObjectName("waferFlowContainer")
+        self.waferFlow = FlowLayout(self.waferFlowContainer)
+        self.waferFlow.setContentsMargins(0, 0, 0, 0)
+        self.waferFlow.setSpacing(6)
+        wafers_layout.addWidget(self.waferFlowContainer)
+        self.waferAll = QtWidgets.QPushButton(wafers_container)
+        self.waferAll.setObjectName("waferAll")
+        self.waferAll.setText("All")
+        wafers_header.addWidget(self.waferAll, 0, QtCore.Qt.AlignVCenter)
+        self.waferNone = QtWidgets.QPushButton(wafers_container)
+        self.waferNone.setObjectName("waferNone")
+        self.waferNone.setText("None")
+        wafers_header.addWidget(self.waferNone, 0, QtCore.Qt.AlignVCenter)
+
+        # ---- REPORT CONTENT: the sheet grid (4 columns), All / None
+        # inline with the section title on the right (same pattern as WAFERS)
+        content_container, self.content_selection, content_layout, content_header = _card(
             self.contentPage, "REPORT CONTENT", "content_selection"
         )
+        self.contentSection = content_container
         self.verticalLayout_2.addWidget(content_container)
+        self.contentAll = QtWidgets.QPushButton(content_container)
+        self.contentAll.setObjectName("contentAll")
+        self.contentAll.setText("All")
+        self.contentAll.setToolTip("Check all report contents")
+        content_header.addWidget(self.contentAll, 0, QtCore.Qt.AlignVCenter)
+        self.contentNone = QtWidgets.QPushButton(content_container)
+        self.contentNone.setObjectName("contentNone")
+        self.contentNone.setText("None")
+        self.contentNone.setToolTip("Uncheck all report contents")
+        content_header.addWidget(self.contentNone, 0, QtCore.Qt.AlignVCenter)
         self.gridLayout_2 = QtWidgets.QGridLayout()
         self.gridLayout_2.setHorizontalSpacing(24)
         self.gridLayout_2.setVerticalSpacing(10)
@@ -284,27 +323,6 @@ class Ui_exportUI:
         self.WaferHeatMap_cb.setObjectName("WaferHeatMap_cb")
         self.WaferHeatMap_cb.setChecked(False)
         self.WaferHeatMap_cb.hide()
-
-        # ---- WAFERS: the pill row (below Report Content), All / None
-        # inline with the section title on the right (mockup)
-        wafers_container, self.wafersGroupBox, wafers_layout, wafers_header = _card(
-            self.contentPage, "WAFERS", "wafersGroupBox", "Per-export choice · defaults to all"
-        )
-        self.verticalLayout_2.addWidget(wafers_container)
-        self.waferFlowContainer = QtWidgets.QWidget(self.wafersGroupBox)
-        self.waferFlowContainer.setObjectName("waferFlowContainer")
-        self.waferFlow = FlowLayout(self.waferFlowContainer)
-        self.waferFlow.setContentsMargins(0, 0, 0, 0)
-        self.waferFlow.setSpacing(6)
-        wafers_layout.addWidget(self.waferFlowContainer)
-        self.waferAll = QtWidgets.QPushButton(wafers_container)
-        self.waferAll.setObjectName("waferAll")
-        self.waferAll.setText("All")
-        wafers_header.addWidget(self.waferAll, 0, QtCore.Qt.AlignVCenter)
-        self.waferNone = QtWidgets.QPushButton(wafers_container)
-        self.waferNone.setObjectName("waferNone")
-        self.waferNone.setText("None")
-        wafers_header.addWidget(self.waferNone, 0, QtCore.Qt.AlignVCenter)
 
         # ---- OUTPUT FILE
         path_container, self.exportPath_selection, path_layout, _path_header = _card(

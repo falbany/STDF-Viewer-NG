@@ -63,6 +63,22 @@ def exporter(qapp):
     parent.deleteLater()
 
 
+@pytest.fixture()
+def export_config_guard(monkeypatch):
+    """Keep toggles that persist settings from touching disk or leaking
+    into later tests."""
+    import deps.ui.dialogs.uic_stdExporter as exporter_module
+    from deps.SharedSrc import getSetting
+
+    monkeypatch.setattr(exporter_module, "dumpConfigFile", lambda: None)
+    gen = getSetting().gen
+    fields = ("modern_export", "split_temperature", "test_correlation", "report_overview")
+    saved = {name: getattr(gen, name) for name in fields}
+    yield
+    for name, value in saved.items():
+        setattr(gen, name, value)
+
+
 class TestWizardIsGone:
     def test_removed_widgets_do_not_exist(self, exporter):
         ui = exporter.exportUI
@@ -225,6 +241,13 @@ class TestTestPickerDefaultsToAll:
         exporter.onRMAll()
         assert "0 selected" in exporter.exportUI.exportTest.title()
 
+    def test_available_list_title_carries_the_count(self, exporter):
+        assert "Available · 0" in exporter.exportUI.test_selection.title()
+        exporter.onRMAll()
+        assert "Available · 3" in exporter.exportUI.test_selection.title()
+        exporter.onAddAll()
+        assert "Available · 0" in exporter.exportUI.test_selection.title()
+
     def test_remove_moves_tests_back_to_available(self, exporter):
         """Partition (user ruling): a removed test is AVAILABLE again."""
         exporter.onRMAll()
@@ -249,8 +272,65 @@ class TestTestPickerDefaultsToAll:
         ]
         assert shown == [TEST_ITEMS[0]]
         exporter.exportUI.SearchBox.clear()
-        exporter.searchInBox()
-        assert exporter.slm_remain.rowCount() == 3
+        shown_again = [
+            exporter.slm_remain.index(r, 0).data()
+            for r in range(exporter.slm_remain.rowCount())
+        ]
+        assert shown_again == TEST_ITEMS
+
+    def test_search_filters_both_lists(self, exporter):
+        """The search box filters the Export list as well as Available;
+        list titles keep their partition totals, not the filtered row count."""
+        exporter.exportUI.SearchBox.setText("VCCC")
+        assert exporter.slm_export.rowCount() == 1
+        assert exporter.slm_export.index(0, 0).data() == TEST_ITEMS[0]
+        assert exporter.slm_remain.rowCount() == 0
+        assert "Export list · 3 selected" in exporter.exportUI.exportTest.title()
+        assert "Available · 0" in exporter.exportUI.test_selection.title()
+
+        exporter.onRMAll()
+        assert exporter.slm_remain.rowCount() == 1
+        assert exporter.slm_remain.index(0, 0).data() == TEST_ITEMS[0]
+        assert exporter.slm_export.rowCount() == 0
+        assert "Available · 3" in exporter.exportUI.test_selection.title()
+        assert "Export list · 0 selected" in exporter.exportUI.exportTest.title()
+
+    def test_moves_reapply_a_nonempty_search_to_both_lists(self, exporter):
+        """After moving rows while a search is active, the filter is
+        re-applied to both refreshed lists (the non-matching rows stay out
+        of the view but remain in the partition)."""
+        exporter.onRMAll()
+        exporter.exportUI.SearchBox.setText("10000")
+        assert exporter.slm_remain.rowCount() == 1
+
+        exporter.exportUI.TestList.selectAll()
+        exporter.onAdd()
+        assert TEST_ITEMS[0] in exporter.exportTestItems
+        assert exporter.slm_export.rowCount() == 1
+        assert exporter.slm_export.index(0, 0).data() == TEST_ITEMS[0]
+        assert exporter.slm_remain.rowCount() == 0
+        assert "Available · 2" in exporter.exportUI.test_selection.title()
+        assert "Export list · 1 selected" in exporter.exportUI.exportTest.title()
+
+        exporter.exportUI.ExportTestList.selectAll()
+        exporter.onRM()
+        assert TEST_ITEMS[0] in exporter.remainTestItems
+        assert exporter.slm_remain.rowCount() == 1
+        assert exporter.slm_remain.index(0, 0).data() == TEST_ITEMS[0]
+        assert exporter.slm_export.rowCount() == 0
+
+        # Add all / Remove all also refresh the filtered views
+        exporter.onAddAll()
+        assert exporter.slm_remain.rowCount() == 0
+        assert exporter.slm_export.rowCount() == 1
+        exporter.onRMAll()
+        assert exporter.slm_remain.rowCount() == 1
+        assert exporter.slm_export.rowCount() == 0
+
+    def test_invalid_search_regex_shows_all_items(self, exporter):
+        exporter.onRMAll()
+        exporter.exportUI.SearchBox.setText("[")
+        assert exporter.slm_remain.rowCount() == len(TEST_ITEMS)
 
     def test_add_from_a_filtered_list_keeps_the_partition(self, exporter):
         exporter.onRMAll()
@@ -427,29 +507,38 @@ class TestWaferGroupGating:
     data AND the Wafer Map sheet selected; an inactive section exports no
     wafer tuples."""
 
-    def test_disabled_when_wafer_map_is_unchecked_and_nothing_stacked(self, exporter):
-        """Per-file / merged pills need the Wafer Map sheet. The Stacked
-        pill is its own destination (the heat map): with it checked the
-        card stays live — the gate that closed the card here was the root
-        cause of the stacked-only sheet never exporting (user report)."""
-        exporter.exportUI.waferNone.click()  # stacked off too
+    def test_wafer_map_unchecked_deactivates_the_whole_section(self, exporter):
+        """User ruling 2027-01-01: with Wafer Map unchecked the Wafers
+        section is deactivated — even the stacked pill no longer contributes
+        (its heat-map sheet is gated by the section too)."""
+        assert exporter.exportUI.wafersSection.isEnabled()
+        assert exporter._stackedPillChecked() is True  # default stacked chip
         exporter.exportUI.Wafer_cb.setChecked(False)
+        assert not exporter.exportUI.wafersSection.isEnabled()
         assert not exporter.exportUI.wafersGroupBox.isEnabled()
+        assert not exporter.exportUI.waferAll.isEnabled()
+        assert not exporter.exportUI.waferNone.isEnabled()
         sel = exporter.getWaferSelection()
-        assert sel["checked_tuples"] == [] and sel["fetch_tuples"] == []
-        assert sel["stacked"] is False
-        assert sel["merged_requested"] is False
+        assert sel == {
+            "stacked": False,
+            "checked_tuples": [],
+            "fetch_tuples": [],
+            "merged_requested": False,
+        }
+        contents = exporter.getSelectedContents()
+        assert ReportSelection.Wafer not in contents
+        assert ReportSelection.WaferHeatMap not in contents
 
-    def test_wafer_map_unchecked_drops_per_file_pills_only(self, exporter):
-        exporter.exportUI.Wafer_cb.setChecked(False)
-        # stacked stays checked (the default) -> the card stays live
+        exporter.exportUI.Wafer_cb.setChecked(True)
+        assert exporter.exportUI.wafersSection.isEnabled()
         assert exporter.exportUI.wafersGroupBox.isEnabled()
         sel = exporter.getWaferSelection()
-        assert sel["checked_tuples"] == [] and sel["fetch_tuples"] == []
         assert sel["stacked"] is True
+        assert sel["checked_tuples"] != []
 
     def test_enabled_with_wafer_map_and_wafers(self, exporter):
         exporter.exportUI.Wafer_cb.setChecked(True)
+        assert exporter.exportUI.wafersSection.isEnabled()
         assert exporter.exportUI.wafersGroupBox.isEnabled()
         assert exporter.getWaferSelection()["checked_tuples"] != []
 
@@ -472,20 +561,19 @@ class TestWaferGroupGating:
         # and the stacked tuple rides exactly then
         assert exporter.getWaferSelection()["stacked"] is True
 
-    def test_stacked_pill_does_not_need_the_wafer_map_sheet(self, exporter):
-        """The heat map is reachable without the Wafer Map sheet: the user
-        unchecks every per-file sheet and still gets the stacked map."""
+    def test_stacked_pill_does_not_need_per_file_chips(self, exporter):
+        """With Wafer Map active, the Stacked chip alone still requests the
+        heat map even when every per-file / merged chip is unchecked."""
         exporter.exportUI.waferNone.click()
         for pill in exporter.waferChipDict().values():
             if pill.text() == "STACK":
                 pill.setChecked(True)
-        captured = {}
-        from deps.ui.dialogs.uic_stdExporter import progressDisplayer
-
-        from deps.exporter.selection import ReportSelection
         assert ReportSelection.WaferHeatMap in exporter.getSelectedContents()
+        sel = exporter.getWaferSelection()
+        assert sel["stacked"] is True
+        assert sel["checked_tuples"] == []
 
-    def test_disabled_when_data_has_no_wafers(self, qapp):
+    def test_hidden_when_data_has_no_wafers(self, qapp):
         from deps.ui.dialogs.uic_stdExporter import stdfExporter
 
         parent = QtWidgets.QWidget()
@@ -502,16 +590,44 @@ class TestWaferGroupGating:
         ):
             setattr(parent, name, value)
         ex = stdfExporter(parent)
+        ex.exportUI.Wafer_cb.setChecked(True)
         ex.refreshUI(TEST_ITEMS, [])  # no wafers in the data
+        assert ex.exportUI.wafersSection.isHidden()
+        assert not ex.exportUI.wafersGroupBox.isVisibleTo(ex)
         assert not ex.exportUI.wafersGroupBox.isEnabled()
         assert ex.getWaferSelection()["checked_tuples"] == []
-        ex.deleteLater()
 
-    def test_wafers_group_sits_below_the_sheet_grid(self, exporter):
-        lo = exporter.exportUI.verticalLayout_2
-        content_container = exporter.exportUI.content_selection.parentWidget()
-        wafers_container = exporter.exportUI.wafersGroupBox.parentWidget()
-        assert lo.indexOf(content_container) < lo.indexOf(wafers_container)
+        # a stacked-only list is not wafer data either
+        ex.refreshUI(TEST_ITEMS, ["-\tSTACK"])
+        assert ex.exportUI.wafersSection.isHidden()
+        assert not ex.exportUI.wafersGroupBox.isVisibleTo(ex)
+
+        ex.refreshUI(TEST_ITEMS, WAVER_ITEMS)
+        assert not ex.exportUI.wafersSection.isHidden()
+        assert ex.exportUI.wafersSection.isEnabled()
+        ex.deleteLater()
+        parent.deleteLater()
+
+    def test_wafers_group_sits_above_the_sheet_grid(self, exporter):
+        ui = exporter.exportUI
+        lo = ui.verticalLayout_2
+        content_container = ui.content_selection.parentWidget()
+        wafers_container = ui.wafersGroupBox.parentWidget()
+        assert lo.indexOf(wafers_container) < lo.indexOf(content_container)
+        tests_container = ui.testsGroupBox.parentWidget()
+        output_container = ui.exportPath_selection.parentWidget()
+        order = [
+            lo.indexOf(widget)
+            for widget in (
+                ui.stripHost,
+                tests_container,
+                wafers_container,
+                content_container,
+                output_container,
+            )
+        ]
+        assert order == sorted(order)
+        assert order == [0, 1, 2, 3, 4]
 
 
 class TestMockupPolish:
@@ -570,8 +686,118 @@ class TestMockupPolish:
             assert ui.waferAll.geometry().right() < ui.waferNone.geometry().left()
             # right-aligned against the section edge
             assert wafers_section.width() - ui.waferNone.geometry().right() <= 4
+
+            content_section = ui.contentSection
+            content_title = content_section.findChild(QtWidgets.QLabel, "exportCardTitle")
+            assert content_title is not None
+            for button in (ui.contentAll, ui.contentNone):
+                assert button.parentWidget() is content_section
+                assert (
+                    abs(button.geometry().center().y() - content_title.geometry().center().y())
+                    <= 3
+                )
+                assert button.geometry().left() > content_title.geometry().right()
+            assert ui.contentAll.geometry().right() < ui.contentNone.geometry().left()
+            assert content_section.width() - ui.contentNone.geometry().right() <= 4
         finally:
             exporter.hide()
+
+    def test_move_button_group_is_vertically_centred_on_the_lists(self, qapp, exporter):
+        exporter.applyScreenBounds = lambda: exporter.setMaximumSize(3000, 3000)
+        exporter.setMaximumSize(3000, 3000)
+        exporter.show()
+        exporter.resize(874, 900)
+        qapp.processEvents()
+        qapp.processEvents()
+        try:
+            ui = exporter.exportUI
+            available_center = ui.TestList.mapTo(
+                exporter, ui.TestList.rect().center()
+            ).y()
+            exported_center = ui.ExportTestList.mapTo(
+                exporter, ui.ExportTestList.rect().center()
+            ).y()
+            assert abs(available_center - exported_center) <= 1
+            buttons = [
+                ui.Addbutton,
+                ui.AddAllbutton,
+                ui.Removebutton,
+                ui.RemoveAllbutton,
+            ]
+            top = buttons[0].mapTo(exporter, QtCore.QPoint(0, 0)).y()
+            bottom = buttons[-1].mapTo(exporter, QtCore.QPoint(0, 0)).y() + buttons[-1].height()
+            assert abs((top + bottom) / 2 - available_center) <= 2
+        finally:
+            exporter.hide()
+
+    def test_content_all_none_toggle_every_report_content(self, exporter, export_config_guard):
+        ui = exporter.exportUI
+        content_boxes = (
+            ui.FileInfo_cb,
+            ui.DUT_cb,
+            ui.Trend_cb,
+            ui.Histo_cb,
+            ui.Bin_cb,
+            ui.Wafer_cb,
+            ui.Stat_cb,
+            ui.GDR_DTR_cb,
+            ui.TestCorrelation_cb,
+            ui.Overview_cb,
+        )
+        ui.contentNone.click()
+        assert all(not cb.isChecked() for cb in content_boxes)
+        ui.contentAll.click()
+        assert all(cb.isChecked() for cb in content_boxes)
+        # the hidden, not-implemented sheet toggles stay out of the quick actions
+        assert ui.PPQQ_cb.isHidden() and ui.Correlation_cb.isHidden()
+        assert not ui.PPQQ_cb.isChecked()
+        assert not ui.Correlation_cb.isChecked()
+
+    def test_modern_only_options_deactivate_and_dim_when_modern_is_off(
+        self, exporter, export_config_guard
+    ):
+        from deps.exporter.selection import ReportSelection
+        from deps.theme import EXPORT_SURFACES, export_dialog_qss
+
+        ui = exporter.exportUI
+        ui.ModernReport_cb.setChecked(True)
+        ui.TestCorrelation_cb.setChecked(True)
+        ui.Overview_cb.setChecked(True)
+        assert ui.SplitTemperature_cb.isEnabled()
+
+        ui.ModernReport_cb.setChecked(False)
+        assert not ui.SplitTemperature_cb.isEnabled()
+        assert not ui.TestCorrelation_cb.isEnabled()
+        assert not ui.Overview_cb.isEnabled()
+        stacked = next(
+            pill for pill in exporter.waferChipDict().values() if pill.text() == "STACK"
+        )
+        assert not stacked.isEnabled()
+        assert all(
+            pill.isEnabled()
+            for pill in exporter.waferChipDict().values()
+            if pill is not stacked
+        )
+        contents = exporter.getSelectedContents()
+        assert ReportSelection.WaferHeatMap not in contents
+        assert ReportSelection.TestCorrelation not in contents
+        assert ReportSelection.Overview not in contents
+        assert exporter.getWaferSelection()["stacked"] is False
+
+        for mode in ("Dark", "Light"):
+            qss = export_dialog_qss(mode)
+            for selector in (
+                "QCheckBox:disabled",
+                "QFrame#exportCard:disabled",
+                "QPushButton#contentAll:disabled",
+                "QPushButton#waferAll:disabled",
+            ):
+                assert selector in qss
+            assert EXPORT_SURFACES[mode]["muted"] in qss
+        assert "QToolButton:disabled" in stacked.styleSheet()
+        assert EXPORT_SURFACES["Light"]["muted"] in stacked.styleSheet() or (
+            EXPORT_SURFACES["Dark"]["muted"] in stacked.styleSheet()
+        )
 
     @pytest.mark.parametrize("mode", ["Light", "Dark"])
     def test_dialog_surfaces_survive_the_parent_window_stylesheet(self, qapp, mode):
@@ -738,12 +964,10 @@ class TestHeatMapSingleSource:
         # the per-file wafers are untouched by the stacked toggle
         assert any(w[0] >= 0 for w in rinfo[6])
 
-    def test_heat_map_without_the_wafer_map_sheet(self, qapp, monkeypatch):
-        """The heat map must be reachable with ONLY the stacked pill: no
-        Wafer Map sheet, nothing else in Report Content — the exact case
-        that silently produced no worksheet before."""
-        from deps.exporter.selection import ReportSelection
-
+    def test_heat_map_needs_the_wafer_map_sheet(self, qapp, monkeypatch):
+        """User ruling 2027-01-01: unchecking Wafer Map deactivates the
+        whole Wafers section, so even a checked stacked pill no longer
+        exports the heat-map sheet or its stacked tuple."""
         parent = QtWidgets.QWidget()
         parent.data_interface = None
         for name, value in (
@@ -763,8 +987,10 @@ class TestHeatMapSingleSource:
         ex.exportUI.Wafer_cb.setChecked(False)
         for pill in ex.waferChipDict().values():
             pill.setChecked(pill.text() == "STACK")
+        assert not ex.exportUI.wafersSection.isEnabled()
         rinfo = self._capture(ex, monkeypatch)
-        assert ReportSelection.WaferHeatMap in rinfo[0]
+        assert ReportSelection.WaferHeatMap not in rinfo[0]
         assert ReportSelection.Wafer not in rinfo[0]
-        assert rinfo[6] == [(-1, -1, "STACK")]
+        assert rinfo[6] == []
         ex.deleteLater()
+        parent.deleteLater()

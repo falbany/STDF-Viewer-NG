@@ -620,6 +620,13 @@ QFrame#exportCard {{
     border: 1px solid {s["border"]};
     border-radius: 10px;
 }}
+/* a disabled section (e.g. WAFERS with no wafer data / Wafer Map off)
+   visibly recedes from the active cards */
+QFrame#exportCard:disabled {{
+    background: {s["well"]};
+    border: 1px solid {s["border"]};
+    border-radius: 10px;
+}}
 QLabel#exportCardTitle {{
     color: {s["muted"]};
     font-size: 11px;
@@ -687,6 +694,7 @@ QLabel#stripChip[class="mode"] {{
 /* ---- compact buttons: pick, clear, browse, All/None ---- */
 QPushButton#Addbutton, QPushButton#AddAllbutton, QPushButton#Removebutton,
 QPushButton#RemoveAllbutton, QPushButton#waferAll, QPushButton#waferNone,
+QPushButton#contentAll, QPushButton#contentNone,
 QToolButton#Clear, QToolButton#toolButton {{
     background: {s["pill"]};
     color: {s["text"]};
@@ -697,8 +705,21 @@ QToolButton#Clear, QToolButton#toolButton {{
 QPushButton#Addbutton:hover, QPushButton#AddAllbutton:hover,
 QPushButton#Removebutton:hover, QPushButton#RemoveAllbutton:hover,
 QPushButton#waferAll:hover, QPushButton#waferNone:hover,
+QPushButton#contentAll:hover, QPushButton#contentNone:hover,
 QToolButton#Clear:hover, QToolButton#toolButton:hover {{
     border: 1px solid {s["mode"]};
+}}
+/* unavailable controls (Modern-only options with Modern format off, or
+   the wafer controls with the section inactive): visibly muted, not only
+   blocked — no hover accent either */
+QPushButton#Addbutton:disabled, QPushButton#AddAllbutton:disabled,
+QPushButton#Removebutton:disabled, QPushButton#RemoveAllbutton:disabled,
+QPushButton#waferAll:disabled, QPushButton#waferNone:disabled,
+QPushButton#contentAll:disabled, QPushButton#contentNone:disabled,
+QToolButton#Clear:disabled, QToolButton#toolButton:disabled {{
+    background: transparent;
+    color: {s["muted"]};
+    border: 1px solid {s["border"]};
 }}
 /* checkboxes: Qt's NATIVE indicator (a drawn check mark that follows the
    palette). A custom ::indicator rule without an :checked image renders a
@@ -706,6 +727,9 @@ QToolButton#Clear:hover, QToolButton#toolButton:hover {{
 QCheckBox {{
     color: {s["text"]};
     spacing: 8px;
+}}
+QCheckBox:disabled {{
+    color: {s["muted"]};
 }}
 QCheckBox::indicator {{
     width: 16px;
@@ -720,6 +744,9 @@ QGroupBox {{
     padding-top: 4px;
     font-weight: bold;
     color: {s["text"]};
+}}
+QGroupBox:disabled {{
+    color: {s["muted"]};
 }}
 QGroupBox::title {{
     subcontrol-origin: margin;

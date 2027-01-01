@@ -1059,6 +1059,11 @@ def _wafer_pill_qss(s: dict) -> str:
         color: {s["accent_text"]};
         border: 1px solid {s["accent"]};
     }}
+    QToolButton:disabled {{
+        background: {s["well"]};
+        color: {s["muted"]};
+        border: 1px solid {s["border"]};
+    }}
     """
 
 
@@ -1092,6 +1097,8 @@ class stdfExporter(QtWidgets.QDialog):
         self.exportUI.AddAllbutton.clicked.connect(self.onAddAll)
         self.exportUI.Removebutton.clicked.connect(self.onRM)
         self.exportUI.RemoveAllbutton.clicked.connect(self.onRMAll)
+        self.exportUI.contentAll.clicked.connect(lambda: self.toggleContents(True))
+        self.exportUI.contentNone.clicked.connect(lambda: self.toggleContents(False))
 
         self.exportUI.toolButton.clicked.connect(self.outFileDialog)
         self.exportUI.confirmBtn.clicked.connect(self._confirmClicked)
@@ -1129,6 +1136,8 @@ class stdfExporter(QtWidgets.QDialog):
         self.exportUI.Correlation_cb.setHidden(True)
         # issue #102: wafer chips read as pills (mockup language)
         style_export_dialog(self)
+        # the wafer section is hidden until the loaded data supplies wafers
+        self._updateWaferGroupEnabled()
 
     def reapplyTheme(self) -> None:
         """Re-resolve every theme-token surface for the ACTIVE mode: the
@@ -1172,15 +1181,27 @@ class stdfExporter(QtWidgets.QDialog):
         getSetting().gen.report_overview = checked
         dumpConfigFile()
 
+    def _modernEnabled(self) -> bool:
+        """Whether the Modern report format is active — every Modern-only
+        option is usable only then."""
+        return self.exportUI.ModernReport_cb.isChecked()
+
     def _sync_option_checkboxes(self):
         # fork(falbany): these options are Modern-only — disabled with it
-        # (issue #102: the DUT-selection surface is gone — window-fed now)
-        enabled = self.exportUI.ModernReport_cb.isChecked()
-        # (the Wafer Heat Map alias is driven by the stacked pill only)
+        # (issue #102: the DUT-selection surface is gone — window-fed now).
+        # The disabled QSS rules dim every one of them so the unavailable
+        # state is visible, not only blocked.
+        enabled = self._modernEnabled()
+        self.exportUI.SplitTemperature_cb.setEnabled(enabled)
+        self.exportUI.WaferHeatMap_cb.setEnabled(enabled)
         self.exportUI.TestCorrelation_cb.setEnabled(enabled)
         self.exportUI.Overview_cb.setEnabled(
             enabled
         )  # fork(falbany): Report Overview is Modern-only too
+        # the Stacked Wafer Map pill feeds the modern-only heat map sheet
+        for witem, pill in self.wafer_cb_dict.items():
+            if parseTestString(witem, True)[0] == -1:
+                pill.setEnabled(enabled)
 
     def applyScreenBounds(self):
         """
@@ -1239,23 +1260,26 @@ class stdfExporter(QtWidgets.QDialog):
         folder = getSetting().gen.recent_dir or ""
         self.exportUI.plainTextEdit.setPlainText(os.path.join(folder, name))
 
-    def _updateWaferGroupEnabled(self):
-        """Live-use ruling: the wafer section is active only when the data
-        has wafers AND a wafer sheet is selected (Wafer Map for per-file /
-        merged chips, Wafer Heat Map for the Stacked chip). An inactive
-        section contributes no wafer tuples at Confirm."""
-        has_wafers = bool(self.AllWaferItems) and any(
+    def _hasWaferData(self) -> bool:
+        """True when the current wafer universe has at least one real wafer
+        (the stacked entry alone is not wafer data)."""
+        return bool(self.AllWaferItems) and any(
             not witem.startswith("-\t") for witem in self.AllWaferItems
         )
-        # The card stays live whenever a wafer destination is open: the
-        # Wafer Map sheet (per-file / merged pills) OR a stacked request
-        # already in flight — the Stacked pill feeds the Wafer Heat Map
-        # sheet on its own, so a stacked-only export must reach the pills
-        # (the gate used to close the card and silently drop that sheet).
-        self.exportUI.wafersGroupBox.setEnabled(
-            has_wafers
-            and (self.exportUI.Wafer_cb.isChecked() or self._stackedPillChecked())
-        )
+
+    def _waferSelectionActive(self) -> bool:
+        """The wafer selection contributes to the export only when wafer
+        data exists and the Wafer Map sheet is checked."""
+        return self._hasWaferData() and self.exportUI.Wafer_cb.isChecked()
+
+    def _updateWaferGroupEnabled(self):
+        """The wafer section is shown only when the data has wafers, and
+        active only when the Wafer Map sheet is checked. Both the card and
+        its All/None header controls follow the section state."""
+        has_wafers = self._hasWaferData()
+        section = self.exportUI.wafersSection
+        section.setVisible(has_wafers)
+        section.setEnabled(has_wafers and self.exportUI.Wafer_cb.isChecked())
 
     def onAdd(self):
         """Move the selected AVAILABLE tests to the export list (a test
@@ -1266,15 +1290,14 @@ class stdfExporter(QtWidgets.QDialog):
             items = [i.data() for i in selectedIndex]
             self.remainTestItems = [item for item in self.remainTestItems if item not in items]
             self.exportTestItems = self.exportTestItems + items
-            self.updateTestLists(exportList=self.exportTestItems)
 
-        # if user add items from the filtered list, filter should be applied to the updated remainTestItems
+        # re-apply a non-empty search to BOTH refreshed lists after the move
         self.searchInBox()
 
     def onAddAll(self):
         self.exportTestItems = list(self.AllTestItems)
         self.remainTestItems = []
-        self.updateTestLists(remainList=[], exportList=self.exportTestItems)
+        self.searchInBox()
 
     def onRM(self):
         """Move the selected EXPORT tests back to the available list."""
@@ -1286,13 +1309,12 @@ class stdfExporter(QtWidgets.QDialog):
                 item for item in self.exportTestItems if item not in items
             ]
             self.remainTestItems = self.remainTestItems + items
-            self.updateTestLists(remainList=None, exportList=self.exportTestItems)
-            self.searchInBox()
+        self.searchInBox()
 
     def onRMAll(self):
         self.remainTestItems = list(self.AllTestItems)
         self.exportTestItems = []
-        self.updateTestLists(remainList=self.remainTestItems, exportList=[])
+        self.searchInBox()
 
     def outFileDialog(self):
         outPath = QFileDialog.getSaveFileName(
@@ -1305,27 +1327,40 @@ class stdfExporter(QtWidgets.QDialog):
             self.exportUI.plainTextEdit.setPlainText(outPath[0])
 
     def searchInBox(self):
-        # get current string in search box as re pattern
-        SString = self.exportUI.SearchBox.text()
-        if SString:
+        """Filter BOTH test lists with the current regex (case-insensitive).
+
+        The underlying ``remainTestItems`` / ``exportTestItems`` partitions
+        stay intact; only the displayed models are filtered, so moves under
+        an active search move the visible matching rows and refresh both
+        lists through this same method. An invalid regex shows all items.
+        """
+        text = self.exportUI.SearchBox.text()
+        if text:
             try:
-                cpl_pattern = re.compile(SString, re.IGNORECASE)
-                filterList = [item for item in self.remainTestItems if cpl_pattern.search(item)]
-                self.updateTestLists(remainList=filterList)
+                pattern = re.compile(text, re.IGNORECASE)
             except re.error:
-                self.updateTestLists(self.remainTestItems)
+                pattern = None
         else:
-            # if the string is empty, skip filter process
-            self.updateTestLists(self.remainTestItems)
+            pattern = None
+        if pattern is None:
+            remain = list(self.remainTestItems)
+            export = list(self.exportTestItems)
+        else:
+            remain = [item for item in self.remainTestItems if pattern.search(item)]
+            export = [item for item in self.exportTestItems if pattern.search(item)]
+        self.updateTestLists(remainList=remain, exportList=export)
 
     def updateTestLists(self, remainList=None, exportList=None):
         if remainList is not None:
             self.slm_remain.setStringList(remainList)
         if exportList is not None:
             self.slm_export.setStringList(exportList)
-        # the mockup's live count on the export list header
+        # live counts reflect the partition totals (not the filtered rows)
+        self.exportUI.test_selection.setTitle(
+            self.tr("Available · %d") % len(self.remainTestItems)
+        )
         self.exportUI.exportTest.setTitle(
-            self.tr("Export list · %d selected") % self.slm_export.rowCount()
+            self.tr("Export list · %d selected") % len(self.exportTestItems)
         )
 
     def initTestListBox(self):
@@ -1351,11 +1386,11 @@ class stdfExporter(QtWidgets.QDialog):
         # issue #102 ruled contract: tests default to ALL — the old dialog
         # defaulted to none and demanded a selection. True dual-list
         # partition (user ruling 2026-12-31): a test lives in exactly one
-        # list; Search filters the AVAILABLE list.
+        # list; Search filters BOTH lists.
         self.AllTestItems = tuple(completeTestList)  # immutable
         self.exportTestItems = list(completeTestList)  # default = all
         self.remainTestItems = []
-        self.updateTestLists(remainList=[], exportList=self.exportTestItems)
+        self.searchInBox()
         self._completeWaferList = list(completeWaferList)
         self._rebuildWaferChips()
 
@@ -1392,12 +1427,31 @@ class stdfExporter(QtWidgets.QDialog):
         # it only updated on a user toggle before, so the DEFAULT stacked
         # request never registered (live-use: the sheet never exported)
         self.exportUI.WaferHeatMap_cb.setChecked(self._stackedPillChecked())
+        self._sync_option_checkboxes()
         self._updateWaferGroupEnabled()
 
     def toggleWafers(self, on: bool):
         """All/None quick toggles for the wafer pills (issue #102)."""
         for pill in self.wafer_cb_dict.values():
             pill.setChecked(on)
+
+    def toggleContents(self, on: bool):
+        """All/None quick toggles for the available Report Content options
+        (disabled Modern-only options keep their state)."""
+        for cb in (
+            self.exportUI.FileInfo_cb,
+            self.exportUI.DUT_cb,
+            self.exportUI.Trend_cb,
+            self.exportUI.Histo_cb,
+            self.exportUI.Bin_cb,
+            self.exportUI.Wafer_cb,
+            self.exportUI.Stat_cb,
+            self.exportUI.GDR_DTR_cb,
+            self.exportUI.TestCorrelation_cb,
+            self.exportUI.Overview_cb,
+        ):
+            if cb.isEnabled():
+                cb.setChecked(on)
 
     def _stackedPillChecked(self) -> bool:
         for witem, pill in self.wafer_cb_dict.items():
@@ -1436,13 +1490,14 @@ class stdfExporter(QtWidgets.QDialog):
             "fetch_tuples": [],
             "merged_requested": False,
         }
-        # the stacked pill is its own destination (the heat-map sheet): it
-        # is read regardless of the Wafer Map sheet gate
-        selection["stacked"] = self._stackedPillChecked()
-        # per-file / merged pills are meaningful only with the Wafer Map
-        # sheet selected — otherwise they contribute no tuples at all
-        if not self.exportUI.Wafer_cb.isChecked():
+        # a hidden/disabled wafer section (no wafer data or Wafer Map
+        # unchecked) contributes no selection at all — including the stacked
+        # heat-map request
+        if not self._waferSelectionActive():
             return selection
+        # the stacked heat-map request is Modern-only (its pill is disabled
+        # when Modern report format is off), so it never contributes then
+        selection["stacked"] = self._stackedPillChecked() and self._modernEnabled()
         checked: list = []
         fetch: list = []
         for witem, pill in self.wafer_cb_dict.items():
@@ -1474,6 +1529,7 @@ class stdfExporter(QtWidgets.QDialog):
 
     def getSelectedContents(self):
         selectedContents = []
+        modern = self._modernEnabled()
         if self.exportUI.Trend_cb.isChecked():
             selectedContents.append(ReportSelection.Trend)
         if self.exportUI.Histo_cb.isChecked():
@@ -1488,14 +1544,21 @@ class stdfExporter(QtWidgets.QDialog):
             selectedContents.append(ReportSelection.FileInfo)
         if self.exportUI.Wafer_cb.isChecked():
             selectedContents.append(ReportSelection.Wafer)
-        # fork(falbany): modern-only — the classic exporter never sees this member
-        if self.exportUI.WaferHeatMap_cb.isChecked():
+        # fork(falbany): modern-only — the classic exporter never sees this
+        # member; the stacked pill only contributes while the wafer section
+        # is active (data has wafers AND Wafer Map is checked) and the
+        # Modern format is selected
+        if (
+            modern
+            and self.exportUI.WaferHeatMap_cb.isChecked()
+            and self._waferSelectionActive()
+        ):
             selectedContents.append(ReportSelection.WaferHeatMap)
         # fork(falbany): modern-only — the classic exporter never sees this member
-        if self.exportUI.TestCorrelation_cb.isChecked():
+        if modern and self.exportUI.TestCorrelation_cb.isChecked():
             selectedContents.append(ReportSelection.TestCorrelation)
         # fork(falbany): modern-only — the classic exporter never sees this member
-        if self.exportUI.Overview_cb.isChecked():
+        if modern and self.exportUI.Overview_cb.isChecked():
             selectedContents.append(ReportSelection.Overview)
         if self.exportUI.GDR_DTR_cb.isChecked():
             selectedContents.append(ReportSelection.GDR_DTR)
