@@ -146,10 +146,16 @@ class Ui_exportUI:
         self.SearchBox.setObjectName("SearchBox")
         self.SearchBox.setPlaceholderText("search…")
         self.SearchBox.setClearButtonEnabled(True)
+        self.SearchBox.setToolTip(
+            "Filter both the Available and Export lists by test number,\n"
+            "test name or any column text. Case-insensitive regular\n"
+            "expression; an invalid pattern shows all tests."
+        )
         self.horizontalLayout_search.addWidget(self.SearchBox, 1)
         self.Clear = QtWidgets.QToolButton(self.testsGroupBox)
         self.Clear.setObjectName("Clear")
         self.Clear.setText("✕")
+        self.Clear.setToolTip("Clear the search and show every test again")
         self.horizontalLayout_search.addWidget(self.Clear)
         tests_layout.addLayout(self.horizontalLayout_search)
 
@@ -168,6 +174,12 @@ class Ui_exportUI:
         self.verticalLayout_5.setObjectName("verticalLayout_5")
         self.TestList = _StretchyListView(self.test_selection)
         self.TestList.setObjectName("TestList")
+        self.TestList.setToolTip(
+            "Available tests: not yet in the export. Select one or more\n"
+            "(Ctrl/Shift-click for multiple) and press > — or double-click\n"
+            "a row — to add them to the Export list."
+        )
+        self.test_selection.setToolTip(self.TestList.toolTip())
         # the app's monospace (the main window's test list font): keeps the
         # `num \t pmr \t name` columns aligned like the mockup
         self.TestList.setFont(QtGui.QFont(getSetting().gen.font))
@@ -189,22 +201,30 @@ class Ui_exportUI:
         self.Addbutton = QtWidgets.QPushButton(self.testsGroupBox)
         self.Addbutton.setObjectName("Addbutton")
         self.Addbutton.setText(" > ")
-        self.Addbutton.setToolTip("Add")
+        self.Addbutton.setToolTip(
+            "Add selected Available tests to the Export list.\n"
+            "Double-clicking a test in Available adds it too."
+        )
         self.verticalLayout_pickbuttons.addWidget(self.Addbutton)
         self.AddAllbutton = QtWidgets.QPushButton(self.testsGroupBox)
         self.AddAllbutton.setObjectName("AddAllbutton")
         self.AddAllbutton.setText(">>")
-        self.AddAllbutton.setToolTip("Add all")
+        self.AddAllbutton.setToolTip("Add every Available test to the Export list")
         self.verticalLayout_pickbuttons.addWidget(self.AddAllbutton)
         self.Removebutton = QtWidgets.QPushButton(self.testsGroupBox)
         self.Removebutton.setObjectName("Removebutton")
         self.Removebutton.setText(" < ")
-        self.Removebutton.setToolTip("Remove")
+        self.Removebutton.setToolTip(
+            "Remove selected tests from the Export list and return them\n"
+            "to Available. Double-clicking an Export row removes it too."
+        )
         self.verticalLayout_pickbuttons.addWidget(self.Removebutton)
         self.RemoveAllbutton = QtWidgets.QPushButton(self.testsGroupBox)
         self.RemoveAllbutton.setObjectName("RemoveAllbutton")
         self.RemoveAllbutton.setText("<<")
-        self.RemoveAllbutton.setToolTip("Remove all")
+        self.RemoveAllbutton.setToolTip(
+            "Remove every test from the Export list and return them to Available"
+        )
         self.verticalLayout_pickbuttons.addWidget(self.RemoveAllbutton)
         self.verticalLayout_pickbuttons.addStretch(1)
         self.horizontalLayout_box.addLayout(self.verticalLayout_pickbuttons)
@@ -221,6 +241,12 @@ class Ui_exportUI:
         self.verticalLayout_6.setObjectName("verticalLayout_6")
         self.ExportTestList = _StretchyListView(self.exportTest)
         self.ExportTestList.setObjectName("ExportTestList")
+        self.ExportTestList.setToolTip(
+            "Export list: tests included in the report. Select one or more\n"
+            "(Ctrl/Shift-click for multiple) and press < — or double-click\n"
+            "a row — to return them to Available."
+        )
+        self.exportTest.setToolTip(self.ExportTestList.toolTip())
         self.ExportTestList.setFont(QtGui.QFont(getSetting().gen.font))
         self.ExportTestList.setMinimumHeight(96)
         self.ExportTestList.setSizePolicy(
@@ -236,6 +262,11 @@ class Ui_exportUI:
             self.contentPage, "WAFERS", "wafersGroupBox", "Per-export choice · defaults to all"
         )
         self.wafersSection = wafers_container
+        self.wafersSection.setToolTip(
+            "Wafers included in the Wafer Map and Stacked Wafer Map sheets.\n"
+            "Shown only when the loaded files contain wafer data; disabled\n"
+            "while Wafer Map is unchecked."
+        )
         self.verticalLayout_2.addWidget(wafers_container)
         self.waferFlowContainer = QtWidgets.QWidget(self.wafersGroupBox)
         self.waferFlowContainer.setObjectName("waferFlowContainer")
@@ -246,10 +277,12 @@ class Ui_exportUI:
         self.waferAll = QtWidgets.QPushButton(wafers_container)
         self.waferAll.setObjectName("waferAll")
         self.waferAll.setText("All")
+        self.waferAll.setToolTip("Check every wafer in the list")
         wafers_header.addWidget(self.waferAll, 0, QtCore.Qt.AlignVCenter)
         self.waferNone = QtWidgets.QPushButton(wafers_container)
         self.waferNone.setObjectName("waferNone")
         self.waferNone.setText("None")
+        self.waferNone.setToolTip("Uncheck every wafer in the list")
         wafers_header.addWidget(self.waferNone, 0, QtCore.Qt.AlignVCenter)
 
         # ---- REPORT CONTENT: the sheet grid (4 columns), All / None
@@ -262,12 +295,12 @@ class Ui_exportUI:
         self.contentAll = QtWidgets.QPushButton(content_container)
         self.contentAll.setObjectName("contentAll")
         self.contentAll.setText("All")
-        self.contentAll.setToolTip("Check all report contents")
+        self.contentAll.setToolTip("Check every available report content")
         content_header.addWidget(self.contentAll, 0, QtCore.Qt.AlignVCenter)
         self.contentNone = QtWidgets.QPushButton(content_container)
         self.contentNone.setObjectName("contentNone")
         self.contentNone.setText("None")
-        self.contentNone.setToolTip("Uncheck all report contents")
+        self.contentNone.setToolTip("Uncheck every available report content")
         content_header.addWidget(self.contentNone, 0, QtCore.Qt.AlignVCenter)
         self.gridLayout_2 = QtWidgets.QGridLayout()
         self.gridLayout_2.setHorizontalSpacing(24)
@@ -338,10 +371,14 @@ class Ui_exportUI:
         # a stray handle because the document margin exceeds the viewport)
         self.plainTextEdit.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         self.plainTextEdit.setObjectName("plainTextEdit")
+        self.plainTextEdit.setToolTip(
+            "Output path for the Excel report. Type a path or use Browse…."
+        )
         self.horizontalLayout_3.addWidget(self.plainTextEdit, 1)
         self.toolButton = QtWidgets.QToolButton(self.exportPath_selection)
         self.toolButton.setObjectName("toolButton")
         self.toolButton.setText("Browse…")
+        self.toolButton.setToolTip("Choose where to save the Excel report")
         self.horizontalLayout_3.addWidget(self.toolButton)
         path_layout.addLayout(self.horizontalLayout_3)
 
@@ -360,6 +397,10 @@ class Ui_exportUI:
         self.footerLayout.setObjectName("footerLayout")
         self.ModernReport_cb = QtWidgets.QCheckBox(self.footerWidget)
         self.ModernReport_cb.setObjectName("ModernReport_cb")
+        self.ModernReport_cb.setToolTip(
+            "Use the Modern report format with extra sheets and options.\n"
+            "Uncheck for the classic report; Modern-only options are disabled."
+        )
         self.footerLayout.addWidget(self.ModernReport_cb)
         self.SplitTemperature_cb = QtWidgets.QCheckBox(self.footerWidget)
         self.SplitTemperature_cb.setObjectName("SplitTemperature_cb")
@@ -368,7 +409,8 @@ class Ui_exportUI:
             "Split the Test Statistics into extra sheets, one per\n"
             "resolved temperature (T25°C, T85°C, …). Applies when\n"
             "several temperatures resolve; otherwise the report\n"
-            "keeps a single sheet."
+            "keeps a single sheet.\n"
+            "Modern report format only."
         )
         self.SplitTemperature_cb.setAttribute(QtCore.Qt.WA_AlwaysShowToolTips, True)
         self.footerLayout.addWidget(self.SplitTemperature_cb)
@@ -376,11 +418,13 @@ class Ui_exportUI:
         self.cancelBtn = QtWidgets.QPushButton(self.footerWidget)
         self.cancelBtn.setObjectName("cancelBtn")
         self.cancelBtn.setText("Cancel")
+        self.cancelBtn.setToolTip("Close the dialog without exporting")
         self.cancelBtn.setMinimumSize(132, 38)
         self.footerLayout.addWidget(self.cancelBtn)
         self.confirmBtn = QtWidgets.QPushButton(self.footerWidget)
         self.confirmBtn.setObjectName("confirmBtn")
         self.confirmBtn.setText("Confirm")
+        self.confirmBtn.setToolTip("Validate the selection and generate the Excel report")
         self.confirmBtn.setDefault(True)
         self.confirmBtn.setMinimumSize(160, 38)
         self.footerLayout.addWidget(self.confirmBtn)
@@ -396,17 +440,54 @@ class Ui_exportUI:
         # dialog's translator as before
         self.Search.setText("Search: ")
         self.FileInfo_cb.setText("File Info")
+        self.FileInfo_cb.setToolTip(
+            "Add the File Info sheet: STDF header details\n"
+            "for each exported file (lot, device, setup)."
+        )
         self.DUT_cb.setText("DUT Summary")
+        self.DUT_cb.setToolTip(
+            "Add the DUT Summary sheet: one row per die/part\n"
+            "with its part information and test results."
+        )
         self.Trend_cb.setText("Trend Chart")
+        self.Trend_cb.setToolTip(
+            "Add Trend Charts: each selected test's measurements\nacross DUTs."
+        )
         self.Histo_cb.setText("Histogram")
+        self.Histo_cb.setToolTip(
+            "Add Histograms: the measurement distribution for\n"
+            "each selected test."
+        )
         self.Bin_cb.setText("Bin Chart")
+        self.Bin_cb.setToolTip(
+            "Add Bin Charts: pass/fail and bin breakdowns\nper file and site."
+        )
         self.Wafer_cb.setText("Wafer Map")
+        self.Wafer_cb.setToolTip(
+            "Add Wafer Maps for the selected wafers.\n"
+            "Unchecking disables the Wafers section above."
+        )
         self.Stat_cb.setText("Test Statistics")
+        self.Stat_cb.setToolTip(
+            "Add Test Statistics: per-test summary statistics\n"
+            "and capability indices (Cp/Cpk)."
+        )
         self.GDR_DTR_cb.setText("GDR DTR Summary")
+        self.GDR_DTR_cb.setToolTip(
+            "Add the GDR/DTR Summary: good-die and defective-die\nbreakdowns."
+        )
         self.PPQQ_cb.setText("Normal Validation")
         self.Correlation_cb.setText("Correlation")
         self.TestCorrelation_cb.setText("Test Correlation")
+        self.TestCorrelation_cb.setToolTip(
+            "Add Test Correlation maps: compare test results across DUTs.\n"
+            "Modern report format only."
+        )
         self.Overview_cb.setText("Report Overview")
+        self.Overview_cb.setToolTip(
+            "Add the Report Overview sheet: highlights and summary charts.\n"
+            "Modern report format only."
+        )
         # the old form's working default
         self.FileInfo_cb.setChecked(True)
         self.DUT_cb.setChecked(True)

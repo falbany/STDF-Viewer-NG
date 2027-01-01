@@ -116,6 +116,11 @@ class CurrentViewStrip(QtWidgets.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("currentViewStrip")
+        self.setToolTip(
+            "Read-only snapshot of the DUTs in the current view.\n"
+            "Change the selection or filters in the main window —\n"
+            "the export mirrors the same state."
+        )
         # a plain-QWidget subclass ignores QSS background/border unless it
         # paints the styled background itself — this IS the strip card
         self.setAttribute(QtCore.Qt.WA_StyledBackground, True)

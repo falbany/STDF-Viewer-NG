@@ -1414,9 +1414,23 @@ class stdfExporter(QtWidgets.QDialog):
                 widget.deleteLater()
         self.wafer_cb_dict = {}
         for witem in self.AllWaferItems:
-            _idx, _fid, name = parseTestString(witem, True)
+            wafer_idx, fid, name = parseTestString(witem, True)
             pill = _WaferPill(self.exportUI.wafersGroupBox)
             pill.setText(name)
+            if wafer_idx == -1:
+                pill.setToolTip(
+                    "Stacked Wafer Map: overlay every selected wafer into one\n"
+                    "heat map. Requires the Modern report format."
+                )
+            elif wafer_idx == MERGED_WAFER_INDEX:
+                pill.setToolTip(
+                    "Merged view: combine the files sharing this WAFER_ID\n"
+                    "into one wafer map. Uncheck to export only per-file maps."
+                )
+            else:
+                pill.setToolTip(
+                    f"Wafer {name} from File {fid}: include it in the Wafer Map export."
+                )
             pill.applyPillStyle(EXPORT_SURFACES[resolve_theme_mode()])
             pill.setChecked(True)
             pill.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)

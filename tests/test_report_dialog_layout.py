@@ -994,3 +994,68 @@ class TestHeatMapSingleSource:
         assert rinfo[6] == []
         ex.deleteLater()
         parent.deleteLater()
+
+
+class TestDialogTooltips:
+    """Guidance tooltips: every visible control explains its job, and the
+    tips call out the interactions (dual-list picker, Wafers gating) and the
+    Modern-only controls so a disabled option is never a mystery."""
+
+    def test_every_visible_control_has_a_tooltip(self, exporter):
+        ui = exporter.exportUI
+        controls = (
+            ui.SearchBox,
+            ui.Clear,
+            ui.TestList,
+            ui.ExportTestList,
+            ui.Addbutton,
+            ui.AddAllbutton,
+            ui.Removebutton,
+            ui.RemoveAllbutton,
+            ui.waferAll,
+            ui.waferNone,
+            ui.contentAll,
+            ui.contentNone,
+            ui.FileInfo_cb,
+            ui.DUT_cb,
+            ui.Trend_cb,
+            ui.Histo_cb,
+            ui.Bin_cb,
+            ui.Wafer_cb,
+            ui.Stat_cb,
+            ui.GDR_DTR_cb,
+            ui.TestCorrelation_cb,
+            ui.Overview_cb,
+            ui.plainTextEdit,
+            ui.toolButton,
+            ui.ModernReport_cb,
+            ui.SplitTemperature_cb,
+            ui.cancelBtn,
+            ui.confirmBtn,
+        )
+        missing = [w.objectName() for w in controls if not w.toolTip().strip()]
+        assert missing == []
+        assert exporter.strip.toolTip().strip()
+        assert ui.wafersSection.toolTip().strip()
+        assert all(pill.toolTip().strip() for pill in exporter.waferChipDict().values())
+
+    def test_tooltips_explain_interactions_and_modern_gating(self, exporter):
+        ui = exporter.exportUI
+        assert "both" in ui.SearchBox.toolTip().lower()
+        assert "Available" in ui.TestList.toolTip()
+        assert "Export" in ui.ExportTestList.toolTip()
+        assert "modern" in ui.ModernReport_cb.toolTip().lower()
+        assert "classic" in ui.ModernReport_cb.toolTip().lower()
+        assert "Wafers" in ui.Wafer_cb.toolTip()
+        for checkbox in (ui.SplitTemperature_cb, ui.TestCorrelation_cb, ui.Overview_cb):
+            assert "Modern report format" in checkbox.toolTip()
+
+        pills = list(exporter.waferChipDict().values())
+        stacked = next(pill for pill in pills if pill.text() == "STACK")
+        assert "heat map" in stacked.toolTip().lower()
+        assert "Modern report format" in stacked.toolTip()
+        merged = next(pill for pill in pills if pill.text() == "W08 (Merged)")
+        assert "Merged" in merged.toolTip()
+        assert any(
+            pill.text() == "W08" and "File 0" in pill.toolTip() for pill in pills
+        )

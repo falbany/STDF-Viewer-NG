@@ -30,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Wafers section moved above Report Content, hides when the loaded data has no
   wafers, and deactivates (visibly dimmed) when Wafer Map is unchecked — as do
   the Modern-only options when the Modern report format is off. Report Content
-  gained All/None buttons beside its title.
+  gained All/None buttons beside its title, and every control carries a guidance
+  tooltip explaining its job and interactions.
 
 ### Added
 
