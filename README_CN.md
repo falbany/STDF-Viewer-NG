@@ -262,24 +262,40 @@ STDF文件中所有的测项会显示在`选择测项`，可以多选。下方�
 <br>
 
 ### 生成Excel报告
-程序显示的内容基本上都可以导出到报告里。
+程序显示的内容基本上都可以导出到报告里，导出通过单页的 Export Excel Report 对话框完成。每个控件都带有工具提示说明其作用。
 
-<img src="screenshots/report content selection.png">
-<img src="screenshots/report test selection.png">
-<img src="screenshots/report site selection.png">
+<img src="screenshots/export dialog.png">
 
-`Report Content Selection`的每个选项对应Excel里的sheet。
+- **Current view**：只读显示本次导出使用的筛选条件和 DUT 选择；修改请在主窗口中进行。
+- **Tests**：可搜索的双列表测项选择器。搜索框同时过滤 `Available` 和 `Export list`；用 `>`、`>>`、`<`、`<<` 或双击行在列表间移动。默认导出全部测项。
+- **Wafers**：仅当已加载文件包含晶圆数据时显示。标签按钮选择要导出的晶圆（按文件、合并以及 Stacked 热图）；取消勾选 `Wafer Map` 时该区域禁用。
+- **Report Content**：勾选要导出的 sheet；`All` / `None` 切换所有可用项。未勾选 `Modern report format` 时，仅 Modern 格式可用的选项（`Test Correlation`、`Report Overview`、`Stacked Wafer Map`、`Split Temperature`）会被禁用。
+- **Output File**：输出 `.xlsx` 路径，可直接输入或点击 `Browse…` 选择。
+
+`Report Content` 的每个选项对应 Excel 里的 sheet。
 
 - `文件详情`：文件信息，包括MIR、MRR、ATR、RDR和SDR
-- `DUT详情`：DUT信息
+- `DUT详情`：DUT信息，选择测项时会附带测试数据
 - `趋势图`：趋势图+统计信息
 - `直方图`：直方图+统计信息
 - `Bin桶分布`：Bin桶分布+Bin桶统计
-- `晶圆图`：所有晶圆图
-- `统计信息`：所选测项的统计信息
+- `晶圆图`：所有晶圆图；选中 Stacked 标签时包含 Stacked 晶圆热图（仅 Modern 格式）
+- `统计信息`：所选测项的统计信息；启用 `Split Temperature` 时按温度拆分（仅 Modern 格式）
 - `GDR & DTR汇总`：所有的GDR和DTR
+- `Test Correlation`：测项相关性图（仅 Modern 格式）
+- `Report Overview`：报告概览汇总页（仅 Modern 格式）
 
-报告的图片/数据数量取决于`已选测项`的内容和head/site的选择。
+报告的图片/数据数量取决于`Export list`中的测项和head/site的选择。
+
+对话框会跟随浅色/深色主题；取消页脚的 `Modern report format` 可切回经典报告：
+
+**深色主题**
+
+<img src="screenshots/export dialog dark.png">
+
+**经典报告格式**（仅 Modern 格式可用的选项被禁用）
+
+<img src="screenshots/export dialog classic.png">
 
 <br>
 
