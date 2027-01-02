@@ -1156,7 +1156,8 @@ def write_wafer_map_block(  # pylint: disable=too-many-locals, too-many-branches
 
     issue #103: when ``map_data`` carries per-die ``DieStatus`` (PART_FLG
     keyed by grid coordinate), the KPI cards classify dies from it and a
-    SECOND full map renders to the right of the SBIN map: numeric X/Y
+    SECOND full map renders to the right of the SBIN map, separated from
+    it by ONE blank spacer column: numeric X/Y
     axis cells (a coordinate copies as a NUMBER, not text), green/red CF
     over the P/F/U markers (the theme's pass/fail/neutral fills + dark
     accent fonts), live ``COUNTIF`` card formulas over the squares, and
@@ -1228,13 +1229,16 @@ def write_wafer_map_block(  # pylint: disable=too-many-locals, too-many-branches
     last_letter = xlutil.xl_col_to_name(WAFER_FIRST_DIE_COL0 + len(x_axis) - 1)
     map_range = f"${first_letter}${xh_row + 1}:${last_letter}${xh_row + len(y_axis)}"
     # per-die status mirror (issue #103): a SECOND full map to the right
-    # of the SBIN map — its Y-axis header column sits in the old spacer
-    # column (last_col0 + 1), the P/F/U squares one column further, same
-    # rows and geometry as the SBIN map. The squares feed the KPI cards'
-    # live COUNTIF formulas and print as the sheet's SECOND page (print
-    # setup at the end of this function)
-    mirror_yaxis_col0 = last_col0 + 1
-    mirror_start0 = last_col0 + 2
+    # of the SBIN map — separated from it by ONE blank spacer column
+    # (last_col0 + 1, the zone-spacer width, no fill/border so the two
+    # grids read as distinct blocks), then the P/F/U squares' Y-axis
+    # header column (last_col0 + 2) and the squares one column further,
+    # same rows and geometry as the SBIN map. The squares feed the KPI
+    # cards' live COUNTIF formulas and print as the sheet's SECOND page
+    # (print setup at the end of this function)
+    mirror_sep_col0 = last_col0 + 1
+    mirror_yaxis_col0 = last_col0 + 2
+    mirror_start0 = last_col0 + 3
     mirror_end0 = mirror_start0 + len(x_axis) - 1
     mirror_first_letter = xlutil.xl_col_to_name(mirror_start0)
     mirror_last_letter = xlutil.xl_col_to_name(mirror_end0)
@@ -1301,8 +1305,11 @@ def write_wafer_map_block(  # pylint: disable=too-many-locals, too-many-branches
     ws.set_column(WAFER_YAXIS_COL0, WAFER_YAXIS_COL0, WAFER_YAXIS_WIDTH)
     ws.set_column(WAFER_FIRST_DIE_COL0, last_col0, WAFER_DIE_WIDTH)
     if die_status:
-        # the P/F map's Y-axis header column + square columns — VISIBLE:
-        # this map is the sheet's second printed page (issue #103)
+        # the separator + the P/F map's Y-axis header column + square
+        # columns — VISIBLE: this map is the sheet's second printed page
+        # (issue #103). The separator is blank (no cells written, zone-
+        # spacer width) so the SBIN and P/F grids read as two maps
+        ws.set_column(mirror_sep_col0, mirror_sep_col0, WAFER_SPACER_PINNED_WIDTH)
         ws.set_column(mirror_yaxis_col0, mirror_yaxis_col0, WAFER_YAXIS_WIDTH)
         ws.set_column(mirror_start0, mirror_end0, WAFER_DIE_WIDTH)
 
@@ -1452,7 +1459,8 @@ def write_wafer_map_block(  # pylint: disable=too-many-locals, too-many-branches
     if die_status:
         # issue #103 print design: the P/F map is the sheet's SECOND
         # printed page — a manual column break before its Y-axis header
-        # (page 2 starts exactly where the SBIN map ends), over-then-down
+        # (page 1 = SBIN map + the blank separator at its right edge,
+        # page 2 = the P/F map with its own axes), over-then-down
         # page order so it follows the map page directly instead of after
         # the sheet's row-2 continuation, and an explicit print area
         # A1..mirror covering the donut too (anchored one row below the

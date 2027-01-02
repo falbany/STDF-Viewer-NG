@@ -458,20 +458,20 @@ class TestMergedWaferSheets:
         merged = load_workbook(reportPath)["Wafer W08 (Merged)"]
         data_only = load_workbook(reportPath, data_only=True)["Wafer W08 (Merged)"]
         # union: (-1, 0) kept Pass from fid 0, (0, 0) re-measured -> fid 2's Failed
-        assert merged["A5"].value == '=COUNTIF($K$4:$M$6,"P")/COUNT($G$4:$I$6)'
+        assert merged["A5"].value == '=COUNTIF($L$4:$N$6,"P")/COUNT($G$4:$I$6)'
         assert merged["A6"].value == "1 pass / 2 total parts"
         assert merged["A9"].value == "0 unknown · 1 superseded"
         assert data_only["A5"].value == pytest.approx(0.5)
         assert data_only["A8"].value == 1
         assert data_only["B8"].value == 2
         # issue #103 print: the P/F map is the merged sheet's SECOND page
-        # — column break before its Y-axis (J = 9 → page 2 starts at J,
-        # the SBIN map alone on page 1), over-then-down order, explicit
-        # print area through the donut, and NO fit-to (Excel's fit-to
-        # overrides manual page breaks)
-        assert [b.id for b in merged.col_breaks.brk] == [9]
+        # — column break before its Y-axis (K = 10 → page 2 starts at K,
+        # the SBIN map + blank separator J alone on page 1), over-then-
+        # down order, explicit print area through the donut, and NO
+        # fit-to (Excel's fit-to overrides manual page breaks)
+        assert [b.id for b in merged.col_breaks.brk] == [10]
         assert merged.page_setup.pageOrder == "overThenDown"
-        assert merged.print_area.endswith("!$A$1:$M$39")
+        assert merged.print_area.endswith("!$A$1:$N$39")
         page_setup_pr = merged.sheet_properties.pageSetUpPr
         assert not (page_setup_pr is not None and page_setup_pr.fitToPage)
 
@@ -493,17 +493,19 @@ class TestMergedWaferSheets:
             hide_remeasured=False,
         )
         ws = load_workbook(reportPath)["Wafer W08"]
-        assert [b.id for b in ws.col_breaks.brk] == [9]
+        assert [b.id for b in ws.col_breaks.brk] == [10]
         assert ws.page_setup.pageOrder == "overThenDown"
-        assert ws.print_area.endswith("'Wafer W08'!$A$1:$M$38")
+        assert ws.print_area.endswith("'Wafer W08'!$A$1:$N$38")
         page_setup_pr = ws.sheet_properties.pageSetUpPr
         assert not (page_setup_pr is not None and page_setup_pr.fitToPage)
-        # the P/F map renders like the SBIN map: numeric axes (K3 = -1,
-        # J4 = 1) and the PART_FLG markers (die (-1, 0) Pass -> P)
-        assert ws["K3"].value == -1
-        assert ws["J4"].value == 1
-        assert ws["K5"].value == "P"
-        assert ws["L5"].value == "F"
+        # the P/F map renders like the SBIN map behind one blank
+        # separator column (J): numeric axes (L3 = -1, K4 = 1) and the
+        # PART_FLG markers (die (-1, 0) Pass -> P)
+        assert ws["J4"].value is None  # separator column: no cells
+        assert ws["L3"].value == -1
+        assert ws["K4"].value == 1
+        assert ws["L5"].value == "P"
+        assert ws["M5"].value == "F"
 
 
 class TestWaferHeatMap:

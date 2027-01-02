@@ -1432,35 +1432,42 @@ class TestWriteWaferMapBlock:
         self.written(env, map_data=m)
         reloaded = env["reload"]()
         data_only = env["reload_data_only"]()
-        assert reloaded["A5"].value == '=COUNTIF($M$4:$Q$8,"P")/COUNT($G$4:$K$8)'
+        assert reloaded["A5"].value == '=COUNTIF($N$4:$R$8,"P")/COUNT($G$4:$K$8)'
         assert reloaded["A6"].value == "3 pass / 5 total parts"
         assert reloaded["A9"].value == "0 unknown · 0 superseded"
         assert data_only["A5"].value == pytest.approx(0.6)
         assert data_only["A8"].value == 2
         assert data_only["B8"].value == 5
-        # the P/F map renders VISIBLE right of the SBIN map: numeric X
-        # headers on row 3 (M..Q), the numeric Y axis in L, and the
-        # marker squares the COUNTIFs read (die (-1, 0) is Pass -> P)
-        assert reloaded.column_dimensions["M"].hidden is not True
-        assert reloaded["M3"].value == -2  # first mirror X header, numeric
-        assert reloaded["L3"].value is None  # corner empty, like F3
-        assert reloaded["L4"].value == 2  # top mirror Y header, numeric
-        assert reloaded["N6"].value == "P"  # die (-1, 0): PART_FLG Pass
+        # the P/F map renders VISIBLE right of the SBIN map, one blank
+        # separator column (L) between the grids: numeric X headers on
+        # row 3 (N..R), the numeric Y axis in M, and the marker squares
+        # the COUNTIFs read (die (-1, 0) is Pass -> P)
+        assert reloaded.column_dimensions["N"].hidden is not True
+        assert reloaded["L4"].value is None  # separator column: no cells
+        # as wide as the Y-axis spacer (both set to 3.5; openpyxl
+        # back-computes character widths via pixels and may group
+        # same-width columns into one dimension)
+        assert reloaded.column_dimensions["L"].width == reloaded.column_dimensions["F"].width
+        assert reloaded["N3"].value == -2  # first mirror X header, numeric
+        assert reloaded["M3"].value is None  # corner empty, like F3
+        assert reloaded["M4"].value == 2  # top mirror Y header, numeric
+        assert reloaded["O6"].value == "P"  # die (-1, 0): PART_FLG Pass
 
     def test_pf_map_prints_as_the_second_page(self, env):
         # issue #103 print design: a manual column break before the P/F
-        # map's Y-axis header (value 11 = col L,0-based → page 2 starts
-        # at L with the SBIN map alone on page 1), over-then-down page
-        # order (the P/F page follows the map page directly instead of
-        # after the sheet's row continuation), and an explicit print area
-        # A1..Q. No fit-to-page from the block — Excel's fit-to overrides
-        # manual breaks, so _style_wafer_sheet must skip it (pf_second_page)
+        # map's Y-axis header (value 12 = col M,0-based → page 2 starts
+        # at M with the SBIN map + the blank separator L alone on page
+        # 1), over-then-down page order (the P/F page follows the map
+        # page directly instead of after the sheet's row continuation),
+        # and an explicit print area A1..R. No fit-to-page from the block
+        # — Excel's fit-to overrides manual breaks, so _style_wafer_sheet
+        # must skip it (pf_second_page)
         m = dict(MAP, DieStatus={(-1, 0): "Pass", (0, 0): "Failed"})
         self.written(env, map_data=m)
         reloaded = env["reload"]()
-        assert [b.id for b in reloaded.col_breaks.brk] == [11]
+        assert [b.id for b in reloaded.col_breaks.brk] == [12]
         assert reloaded.page_setup.pageOrder == "overThenDown"
-        assert reloaded.print_area.endswith("!$A$1:$Q$21")
+        assert reloaded.print_area.endswith("!$A$1:$R$21")
         page_setup_pr = reloaded.sheet_properties.pageSetUpPr
         assert not (page_setup_pr is not None and page_setup_pr.fitToPage)
 
@@ -1468,7 +1475,7 @@ class TestWriteWaferMapBlock:
         # issue #103: conditional formatting enlightens P/F on the map —
         # the theme's light pass/fail fills with the dark accent fonts
         # (neutral yellow for unknown), one cell-equals rule per marker
-        # over the square range M4:Q8, exactly like the SBIN map's
+        # over the square range N4:R8, exactly like the SBIN map's
         # per-sbin palette rules
         m = dict(
             MAP,
@@ -1479,7 +1486,7 @@ class TestWriteWaferMapBlock:
         rules = [
             rule
             for rng, rule_list in reloaded.conditional_formatting._cf_rules.items()
-            if str(rng.sqref) == "M4:Q8"
+            if str(rng.sqref) == "N4:R8"
             for rule in rule_list
         ]
         assert [rule.formula[0] for rule in rules] == ['"P"', '"F"', '"U"']

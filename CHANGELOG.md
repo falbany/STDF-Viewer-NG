@@ -134,14 +134,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   superseded runs' real result), the cards classify from them — feeding
   live `COUNTIF` formulas over the per-die status map — and the merged
   wafer sheet unions the statuses with the newest file winning a shared
-  coordinate. That P/F map renders like the soft-bin maps beside it:
-  numeric X/Y axis cells (a coordinate copies as a number, not text),
-  conditional formatting in the theme's green/red (neutral yellow for
-  unknown) over the P/F/U markers, and print setup placing it on the
-  sheet's second printed page (manual column break, over-then-down page
-  order, explicit print area covering the donut). Soft-bin `BIN_PF`
-  stays where it belongs: the map palette and the fallback for synthetic
-  payloads without per-die statuses.
+  coordinate. That P/F map renders like the soft-bin maps beside it,
+  behind one blank spacer column so the two grids read as distinct
+  maps: numeric X/Y axis cells (a coordinate copies as a number, not
+  text), conditional formatting in the theme's green/red (neutral
+  yellow for unknown) over the P/F/U markers, and print setup placing
+  it on the sheet's second printed page (manual column break, over-
+  then-down page order, explicit print area covering the donut).
+  Soft-bin `BIN_PF` stays where it belongs: the map palette and the
+  fallback for synthetic payloads without per-die statuses.
 - Closing a trend chart or histogram no longer raises an error if a final
   resize arrives after its layout has been removed.
 - Hovering a point on the Trend tab shows its tooltip again in split mode:
