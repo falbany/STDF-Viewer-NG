@@ -1215,6 +1215,26 @@ class TestWaferKpiHelpers:
         assert (kpi["pass"], kpi["failed"], kpi["unknown"]) == (2, 1, 1)
         assert kpi["yield"] == 2 / 4
 
+    def test_kpi_classification_by_die_status_overrides_bin_pf(self):
+        # issue #103: the per-die PART_FLG status wins over an unusable SBR
+        # BIN_PF and the palette fallback — even when two dies share a bin
+        grid = {(0, 0): 1, (1, 0): 1, (2, 0): 2, (3, 0): 9}
+        kpi = wafer_kpi_from_grid(
+            grid,
+            {1: "U", 2: "U", 9: "U"},
+            {1: "#FE7B00", 2: "#FE7B00", 9: "#FE7B00"},
+            die_status={(0, 0): "Pass", (1, 0): "Failed", (2, 0): "Pass", (3, 0): "Unknown"},
+        )
+        assert (kpi["pass"], kpi["failed"], kpi["unknown"]) == (2, 1, 1)
+        assert kpi["yield"] == 2 / 4
+
+    def test_kpi_die_status_falls_back_for_unmapped_coords(self):
+        grid = {(0, 0): 1, (1, 0): 2}
+        kpi = wafer_kpi_from_grid(
+            grid, {1: "P", 2: "F"}, None, die_status={(0, 0): "Failed"}
+        )
+        assert (kpi["pass"], kpi["failed"], kpi["unknown"]) == (0, 2, 0)
+
     def test_info_rows_drop_kpi_cells_keep_identity(self):
         rows = [["Yield: 87.42%", "Total: 412", "Pass: 360", "WAFER_ID: W01", "FABWF_ID: L1"]]
         assert wafer_info_rows(rows) == [["WAFER_ID: W01", "FABWF_ID: L1"]]
@@ -1392,6 +1412,35 @@ class TestWriteWaferMapBlock:
         assert data_only["C17"].value == 3
         assert data_only["C18"].value == 2
         assert data_only["C19"].value == 5
+
+    def test_kpi_cards_use_die_status_when_bin_pf_is_missing(self, env):
+        # issue #103: SBR has no usable PF flag (BIN_PF 'U', orange palette),
+        # but the dies' PART_FLG statuses say 3 pass / 2 fail — the cards
+        # must classify per die from DieStatus, not from BIN_PF/palette
+        m = dict(
+            MAP,
+            BinPF={1: "U", 2: "U"},
+            Palette={1: "#FE7B00", 2: "#FE7B00"},
+            DieStatus={
+                (-1, 0): "Pass",
+                (0, 0): "Failed",
+                (1, 0): "Pass",
+                (0, 1): "Pass",
+                (0, -1): "Failed",
+            },
+        )
+        self.written(env, map_data=m)
+        reloaded = env["reload"]()
+        data_only = env["reload_data_only"]()
+        assert reloaded["A5"].value.startswith("=COUNTIF(")
+        assert "COUNT(" in reloaded["A5"].value
+        assert reloaded["A6"].value == "3 pass / 5 total parts"
+        assert reloaded["A9"].value == "0 unknown · 0 superseded"
+        assert data_only["A5"].value == pytest.approx(0.6)
+        assert data_only["A8"].value == 2
+        assert data_only["B8"].value == 5
+        # the per-die status mirror columns are hidden
+        assert reloaded.column_dimensions["M"].hidden is True
 
     def test_wafer_properties_below_the_cards(self, env):
         # 2026-11-13 v2: the rendered wafer properties sit on fixed lines

@@ -591,6 +591,57 @@ def compute_bin_stats(
     return stats
 
 
+def compute_wafer_die_statuses(
+    records_by_fid: Mapping[int, Sequence[DutRecord]],
+    wafer_index: int,
+    sites: Sequence[int],
+    fid: int,
+    dut_exclusion: Mapping[int, set[int]],
+    include_superseded: bool = False,
+    result_dropped: Mapping[int, set[int]] | None = None,
+    manual_dropped: Mapping[int, set[int]] | None = None,
+) -> dict[tuple[int, int], str]:
+    """Coordinate-latest PART_FLG status per die of ONE wafer (issue #103).
+
+    Returns `{(x, y): "Pass" | "Failed" | "Unknown"}` for the records the
+    exported wafer grid would draw — same filters as ``compute_wafer_coords``
+    (site selection, supersede policy, issue #210 result/manual exclusions,
+    coordinate presence) — with the LAST record for a coordinate winning
+    (DUTIndex order, mirroring ``getWaferCoordsDict`` / ``dedupe_wafer_coords``
+    last-write). Status uses the raw PART_FLG truth via
+    ``_effective_status``: Keep All (R&R) decodes superseded runs' real
+    Pass/Failed/Unknown result; default mode uses the active record's
+    status. The report exporter's KPI cards classify dies from this map —
+    BIN_PF stays the map palette, never the pass/fail classifier."""
+    if not sites:
+        return {}
+    if dut_exclusion is None:
+        dut_exclusion = {}
+    res_dropped = result_dropped or {}
+    man_dropped = manual_dropped or {}
+    all_sites = -1 in sites
+    site_set = set(sites)
+    statuses: dict[tuple[int, int], str] = {}
+
+    for rec in records_by_fid.get(fid, ()):
+        if rec.wafer_index != wafer_index:
+            continue
+        if _is_superseded(rec, dut_exclusion, include_superseded):
+            continue
+        if rec.dut_index in res_dropped.get(fid, ()) or rec.dut_index in man_dropped.get(fid, ()):
+            continue
+        if rec.x is None or rec.y is None or rec.site is None:
+            continue
+        if all_sites:
+            if rec.site < 0:
+                continue
+        elif rec.site not in site_set:
+            continue
+        statuses[(int(rec.x), int(rec.y))] = _effective_status(rec, include_superseded)
+
+    return statuses
+
+
 def compute_wafer_coords(
     records_by_fid: Mapping[int, Sequence[DutRecord]],
     wafer_index: int,

@@ -431,6 +431,40 @@ class TestMergedWaferSheets:
         assert wb["Wafer W08 (Merged)"]["H5"].border.top.style == "thick"
         assert wb["Wafer W08"]["H5"].border.top.style is None
 
+    def test_merged_sheet_classifies_dies_by_part_flg_status(self, tmp_path, qapp, monkeypatch):
+        # issue #103 (merged path): BIN_PF 'U' on every bin — the merged
+        # sheet's KPI cards must classify each die from the per-die
+        # PART_FLG statuses (latest file wins a shared coordinate)
+        def payload(dies, die_status):
+            p = wafer_payload(dies)
+            p["map"]["BinPF"] = {s: "U" for s in dies}
+            p["map"]["Palette"] = {s: "#FE7B00" for s in dies}
+            p["map"]["DieStatus"] = die_status
+            return p
+
+        tuples = [(0, 0, "W08"), (1, 1, "W09"), (2, 1, "W08")]
+        payloads = {
+            (0, 0, "W08"): payload(
+                {1: [(-1, 0), (0, 0)]},
+                {(-1, 0): "Pass", (0, 0): "Pass"},
+            ),
+            (1, 1, "W09"): payload({1: [(0, 0)]}, {(0, 0): "Pass"}),
+            (2, 1, "W08"): payload({2: [(0, 0)]}, {(0, 0): "Failed"}),
+        }
+        _, reportPath = build_wafer_report(
+            tmp_path, qapp, monkeypatch, tuples, payloads, self.DATES,
+            hide_remeasured=True,
+        )
+        merged = load_workbook(reportPath)["Wafer W08 (Merged)"]
+        data_only = load_workbook(reportPath, data_only=True)["Wafer W08 (Merged)"]
+        # union: (-1, 0) kept Pass from fid 0, (0, 0) re-measured -> fid 2's Failed
+        assert merged["A5"].value.startswith("=COUNTIF(")
+        assert merged["A6"].value == "1 pass / 2 total parts"
+        assert merged["A9"].value == "0 unknown · 1 superseded"
+        assert data_only["A5"].value == pytest.approx(0.5)
+        assert data_only["A8"].value == 1
+        assert data_only["B8"].value == 2
+
 
 class TestWaferHeatMap:
     """Issue #13 split: the stacked all-wafers sheet became the self-gated

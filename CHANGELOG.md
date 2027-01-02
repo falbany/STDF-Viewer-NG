@@ -125,6 +125,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Wafer-map report KPI cards classify each die by its own `PRR.PART_FLG`
+  result (issue #103, report path): when a tester writes a missing or
+  non-P/F soft-bin pass/fail code, the exported sheet's Yield/Fails/Total
+  cards used to read every die as Unknown (Yield 0.00% / 0 fails on a
+  fully failing wafer). The payload now carries per-die statuses keyed by
+  the deduplicated die grid (coordinate-latest wins, Keep All decodes
+  superseded runs' real result), the cards classify from them — feeding
+  live `COUNTIF` formulas over a hidden status mirror — and the merged
+  wafer sheet unions the statuses with the newest file winning a shared
+  coordinate. Soft-bin `BIN_PF` stays where it belongs: the map palette
+  and the fallback for synthetic payloads without per-die statuses.
 - Closing a trend chart or histogram no longer raises an error if a final
   resize arrives after its layout has been removed.
 - Hovering a point on the Trend tab shows its tooltip again in split mode:

@@ -117,6 +117,136 @@ def test_settings_field_defaults_to_per_die():
     assert getSetting().gen.wafer_stats_per_die is True
 
 
+def test_report_payload_die_status_uses_coordinate_latest(di):
+    """The report payload must expose PART_FLG status keyed by the same
+    deduplicated die coordinates the exported grid writes — die (0,0) was
+    re-probed, so its coordinate-latest status is Pass."""
+    from deps.exporter.charts import build_wafer_grid, wafer_kpi_from_grid
+
+    payload = di.getWaferReportPayload((1, 0, "W01"), [-1], [0])
+    m = payload["map"]
+    assert m["DieStatus"] == {(0, 0): "Pass", (1, 0): "Pass"}
+    grid = build_wafer_grid(m)[2]
+    kpi = wafer_kpi_from_grid(
+        grid, m["BinPF"], m["Palette"], die_status=m["DieStatus"]
+    )
+    assert kpi["total"] == 2 and kpi["pass"] == 2 and kpi["yield"] == pytest.approx(1.0)
+
+
+def test_report_payload_classifies_dies_by_part_flg_when_bin_pf_unusable(tmp_path):
+    """issue #103 (report path): SBR PF flags normalize to 'U' / missing, so
+    the report payload's per-die statuses carry the truth the cards use."""
+    from deps.exporter.charts import build_wafer_grid, wafer_kpi_from_grid
+
+    def populate(conn: sqlite3.Connection):
+        conn.executemany(
+            "INSERT INTO File_List VALUES (?, ?, ?, '', '', '', '')",
+            [(0, 0, "/tmp/w01_u_bin_pf.stdf")],
+        )
+        conn.executemany(
+            "INSERT INTO File_Info VALUES (?, ?, ?, ?)",
+            [(0, 0, "BYTE_ORD", "Little endian")],
+        )
+        conn.executemany(
+            "INSERT INTO Wafer_Info VALUES (?, ?, ?, 0, 0, 0, 0, 0, ?, '', '', '', '', '')",
+            [(0, 1, 1, "W01")],
+        )
+        conn.executemany(
+            "INSERT INTO Bin_Info VALUES (?, ?, ?, ?, ?)",
+            [
+                # SBR PF_COD=None -> Rust normalizes to 'U'
+                (0, "S", 1, "PASS_S", "U"),
+                # sbin 2 has no Bin_Info row at all -> BIN_PF '' + orange palette
+            ],
+        )
+        conn.executemany(
+            "INSERT INTO Dut_Info VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (0, 1, 0, 1, 1, 10, "SN1", "", 1, 1, 0, 1, 0, 0, 0),  # pass (0,0)
+                (0, 1, 0, 2, 1, 10, "SN2", "", 2, 2, 8, 1, 1, 0, 0),  # fail (1,0)
+                (0, 1, 0, 3, 1, 10, "SN3", "", 1, 1, 16, 1, 0, 1, 0),  # unknown (0,1)
+                (0, 1, 0, 4, 1, 10, "SN4", "", 2, 2, 8, 1, 1, 1, 0),  # fail (1,1)
+                # re-probe of (1,1): coordinate-latest pass
+                (0, 1, 0, 5, 1, 10, "SN5", "", 1, 1, 0, 1, 1, 1, 0),
+            ],
+        )
+
+    di = _create_db(str(tmp_path / "w01_u_bin_pf.db"), populate)
+    try:
+        payload = di.getWaferReportPayload((1, 0, "W01"), [-1], [0])
+        m = payload["map"]
+        assert m["BinPF"] == {1: "U", 2: ""}
+        assert m["DieStatus"] == {
+            (0, 0): "Pass",
+            (1, 0): "Failed",
+            (0, 1): "Unknown",
+            (1, 1): "Pass",
+        }
+        grid = build_wafer_grid(m)[2]
+        kpi = wafer_kpi_from_grid(
+            grid, m["BinPF"], m["Palette"], die_status=m["DieStatus"]
+        )
+        # legacy BIN_PF path would classify every die Unknown (yield 0)
+        assert (kpi["pass"], kpi["failed"], kpi["unknown"]) == (2, 1, 1)
+        assert kpi["yield"] == pytest.approx(0.5)  # pass / total
+        assert kpi["total"] == 4
+    finally:
+        di.close()
+
+
+def test_keep_all_per_die_statuses_decode_superseded_part_flg(tmp_path):
+    """Keep All (R&R) keeps a Supersede=1 run on the map, classified by its
+    RAW PART_FLG (Failed), not lumped into Unknown — same decoding as the
+    record-level buckets."""
+    from deps.exporter.charts import build_wafer_grid, wafer_kpi_from_grid
+
+    def populate(conn: sqlite3.Connection):
+        conn.executemany(
+            "INSERT INTO File_List VALUES (?, ?, ?, '', '', '', '')",
+            [(0, 0, "/tmp/w01_keep_all.stdf")],
+        )
+        conn.executemany(
+            "INSERT INTO File_Info VALUES (?, ?, ?, ?)",
+            [(0, 0, "BYTE_ORD", "Little endian")],
+        )
+        conn.executemany(
+            "INSERT INTO Wafer_Info VALUES (?, ?, ?, 0, 0, 0, 0, 0, ?, '', '', '', '', '')",
+            [(0, 1, 1, "W01")],
+        )
+        conn.executemany(
+            "INSERT INTO Bin_Info VALUES (?, ?, ?, ?, ?)",
+            [(0, "S", 1, "PASS_S", "P"), (0, "S", 2, "FAIL_S", "F")],
+        )
+        conn.executemany(
+            "INSERT INTO Dut_Info VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                # superseded run, FAILED (0x08) at (0, 0)
+                (0, 1, 0, 1, 1, 10, "SN1", "", 2, 2, 8, 1, 0, 0, 1),
+                # active run, PASSED at (1, 0)
+                (0, 1, 0, 2, 1, 10, "SN2", "", 1, 1, 0, 1, 1, 0, 0),
+            ],
+        )
+
+    di = _create_db(str(tmp_path / "w01_keep_all.db"), populate)
+    try:
+        payload = di.getWaferReportPayload(
+            (1, 0, "W01"), [-1], [0], include_superseded=True
+        )
+        m = payload["map"]
+        assert m["DieStatus"] == {(0, 0): "Failed", (1, 0): "Pass"}
+        grid = build_wafer_grid(m)[2]
+        kpi = wafer_kpi_from_grid(
+            grid, m["BinPF"], m["Palette"], die_status=m["DieStatus"]
+        )
+        assert (kpi["pass"], kpi["failed"], kpi["unknown"]) == (1, 1, 0)
+        assert kpi["yield"] == pytest.approx(0.5)
+        # the stats row decodes the same raw result (not "Superseded" -> Unknown)
+        cells = payload["rows"][0]
+        assert "Pass: 1" in cells and "Failed: 1" in cells and "Unknown: 0" in cells
+    finally:
+        di.close()
+
+
 def test_wafer_map_legend_follows_the_counting_mode(di, monkeypatch):
     """The checkbox synchronizes the MAP TAB with the stats panel: per die
     (default) the legend counts the deduped dies; unchecked it counts every

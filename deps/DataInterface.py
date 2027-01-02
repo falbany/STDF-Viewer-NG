@@ -21,17 +21,19 @@ from deps.DatabaseFetcherRust import DatabaseFetcherRust
 from deps.dut_supersede import (
     ResultMode,
     SupersedeMode,
+    _effective_status,
+    _is_superseded,
     build_dut_records,
     compute_bin_stats,
     compute_dut_counts,
     compute_dut_counts_on_conditions,
     compute_latest_fid_ranks,
-    _is_superseded,
     compute_latest_only_exclusions,
     compute_result_exclusions,
     compute_stacked_wafer,
     compute_temperature_exclusions,
     compute_wafer_coords,
+    compute_wafer_die_statuses,
     resolve_superseded_flag_text,
 )
 from deps.exporter.wafer_merge import merge_wafer_payloads
@@ -1510,7 +1512,9 @@ class DataInterface:
                         if rec.x is not None and rec.y is not None
                         else ("dut", rec.dut_index)
                     )
-                    die_status[key] = rec.status
+                    # Keep All (R&R) decodes the real PART_FLG result of a
+                    # superseded run; default keeps the active record's status
+                    die_status[key] = _effective_status(rec, include_superseded)
                 pf = {"Pass": 0, "Failed": 0, "Unknown": 0}
                 for status in die_status.values():
                     pf[status] = pf.get(status, 0) + 1
@@ -2059,6 +2063,22 @@ class DataInterface:
                 sbin: self.SBIN_dict.get(sbin, {}).get("BIN_PF", "")
                 for sbin in (map_data.get("Data") or {})
             }
+            # issue #103 (report path): per-die PART_FLG status keyed by the
+            # exported grid's deduplicated die coordinates — coordinate-latest
+            # wins, same rules as getWaferStatistics' per-die counts and
+            # compute_wafer_coords. The KPI cards classify from THIS map when
+            # present; BinPF stays the map palette / legacy fallback for
+            # synthetic payloads without per-die statuses.
+            map_data["DieStatus"] = compute_wafer_die_statuses(
+                self._getDutRecords(),
+                waferTuple[0],
+                selectSites,
+                waferTuple[1],
+                dut_exclusion or {},
+                include_superseded=include_superseded,
+                result_dropped=result_dropped,
+                manual_dropped=manual_dropped,
+            )
             # 2026-11-13: the rendered wafer properties the block shows
             # under the cards (same labels/format as the File Info sheet)
             wafer_fields = self.waferInfoDict.get((waferTuple[0], waferTuple[1]), {})
