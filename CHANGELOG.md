@@ -106,6 +106,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Excluded: N" chip + Reset stay). Inline search with `Ctrl+F` focus and
   a live "n of m" count; a 3 px accent-bar selection; and persisted
   splitter sizes and section collapse states with a double-click reset.
+- **Ten more font choices**: the bundle now ships Atkinson Hyperlegible
+  Next, DM Sans, Geist, Geist Mono, Google Sans, IBM Plex Mono, IBM Plex
+  Sans, Noto Sans, Open Sans and Roboto (all SIL OFL) next to the existing
+  JetBrains Mono and LXGW WenKai Mono — all selectable under Settings →
+  Font, with no extra install step.
 
 ### Changed
 
@@ -136,6 +141,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   decimal separator used by the input field (#34).
 - File groups now select the latest start and finish times across subfiles
   by UTC instant when their local offsets differ (#38).
+- The font chosen in Settings now applies to the selection lists: the
+  app-wide font pass used to skip `QListView` widgets — a leftover from the
+  language-switching era — so the Filters-panel test and wafer lists and
+  both Export-dialog test lists kept the old family. They follow the
+  Settings font now, at startup and on every change, whether the Export
+  dialog is open or hidden.
 
 ## [4.2.0] - 2026-12-19
 

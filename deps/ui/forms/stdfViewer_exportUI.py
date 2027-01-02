@@ -180,8 +180,9 @@ class Ui_exportUI:
             "a row — to add them to the Export list."
         )
         self.test_selection.setToolTip(self.TestList.toolTip())
-        # the app's monospace (the main window's test list font): keeps the
-        # `num \t pmr \t name` columns aligned like the mockup
+        # the Settings font choice (same source as the main window's test
+        # list): columns align like the mockup when the family is monospaced;
+        # changeLanguage keeps this list in sync on every later change
         self.TestList.setFont(QtGui.QFont(getSetting().gen.font))
         self.TestList.setMinimumHeight(96)
         self.TestList.setSizePolicy(

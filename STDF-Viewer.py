@@ -493,6 +493,27 @@ class MyWindow(FiltersPanelMixin, ChartsTabsMixin, StatsPanelMixin, DataTablesMi
     def showDebugPanel(self):
         self.debugPanel.showUI()
 
+    def _apply_app_font(self, newfont: QtGui.QFont) -> None:
+        """fork(falbany): apply the Settings font choice to the WHOLE app —
+        the QApplication default, every existing widget and the toolbar
+        actions. The historical pass skipped ``QListView`` widgets (a 2021
+        artifact from when the font followed the *language* and the lists
+        carried a hard-coded designer font), which left the selection lists
+        — the Filters-panel ``TestList``/``WaferList`` and both Export-dialog
+        test lists — on the old family after a Settings change. No widget is
+        exempt anymore; the list row geometry is QSS-pinned and
+        font-independent. Called from :meth:`changeLanguage` (startup and
+        every language/font change in Settings)."""
+        _app = QApplication.instance()
+        if _app is None:  # pragma: no cover — the app exists by construction
+            return
+        _app.setFont(newfont)
+        for w in _app.allWidgets():
+            w.setFont(newfont)
+        # actions are not listed in allWidgets — iterate separately
+        for action in self.ui.toolBar.actions():
+            action.setFont(newfont)
+
     def changeLanguage(self):
         _app = QApplication.instance()
         # load language files based on the setting
@@ -523,14 +544,10 @@ class MyWindow(FiltersPanelMixin, ChartsTabsMixin, StatsPanelMixin, DataTablesMi
             self.debugPanel.translator.loadFromData(transDict["debugUI_zh_CN"])
             self.debugPanel.translator_code.loadFromData(transDict["debugCode_zh_CN"])
 
+        # fork(falbany): the Settings font now reaches EVERY widget — the
+        # QListViews (the selection lists) included; see _apply_app_font
         newfont = QtGui.QFont(font)
-        _app.setFont(newfont)
-        _ = [
-            w.setFont(newfont) if not isinstance(w, QtWidgets.QListView) else None
-            for w in QApplication.allWidgets()
-        ]
-        # actions is not listed in qapp all widgets, iterate separately
-        _ = [w.setFont(newfont) for w in self.ui.toolBar.actions()]
+        self._apply_app_font(newfont)
         # retranslate UIs
         # mainUI
         _app.installTranslator(self.translatorUI)
