@@ -1215,6 +1215,26 @@ class TestWaferKpiHelpers:
         assert (kpi["pass"], kpi["failed"], kpi["unknown"]) == (2, 1, 1)
         assert kpi["yield"] == 2 / 4
 
+    def test_kpi_classification_by_die_status_overrides_bin_pf(self):
+        # issue #103: the per-die PART_FLG status wins over an unusable SBR
+        # BIN_PF and the palette fallback — even when two dies share a bin
+        grid = {(0, 0): 1, (1, 0): 1, (2, 0): 2, (3, 0): 9}
+        kpi = wafer_kpi_from_grid(
+            grid,
+            {1: "U", 2: "U", 9: "U"},
+            {1: "#FE7B00", 2: "#FE7B00", 9: "#FE7B00"},
+            die_status={(0, 0): "Pass", (1, 0): "Failed", (2, 0): "Pass", (3, 0): "Unknown"},
+        )
+        assert (kpi["pass"], kpi["failed"], kpi["unknown"]) == (2, 1, 1)
+        assert kpi["yield"] == 2 / 4
+
+    def test_kpi_die_status_falls_back_for_unmapped_coords(self):
+        grid = {(0, 0): 1, (1, 0): 2}
+        kpi = wafer_kpi_from_grid(
+            grid, {1: "P", 2: "F"}, None, die_status={(0, 0): "Failed"}
+        )
+        assert (kpi["pass"], kpi["failed"], kpi["unknown"]) == (0, 2, 0)
+
     def test_info_rows_drop_kpi_cells_keep_identity(self):
         rows = [["Yield: 87.42%", "Total: 412", "Pass: 360", "WAFER_ID: W01", "FABWF_ID: L1"]]
         assert wafer_info_rows(rows) == [["WAFER_ID: W01", "FABWF_ID: L1"]]
@@ -1252,8 +1272,8 @@ class TestWriteWaferMapBlock:
         assert reloaded["A2"].value == "WAFER_ID:"
         assert reloaded["B2"].value == "W01"
         assert "B2:D2" in {str(r) for r in reloaded.merged_cells.ranges}
-        assert reloaded["G3"].value == "-2"  # first X header (ascending)
-        assert reloaded["F4"].value == "2"  # top Y header = max Y
+        assert reloaded["G3"].value == -2  # first X header (ascending, numeric)
+        assert reloaded["F4"].value == 2  # top Y header = max Y, numeric
         assert reloaded["I5"].value == 1  # die (x=0, y=1): sbin int
         assert reloaded["I6"].value == 2  # duplicate (0,0): last wins
         rngs = {str(rng) for rng in reloaded.conditional_formatting._cf_rules}
@@ -1392,6 +1412,90 @@ class TestWriteWaferMapBlock:
         assert data_only["C17"].value == 3
         assert data_only["C18"].value == 2
         assert data_only["C19"].value == 5
+
+    def test_kpi_cards_use_die_status_when_bin_pf_is_missing(self, env):
+        # issue #103: SBR has no usable PF flag (BIN_PF 'U', orange palette),
+        # but the dies' PART_FLG statuses say 3 pass / 2 fail — the cards
+        # must classify per die from DieStatus, not from BIN_PF/palette
+        m = dict(
+            MAP,
+            BinPF={1: "U", 2: "U"},
+            Palette={1: "#FE7B00", 2: "#FE7B00"},
+            DieStatus={
+                (-1, 0): "Pass",
+                (0, 0): "Failed",
+                (1, 0): "Pass",
+                (0, 1): "Pass",
+                (0, -1): "Failed",
+            },
+        )
+        self.written(env, map_data=m)
+        reloaded = env["reload"]()
+        data_only = env["reload_data_only"]()
+        assert reloaded["A5"].value == '=COUNTIF($N$4:$R$8,"P")/COUNT($G$4:$K$8)'
+        assert reloaded["A6"].value == "3 pass / 5 total parts"
+        assert reloaded["A9"].value == "0 unknown · 0 superseded"
+        assert data_only["A5"].value == pytest.approx(0.6)
+        assert data_only["A8"].value == 2
+        assert data_only["B8"].value == 5
+        # the P/F map renders VISIBLE right of the SBIN map, one blank
+        # separator column (L) between the grids: numeric X headers on
+        # row 3 (N..R), the numeric Y axis in M, and the marker squares
+        # the COUNTIFs read (die (-1, 0) is Pass -> P)
+        assert reloaded.column_dimensions["N"].hidden is not True
+        assert reloaded["L4"].value is None  # separator column: no cells
+        # as wide as the Y-axis spacer (both set to 3.5; openpyxl
+        # back-computes character widths via pixels and may group
+        # same-width columns into one dimension)
+        assert reloaded.column_dimensions["L"].width == reloaded.column_dimensions["F"].width
+        assert reloaded["N3"].value == -2  # first mirror X header, numeric
+        assert reloaded["M3"].value is None  # corner empty, like F3
+        assert reloaded["M4"].value == 2  # top mirror Y header, numeric
+        assert reloaded["O6"].value == "P"  # die (-1, 0): PART_FLG Pass
+
+    def test_pf_map_prints_as_the_second_page(self, env):
+        # issue #103 print design: a manual column break before the P/F
+        # map's Y-axis header (value 12 = col M,0-based → page 2 starts
+        # at M with the SBIN map + the blank separator L alone on page
+        # 1), over-then-down page order (the P/F page follows the map
+        # page directly instead of after the sheet's row continuation),
+        # and an explicit print area A1..R. No fit-to-page from the block
+        # — Excel's fit-to overrides manual breaks, so _style_wafer_sheet
+        # must skip it (pf_second_page)
+        m = dict(MAP, DieStatus={(-1, 0): "Pass", (0, 0): "Failed"})
+        self.written(env, map_data=m)
+        reloaded = env["reload"]()
+        assert [b.id for b in reloaded.col_breaks.brk] == [12]
+        assert reloaded.page_setup.pageOrder == "overThenDown"
+        assert reloaded.print_area.endswith("!$A$1:$R$21")
+        page_setup_pr = reloaded.sheet_properties.pageSetUpPr
+        assert not (page_setup_pr is not None and page_setup_pr.fitToPage)
+
+    def test_pf_map_cf_enlightens_pass_fail_unknown(self, env):
+        # issue #103: conditional formatting enlightens P/F on the map —
+        # the theme's light pass/fail fills with the dark accent fonts
+        # (neutral yellow for unknown), one cell-equals rule per marker
+        # over the square range N4:R8, exactly like the SBIN map's
+        # per-sbin palette rules
+        m = dict(
+            MAP,
+            DieStatus={(-1, 0): "Pass", (0, 0): "Failed", (1, 0): "Pass"},
+        )
+        self.written(env, map_data=m)
+        reloaded = env["reload"]()
+        rules = [
+            rule
+            for rng, rule_list in reloaded.conditional_formatting._cf_rules.items()
+            if str(rng.sqref) == "N4:R8"
+            for rule in rule_list
+        ]
+        assert [rule.formula[0] for rule in rules] == ['"P"', '"F"', '"U"']
+        assert all(rule.type == "cellIs" and rule.operator == "equal" for rule in rules)
+        # the dxf formats carry the theme colors: pass green / fail red /
+        # unknown neutral fills with their dark accent fonts
+        styles = read_xml(env["book"], "xl/styles.xml")
+        for hex6 in ("CCFFCC", "FFCCCC", "FFF3CD", "006100", "9C0006", "9C6500"):
+            assert hex6 in styles
 
     def test_wafer_properties_below_the_cards(self, env):
         # 2026-11-13 v2: the rendered wafer properties sit on fixed lines

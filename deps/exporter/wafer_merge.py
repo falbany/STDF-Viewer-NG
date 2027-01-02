@@ -10,11 +10,13 @@ pure dicts out; nothing touches the Rust core, the DB or the GUI.
 Payload shape: {"rows": list, "map": dict} as
 DataInterface.getWaferReportPayload returns; the map carries Bounds
 (xmax, xmin, ymax, ymin), ID, Info, Data ({sbin: {"x": [...], "y":
-[...]}}), Statistic, Palette, BinPF and Properties. Callers pass the
+[...]}}), Statistic, Palette, BinPF, optional DieStatus ({(x, y): "Pass"
+| "Failed" | "Unknown"} — per-die PART_FLG statuses, issue #103) and
+Properties. Callers pass the
 payloads ASCENDING by supersede rank (oldest first — deps.exporter.dedup
 compute_fid_ranks); the LAST payload wins each die coordinate and owns
-the identity rows, while Palette / BinPF / Statistic names union with
-the later mapping winning conflicts.
+the identity rows, while Palette / BinPF / DieStatus / Statistic names
+union with the later mapping winning conflicts.
 """
 
 
@@ -63,6 +65,12 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
     - `ID` / `Info` / `Properties`: from the LAST payload verbatim (the
       caller takes the LAST payload's `rows` alongside).
     - `Palette` / `BinPF`: union; on conflict the LATER mapping wins.
+    - `DieStatus` (issue #103): union per die coordinate; LATER payload
+      wins a shared coordinate (same coordinate-latest rule as the
+      per-file payloads) so the merged sheet's KPI cards classify dies by
+      the newest PART_FLG result. Absent from every input payload (e.g.
+      legacy/synthetic payloads) -> the key stays absent and the cards
+      fall back to `BinPF` + palette.
     - `Statistic`: `{sbin: (name, count, pct)}` — name from the union
       (later wins), count = surviving DUT entries of that sbin (the
       per-file legend basis: identical payloads merge to identical
@@ -125,14 +133,19 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
         if sbin in per_sbin
     }
 
-    # Palette / BinPF / Statistic-name union, LATER payload wins conflicts
+    # Palette / BinPF / DieStatus / Statistic-name union, LATER payload wins conflicts
     palette: dict = {}
     bin_pf: dict = {}
+    die_status: dict = {}
+    has_die_status = False
     names: dict = {}
     for payload in payloads or []:
         m = payload.get("map") or {}
         palette.update(m.get("Palette") or {})
         bin_pf.update(m.get("BinPF") or {})
+        if "DieStatus" in m:
+            has_die_status = True
+            die_status.update(m.get("DieStatus") or {})
         names.update(
             {
                 sbin: stat[0]
@@ -158,6 +171,8 @@ def merge_wafer_payloads(payloads: list) -> tuple[dict, set]:
     merged["Statistic"] = statistic
     merged["Palette"] = palette
     merged["BinPF"] = bin_pf
+    if has_die_status:
+        merged["DieStatus"] = die_status
 
     valid_bounds = [
         m["Bounds"]

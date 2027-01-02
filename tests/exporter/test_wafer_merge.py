@@ -13,7 +13,7 @@ from deps.exporter.charts import build_wafer_grid
 from deps.exporter.wafer_merge import merge_wafer_payloads, merged_wafer_groups
 
 
-def payload(data, bounds=(5, 1, 5, 1), wafer_id="W08", palette=None, bin_pf=None):
+def payload(data, bounds=(5, 1, 5, 1), wafer_id="W08", palette=None, bin_pf=None, die_status=None):
     sbin = next(iter(data), 1)
     stat = {s: (f"Bin {s}", len(v["x"]), 100.0 * len(v["x"]) / max(1, sum(len(d["x"]) for d in data.values())))
             for s, v in data.items()}
@@ -23,6 +23,8 @@ def payload(data, bounds=(5, 1, 5, 1), wafer_id="W08", palette=None, bin_pf=None
          "Palette": palette or {s: "#00CC00" for s in data},
          "BinPF": bin_pf if bin_pf is not None else {s: "P" for s in data},
          "Properties": [("WAFER ID", wafer_id)]}
+    if die_status is not None:
+        m["DieStatus"] = die_status
     return {"rows": [["WAFER ID: " + wafer_id]], "map": m}
 
 
@@ -61,6 +63,15 @@ class TestMergeWaferPayloads:
         new = payload({1: {"x": [1], "y": [1]}}, palette={1: "#222222"})
         merged, _ = merge_wafer_payloads([old, new])
         assert merged["Palette"] == {1: "#222222"}
+
+    def test_die_status_merges_later_wins_shared_coord(self):
+        old = payload(
+            {1: {"x": [1, 2], "y": [1, 2]}},
+            die_status={(1, 1): "Failed", (2, 2): "Pass"},
+        )
+        new = payload({2: {"x": [1], "y": [1]}}, die_status={(1, 1): "Pass"})
+        merged, _ = merge_wafer_payloads([old, new])
+        assert merged["DieStatus"] == {(1, 1): "Pass", (2, 2): "Pass"}
 
     def test_statistic_recomputed_from_merged_grid(self):
         old = payload({1: {"x": [1, 2], "y": [1, 1]}})

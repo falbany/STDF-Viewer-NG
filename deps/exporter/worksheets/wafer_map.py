@@ -66,7 +66,7 @@ from deps.SharedSrc import tab
 class WaferMapMixin(ReportHost):
     """Wafer Map worksheet writer (one worksheet per wafer)."""
 
-    def _style_wafer_sheet(self, WaferSheet):
+    def _style_wafer_sheet(self, WaferSheet, pf_second_page: bool = False):
         """The per-wafer cosmetics (2026-11-13 column plan — pinned AFTER
         the autofit so these win over the ledger (only A:D ever get
         notes, from the SW table): A=30 (keys/labels), B:D=8 (values),
@@ -75,7 +75,14 @@ class WaferMapMixin(ReportHost):
         tall; rows 1-3 repeat on every printed page — a span coupled to
         every wafer block anchoring X-headers at row 3 via start_row=1,
         so moving a block's anchor moves this span). Shared by the
-        per-file sheets, the merged sheet and the stacked sheet."""
+        per-file sheets, the merged sheet and the stacked sheet.
+
+        ``pf_second_page`` (issue #103): True when the block already set
+        up the P/F map's second-page print (manual column break, print
+        area, over-then-down order). The standing fit-to-1-wide is then
+        SKIPPED — Excel's fit-to-page overrides manual page breaks, which
+        would glue the P/F map back onto the map's page. Callers derive
+        the flag from the same ``DieStatus`` truthiness the block uses."""
         self._autofit_columns(WaferSheet)
         WaferSheet.set_column(0, 0, WAFER_LABEL_COL_WIDTH)
         WaferSheet.set_column(1, 3, WAFER_VALUE_COL_WIDTH)
@@ -89,7 +96,8 @@ class WaferMapMixin(ReportHost):
         # moving a block's anchor moves this span too)
         WaferSheet.set_paper(9)  # A4
         WaferSheet.set_landscape()
-        WaferSheet.fit_to_pages(1, 0)
+        if not pf_second_page:
+            WaferSheet.fit_to_pages(1, 0)
         WaferSheet.repeat_rows(0, 2)
         WaferSheet.set_footer(FOOTER_TEXT)
         WaferSheet.set_tab_color(f"#{TAB_COLOR_HEXES['wafer']}")
@@ -187,7 +195,13 @@ class WaferMapMixin(ReportHost):
                     freeze_panes=True,  # every sheet freezes its own grid
                     wb=wb,  # issue #7: the SW table gets its palette donut
                 )
-                self._style_wafer_sheet(WaferSheet)
+                self._style_wafer_sheet(
+                    WaferSheet,
+                    # issue #103: DieStatus sheets print the P/F map as
+                    # their second page — fit-to must not override the
+                    # block's manual column break
+                    pf_second_page=bool(payload["map"].get("DieStatus")),
+                )
                 # fork(falbany): Report Overview DUTs column — the wafer's
                 # own DUT total (the same KPI this sheet displays)
                 self._ov_facts.setdefault("wafer_sheet_duts", []).append(
@@ -235,7 +249,12 @@ class WaferMapMixin(ReportHost):
             source_files=len(ordered),
             wb=wb,  # issue #7: the merged sheet's SW table gets its donut
         )
-        self._style_wafer_sheet(WaferSheet)
+        self._style_wafer_sheet(
+            WaferSheet,
+            # issue #103: merged DieStatus sheets print their P/F map as
+            # the second page (fit-to would override the block's break)
+            pf_second_page=bool(merged_map.get("DieStatus")),
+        )
         # fork(falbany): Report Overview merged-wafer facts (values in hand)
         self._ov_facts.setdefault("merged_wafers", []).append(
             (wafer_id, name, len(ordered), len(superseded))

@@ -68,12 +68,15 @@ import xlsxwriter.utility as xlutil
 
 from deps.exporter.helpers import sanitize_cell
 from deps.exporter.theme import (
+    FAIL_FILL_HEX,
     FONT_NAME,
     KPI_BORDER_DARK_BLUE,
     KPI_BORDER_DARK_GREEN,
     KPI_BORDER_DARK_LAVENDER,
     KPI_BORDER_DARK_RED,
     KPI_BORDER_DARK_YELLOW,
+    NEUTRAL_FILL_HEX,
+    PASS_FILL_HEX,
 )
 from deps.exporter.writer import note_width
 from deps.SharedSrc import getSetting
@@ -968,23 +971,55 @@ def wafer_bin_pf_map(grid: dict, bin_pf: dict, palette: "dict | None" = None) ->
     return out
 
 
-def wafer_kpi_from_grid(grid: dict, bin_pf: dict, palette: "dict | None" = None) -> dict:
+def _wafer_die_pf(coord: tuple, sbin, die_status: "dict | None", pf_map: dict) -> str:
+    """Per-die P/F classification for ONE grid coordinate.
+
+    issue #103: the die's PART_FLG status (``DieStatus`` map keyed by the
+    exported grid's deduplicated coordinates) wins whenever present — the
+    truth the DUT Summary's Flag & 24 decodes. A coordinate missing from
+    the status map falls back to its sbin's SBR BIN_PF / palette
+    classification (``pf_map``). Returns ``"P"`` / ``"F"`` / ``""``."""
+    status = die_status.get(coord) if die_status else None
+    if status is None:
+        return pf_map.get(sbin, "")
+    if status == "Pass":
+        return "P"
+    if status in ("Failed", "Fail"):
+        return "F"
+    return ""
+
+
+def wafer_kpi_from_grid(
+    grid: dict,
+    bin_pf: dict,
+    palette: "dict | None" = None,
+    die_status: "dict | None" = None,
+) -> dict:
     """KPI counts derived from the DEDUPLICATED die grid (2026-11-12 user
     ruling: the cards must match the SW bin table, whose counts come from
     the same grid — the getWaferStatistics DUT-record counts disagree by
     construction: they include superseded DUTs, DUTs without coordinates
-    and duplicate (x, y) retests). pass = P bins, failed = F bins,
-    unknown = the rest; a bin whose SBR PF flag is absent/other falls
-    back to its palette color (see ``_pf_from_palette``); superseded
+    and duplicate (x, y) retests).
+
+    Classification is per die, coordinate-latest (issue #103): when
+    ``die_status`` carries PART_FLG statuses keyed by grid coordinate,
+    each die's own status wins over its bin's SBR BIN_PF / palette — a
+    tester that wrote a missing or non-P/F ``SBR.PF_COD`` still gets
+    correct pass/fail counts instead of every die reading Unknown. A
+    coordinate absent from ``die_status`` falls back to the per-sbin
+    ``BIN_PF`` + palette rule (see ``_pf_from_palette``). superseded
     never reaches the map (Supersede=0 in the coords SQL) -> 0; yield =
     pass / (total - superseded) — the write_kpi_cards convention."""
     total = len(grid)
-    counts: dict = {}
-    for sbin in grid.values():
-        counts[sbin] = counts.get(sbin, 0) + 1
     pf_map = wafer_bin_pf_map(grid, bin_pf, palette)
-    n_pass = sum(c for sbin, c in counts.items() if pf_map[sbin] == "P")
-    n_fail = sum(c for sbin, c in counts.items() if pf_map[sbin] == "F")
+    n_pass = 0
+    n_fail = 0
+    for coord, sbin in grid.items():
+        pf = _wafer_die_pf(coord, sbin, die_status, pf_map)
+        if pf == "P":
+            n_pass += 1
+        elif pf == "F":
+            n_fail += 1
     effective = total  # superseded == 0 on the map
     return {
         "total": total,
@@ -1117,7 +1152,21 @@ def write_wafer_map_block(  # pylint: disable=too-many-locals, too-many-branches
     the bin FILL still comes from the per-sbin CF rules, which define no
     border, so the static border survives. ``source_files`` (merged
     sheets only) restates the Total Parts subtitle's file count; the
-    default keeps the per-file "across 1 file(s)"."""
+    default keeps the per-file "across 1 file(s)".
+
+    issue #103: when ``map_data`` carries per-die ``DieStatus`` (PART_FLG
+    keyed by grid coordinate), the KPI cards classify dies from it and a
+    SECOND full map renders to the right of the SBIN map, separated from
+    it by ONE blank spacer column: numeric X/Y
+    axis cells (a coordinate copies as a NUMBER, not text), green/red CF
+    over the P/F/U markers (the theme's pass/fail/neutral fills + dark
+    accent fonts), live ``COUNTIF`` card formulas over the squares, and
+    print setup putting it on the sheet's SECOND printed page (manual
+    column break before its Y-axis, over-then-down order, explicit print
+    area, no fit-to — Excel's fit-to overrides manual breaks, so
+    ``_style_wafer_sheet`` skips its standing fit via ``pf_second_page``).
+    Payloads without statuses keep the legacy BIN_PF/palette formula path
+    byte-identical."""
     info = map_data.get("Info") or (1.0, "", False, False, "", [])
     wafer_id = info[4] if len(info) > 4 else ""
     sites = info[5] if len(info) > 5 else []
@@ -1157,7 +1206,15 @@ def write_wafer_map_block(  # pylint: disable=too-many-locals, too-many-branches
     bins_present = sorted(bin_counter)
     counts = {sbin: bin_counter.get(sbin, 0) for sbin in bins_present}
     pf_map = wafer_bin_pf_map(grid, map_data.get("BinPF") or {}, map_data.get("Palette"))
-    kpi = wafer_kpi_from_grid(grid, map_data.get("BinPF") or {}, map_data.get("Palette"))
+    # issue #103: when the payload carries per-die PART_FLG statuses, the
+    # cards classify each die by its own status (BIN_PF/palette becomes the
+    # fallback for coordinates missing from the status map) and the live
+    # card formulas COUNTIF over the P/F map's square grid; payloads
+    # without statuses keep the legacy BIN_PF/palette formula path intact
+    die_status = map_data.get("DieStatus") or {}
+    kpi = wafer_kpi_from_grid(
+        grid, map_data.get("BinPF") or {}, map_data.get("Palette"), die_status=die_status or None
+    )
     cards_start = start_row + len(identity_cells) + 2  # rows 4-6 / 7-9
     cards_end = cards_start + 6 - 1  # two card slots x 3 rows, 1-based
     xh_row = start_row + 2  # map anchor row (F3 on the first block)
@@ -1171,6 +1228,23 @@ def write_wafer_map_block(  # pylint: disable=too-many-locals, too-many-branches
     first_letter = xlutil.xl_col_to_name(WAFER_FIRST_DIE_COL0)
     last_letter = xlutil.xl_col_to_name(WAFER_FIRST_DIE_COL0 + len(x_axis) - 1)
     map_range = f"${first_letter}${xh_row + 1}:${last_letter}${xh_row + len(y_axis)}"
+    # per-die status mirror (issue #103): a SECOND full map to the right
+    # of the SBIN map — separated from it by ONE blank spacer column
+    # (last_col0 + 1, the zone-spacer width, no fill/border so the two
+    # grids read as distinct blocks), then the P/F/U squares' Y-axis
+    # header column (last_col0 + 2) and the squares one column further,
+    # same rows and geometry as the SBIN map. The squares feed the KPI
+    # cards' live COUNTIF formulas and print as the sheet's SECOND page
+    # (print setup at the end of this function)
+    mirror_sep_col0 = last_col0 + 1
+    mirror_yaxis_col0 = last_col0 + 2
+    mirror_start0 = last_col0 + 3
+    mirror_end0 = mirror_start0 + len(x_axis) - 1
+    mirror_first_letter = xlutil.xl_col_to_name(mirror_start0)
+    mirror_last_letter = xlutil.xl_col_to_name(mirror_end0)
+    mirror_range = (
+        f"${mirror_first_letter}${xh_row + 1}:${mirror_last_letter}${xh_row + len(y_axis)}"
+    )
     # the SW table's Count column is C (first_col=1: A name, B value,
     # C count); its data rows start two rows below the table start
     count_letter = xlutil.xl_col_to_name(2)
@@ -1178,20 +1252,26 @@ def write_wafer_map_block(  # pylint: disable=too-many-locals, too-many-branches
     def _count_refs(bins):
         return [f"{count_letter}{sw_start + 2 + bins_present.index(b)}" for b in bins]
 
-    pass_bins = [b for b in bins_present if pf_map[b] == "P"]
-    fail_bins = [b for b in bins_present if pf_map[b] == "F"]
-    pass_refs, fail_refs = _count_refs(pass_bins), _count_refs(fail_bins)
+    if die_status:
+        yield_value = (f'=COUNTIF({mirror_range},"P")/COUNT({map_range})', kpi["yield"])
+        fails_value = (f'=COUNTIF({mirror_range},"F")', kpi["failed"])
+    else:
+        pass_bins = [b for b in bins_present if pf_map[b] == "P"]
+        fail_bins = [b for b in bins_present if pf_map[b] == "F"]
+        pass_refs, fail_refs = _count_refs(pass_bins), _count_refs(fail_bins)
+        yield_value = (f"=({'+'.join(pass_refs) or '0'})/COUNT({map_range})", kpi["yield"])
+        fails_value = ("=" + "+".join(fail_refs), kpi["failed"]) if fail_refs else kpi["failed"]
     effective_total = kpi["total"]
     card_defs = (
         (
             "Yield",
-            (f"=({'+'.join(pass_refs) or '0'})/COUNT({map_range})", kpi["yield"]),
+            yield_value,
             f"{kpi['pass']} pass / {effective_total} total parts",
             True,
         ),
         (
             "Fails",
-            ("=" + "+".join(fail_refs), kpi["failed"]) if fail_refs else kpi["failed"],
+            fails_value,
             f"{kpi['unknown']} unknown · {len(superseded_coords) if superseded_coords else 0} superseded",
             False,
         ),
@@ -1224,12 +1304,24 @@ def write_wafer_map_block(  # pylint: disable=too-many-locals, too-many-branches
     ws.set_column(WAFER_SPACER_COL0, WAFER_SPACER_COL0, WAFER_DIE_WIDTH)
     ws.set_column(WAFER_YAXIS_COL0, WAFER_YAXIS_COL0, WAFER_YAXIS_WIDTH)
     ws.set_column(WAFER_FIRST_DIE_COL0, last_col0, WAFER_DIE_WIDTH)
+    if die_status:
+        # the separator + the P/F map's Y-axis header column + square
+        # columns — VISIBLE: this map is the sheet's second printed page
+        # (issue #103). The separator is blank (no cells written, zone-
+        # spacer width) so the SBIN and P/F grids read as two maps
+        ws.set_column(mirror_sep_col0, mirror_sep_col0, WAFER_SPACER_PINNED_WIDTH)
+        ws.set_column(mirror_yaxis_col0, mirror_yaxis_col0, WAFER_YAXIS_WIDTH)
+        ws.set_column(mirror_start0, mirror_end0, WAFER_DIE_WIDTH)
 
     # map anchor: X-coordinate headers on start_row+3 (F4's row for the
     # first block), dies from the next row, Y-axis header in F
     axis_fmt = theme.cell_format(font="bold_body", align="center", border=True, fill_hex="EDEFF2")
     for col_offset, x in enumerate(x_axis):
-        ws.write(xh_row - 1, WAFER_FIRST_DIE_COL0 + col_offset, str(x), axis_fmt)
+        # numeric axis cells (issue #103 follow-up ruling): the coordinate
+        # copies to other cells/sheets as a NUMBER, not text — both maps
+        ws.write(xh_row - 1, WAFER_FIRST_DIE_COL0 + col_offset, x, axis_fmt)
+        if die_status:
+            ws.write(xh_row - 1, mirror_start0 + col_offset, x, axis_fmt)
 
     die_fmt = theme.cell_format(font="body", align="center")
     # one cached border format per block, ONLY when superseded dies exist
@@ -1253,18 +1345,27 @@ def write_wafer_map_block(  # pylint: disable=too-many-locals, too-many-branches
     for row_offset, y in enumerate(y_axis):
         row0 = xh_row + row_offset  # 0-based; first die row = 1-based xh_row+1
         ws.set_row(row0, WAFER_DIE_ROW_PT)
-        ws.write(row0, WAFER_YAXIS_COL0, str(y), axis_fmt)
+        ws.write(row0, WAFER_YAXIS_COL0, y, axis_fmt)
+        if die_status:
+            ws.write(row0, mirror_yaxis_col0, y, axis_fmt)
         for col_offset, x in enumerate(x_axis):
             sbin = grid.get((x, y))
             if sbin is not None:
-                if (
+                re_measured = (
                     sup_die_fmt is not None
                     and superseded_coords is not None
                     and (x, y) in superseded_coords
-                ):
-                    ws.write(row0, WAFER_FIRST_DIE_COL0 + col_offset, int(sbin), sup_die_fmt)
-                else:
-                    ws.write(row0, WAFER_FIRST_DIE_COL0 + col_offset, int(sbin), die_fmt)
+                )
+                cell_fmt = sup_die_fmt if re_measured else die_fmt
+                ws.write(row0, WAFER_FIRST_DIE_COL0 + col_offset, int(sbin), cell_fmt)
+                if die_status:
+                    # the P/F square of this die (issue #103): PART_FLG
+                    # status when present, else the bin's BIN_PF/palette
+                    # fallback — the KPI COUNTIFs and the CF rules below
+                    # key these markers; re-measured dies keep the thick
+                    # orange border like the SBIN map
+                    marker = _wafer_die_pf((int(x), int(y)), int(sbin), die_status, pf_map) or "U"
+                    ws.write(row0, mirror_start0 + col_offset, marker, cell_fmt)
 
     # CF rule per sbin over the die range: cell == sbin -> palette fill
     # + luminance font
@@ -1281,6 +1382,31 @@ def write_wafer_map_block(  # pylint: disable=too-many-locals, too-many-branches
                 "format": theme.cf_bin_fill(hex6, wafer_font_for_fill(f"#{hex6}")),
             },
         )
+
+    if die_status:
+        # issue #103: the P/F map enlightens pass/fail with the theme's
+        # green/red — light pass/fail fills with the dark accent fonts
+        # (the neutral yellow for unknown), one cell-equals CF rule per
+        # marker over the square range, exactly like the SBIN map's
+        # per-sbin rules; the KPI COUNTIFs read the same markers
+        mirror_cf_range = (
+            f"{mirror_first_letter}{xh_row + 1}:{mirror_last_letter}{xh_row + len(y_axis)}"
+        )
+        for marker, (bg_hex, font_hex) in (
+            ("P", (PASS_FILL_HEX, KPI_BORDER_DARK_GREEN)),
+            ("F", (FAIL_FILL_HEX, KPI_BORDER_DARK_RED)),
+            ("U", (NEUTRAL_FILL_HEX, KPI_BORDER_DARK_YELLOW)),
+        ):
+            ws.conditional_format(
+                mirror_cf_range,
+                {
+                    "type": "cell",
+                    "criteria": "==",
+                    "value": f'"{marker}"',
+                    "format": theme.cf_bin_fill(bg_hex, f"#{font_hex}"),
+                    "stop_if_true": True,
+                },
+            )
 
     # wafer properties on fixed lines 11-13 (one slot per rendered
     # field), wrapped in a border box A:D around the group
@@ -1329,5 +1455,22 @@ def write_wafer_map_block(  # pylint: disable=too-many-locals, too-many-branches
             val_range,
             slice_colors=[palette.get(sbin, "#FE7B00") for sbin in bins_present],
         )
+
+    if die_status:
+        # issue #103 print design: the P/F map is the sheet's SECOND
+        # printed page — a manual column break before its Y-axis header
+        # (page 1 = SBIN map + the blank separator at its right edge,
+        # page 2 = the P/F map with its own axes), over-then-down
+        # page order so it follows the map page directly instead of after
+        # the sheet's row-2 continuation, and an explicit print area
+        # A1..mirror covering the donut too (anchored one row below the
+        # SW table; the blank rows below it consume page height as well).
+        # NO fit-to-page here: Excel's fit-to overrides manual page
+        # breaks — _style_wafer_sheet skips its standing fit-to-1-wide
+        # for these sheets (pf_second_page) so the break survives
+        donut_rows = (cm_to_px(BIN_CHART_HEIGHT_CM) + 19) // 20 + 1 if wb is not None else 0
+        ws.set_v_pagebreaks([mirror_yaxis_col0])
+        ws.print_across()
+        ws.print_area(0, 0, table_end + donut_rows, mirror_end0)
 
     return max(table_end, xh_row + len(y_axis) + 1)
