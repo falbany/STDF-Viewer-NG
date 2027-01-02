@@ -1,8 +1,8 @@
-# Export Menu Design — one Export entry, three destinations
+# Export Menu Design — one Export entry, four destinations
 
 Date: 2026-12-29
-Status: approved (2026-12-30 — pure dropdown ruled; selection contract refined ×2: DUT filters window-fed, tests+wafers dialog-local; v3 dialog mockup approved and captured on #102)
-Issues touched: #90 (STDF export with filters), #24 (DUT PASS/FAIL lists), #89 (STDF writer, backend of #90)
+Status: approved (2026-12-30 — pure dropdown ruled; selection contract refined ×2: DUT filters window-fed, tests+wafers dialog-local; v3 dialog mockup approved and captured on #102). Amended 2027-01-02 (user-directed, via #106): SQLite Database… added as the fourth destination; item counts, append rules and reuse targets updated accordingly.
+Issues touched: #90 (STDF export with filters), #24 (DUT PASS/FAIL lists), #89 (STDF writer, backend of #90), #106 (SQLite database export)
 
 ## Intent and why
 
@@ -15,6 +15,9 @@ dialog:
    (#89 writer + #90 filtered export).
 3. **Device States** — the DUT PASS/FAIL list export designed in #24
    (approved spec lives on the `feature/dut-list-export` branch).
+4. **SQLite Database** — write the dataset out as a clean, documented
+   SQLite analysis database for external tools — pandas/DuckDB/SQL
+   (issue #106; design decisions captured there, spec to follow).
 
 The user picked the menu shape explicitly: the Export button becomes a
 **pure dropdown** — clicking it always opens the menu, the same idiom as
@@ -43,7 +46,7 @@ Ctrl+E as its direct shortcut, so the everyday path is unchanged in cost.
 - One Export entry point that scales to all export destinations.
 - Zero regression on the Excel path: same dialog, same Ctrl+E, same
   enable/disable behavior.
-- Discoverable homes for the two upcoming exports; no dead menu items in
+- Discoverable homes for the upcoming exports; no dead menu items in
   the shipped state.
 - Consistent toolbar idiom (pure dropdown = Utility's pattern; theme QSS
   follows issue #22's palette rules).
@@ -56,6 +59,9 @@ Ctrl+E as its direct shortcut, so the everyday path is unchanged in cost.
 - The internal design of the Device States dialog — #24's approved spec
   on `feature/dut-list-export` owns it. This effort touches neither its
   code nor its spec; it only reserves the menu slot (see decided item 5).
+- The internal design of the SQLite Database dialog — #106's own spec
+  owns it (analysis schema, the "Export all" checkbox). This effort
+  only reserves the menu slot (amended 2027-01-02).
 - A menubar (the app has none today; the toolbar is the menu bar).
 
 ## Anti-goals (what would make this a failure)
@@ -70,27 +76,32 @@ Ctrl+E as its direct shortcut, so the everyday path is unchanged in cost.
 1. **Pure dropdown**: the Export button always opens a menu on click;
    no split-button default action. Same pattern as Utility
    (`InstantPopup`, hidden menu-indicator).
-2. **Three menu items**, in this order, ellipsis = opens a dialog:
+2. **Four menu items** (three at approval; `SQLite Database…` added by
+   the 2027-01-02 amendment, #106), in this order, ellipsis = opens a
+   dialog:
    - `Excel Report…` (Ctrl+E)
    - `STDF File…`
    - `Device States…`
+   - `SQLite Database…`
 3. "Device States" is the user's chosen label for #24's DUT PASS/FAIL
    list export; when #24 is implemented, its spec gets a one-line
    placement amendment (was "Utility → Export DUT Lists…", now this
    menu; the dialog title may keep the DUT-list wording). The amendment
    itself belongs to #24's work, not this effort.
 4. **Menu items carry icons** (ruled in the 2026-12-29 mockup session —
-   browser pick + terminal confirmation). Three fitting icons come from
-   the existing `getIcon` set; the builder picks the closest match.
+   browser pick + terminal confirmation). Fitting icons come from the
+   existing `getIcon` set; the builder picks the closest match (four
+   icons as of the 2027-01-02 amendment).
 
 ## Decided (my call, flagged for review)
 
-5. **Ctrl+E stays bound to the Excel Report item only.** The two new
-   items get no shortcuts for now (avoids collisions; add later if a
+5. **Ctrl+E stays bound to the Excel Report item only.** The new items
+   get no shortcuts for now (avoids collisions; add later if a
    destination earns one).
 6. **The menu lands with the STDF File export (#89/#90).** At landing,
    Excel + STDF File are enabled; the `Device States…` item is appended
-   by #24's own implementation later. No dead items at any point.
+   by #24's own implementation later, and `SQLite Database…` the same
+   way by #106's (amended 2027-01-02). No dead items at any point.
    *Note: the pairing question was put to the user without an answer —
    this is my call, chosen because the STDF export is this session's
    stated priority while #24's branch contains no code yet (implementing
@@ -102,7 +113,8 @@ Ctrl+E as its direct shortcut, so the everyday path is unchanged in cost.
    never runs `MyWindow.__init__` — so `actionExport` **stays** in the
    disable list (it remains the Excel Report item, keeping the object
    name and Ctrl+E-dies-during-load behavior). The Export `QToolButton`
-   and the two new menu actions are *added* to the gated set; the button
+   and the new menu actions (STDF File…, Device States…, SQLite
+   Database… — as each lands) are *added* to the gated set; the button
    disable is getattr-guarded (`getattr(self, "exportBtn", None)`) — the
    same house pattern as the `statusZone` guards in `deps/loader.py`. The
    test's `GATED_ACTIONS` tuple gains the new entries.
@@ -119,7 +131,10 @@ Ctrl+E as its direct shortcut, so the everyday path is unchanged in cost.
    STDF File export consumes the same plumbing and the same picker
    pattern. (Whether the STDF dialog also offers an explicit "export
    everything, ignore current filters" override is that dialog's own
-   design question — the default is the current view.)
+   design question — the default is the current view. The SQLite
+   dialog answered its own version on 2027-01-02: an "Export all"
+   checkbox skips the DUT-level drop-sets — superseded DUTs are kept
+   and flagged, not dropped; the default stays the current view.)
 9. **No Utility-menu changes** in this work (Utility keeps Load/Save
    Session, Add Font, To-XLSX converter untouched; `actionToXLSX` is a
    *format conversion* utility, not a data export — it stays).
@@ -129,12 +144,13 @@ Ctrl+E as its direct shortcut, so the everyday path is unchanged in cost.
 - Exact widget assembly: retire `actionExport` as a toolbar action vs.
   keep it as the Excel menu item inside the new `QMenu` (either works;
   keep the object name so tests/theme references survive).
-- Pick the three menu-item icons from the existing `getIcon` set
-  (user ruled: items carry icons; decided item 4).
+- Pick the menu-item icons from the existing `getIcon` set (user ruled:
+  items carry icons; decided item 4 — four items as of the 2027-01-02
+  amendment).
 - Theme/QSS for the button (mirror `utilityBtn`; palette-driven per #22).
-- Translation entries for the changed/new labels — three, not two:
+- Translation entries for the changed/new labels — four, not two:
   `Excel Report…` (today's action is just "Export"), `STDF File…`,
-  `Device States…` (`transSrc.py` + `self.tr(...)`).
+  `Device States…`, `SQLite Database…` (`transSrc.py` + `self.tr(...)`).
 - Test placement: offscreen tests for menu construction, item order,
   gating during a fake load (extending `GATED_ACTIONS`), and Ctrl+E
   routing.
@@ -174,7 +190,7 @@ the DUT-level contract is *displayed*, not just documented.
   re-shown, so the strip must re-read state on show, not on construction).
 
 **Reuse targets:** Export Excel Report (#102, first), STDF File… (#90),
-Device States… (#24). The approved mockup:
+Device States… (#24), SQLite Database… (#106). The approved mockup:
 `screenshots/export_dialog_v3_mockup.png` (also embedded on #102).
 
 **Left to the builder:** the class name and home (a small `QWidget` under
