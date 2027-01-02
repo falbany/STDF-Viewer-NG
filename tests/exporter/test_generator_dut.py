@@ -1698,8 +1698,8 @@ class TestWaferCellMap:
     def test_die_cell_holds_sbin_value(self, generated):
         _, wb, _, _, _ = generated
         ws = wb["Wafer W01"]
-        assert ws["G3"].value == "-1"  # first X header (ascending)
-        assert ws["F4"].value == "1"  # top Y header = max Y
+        assert ws["G3"].value == -1  # first X header (ascending, numeric)
+        assert ws["F4"].value == 1  # top Y header = max Y, numeric
         assert ws["G5"].value == 1  # die (-1, 0)
         assert ws["H5"].value == 1  # die (0, 0)
         assert ws["H6"].value == 2  # die (0, -1)
